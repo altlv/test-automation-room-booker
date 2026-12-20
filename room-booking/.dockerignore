@@ -1,0 +1,6 @@
+.state
+.venv
+tests
+scripts
+__pycache__
+*.pyc

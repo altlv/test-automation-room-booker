@@ -1,0 +1,43 @@
+{
+  "buildings": [
+    {"id": "B-HQ", "name": "Harbour HQ", "address": "1 Quay Street, Demo City", "timeZone": "Europe/Berlin",
+     "openingHours": {"0": ["07:00", "20:00"], "1": ["07:00", "20:00"], "2": ["07:00", "20:00"], "3": ["07:00", "20:00"], "4": ["07:00", "20:00"]}},
+    {"id": "B-NORTH", "name": "North Office", "address": "22 Fjord Road, Demo North", "timeZone": "Europe/Helsinki",
+     "openingHours": {"0": ["08:00", "18:00"], "1": ["08:00", "18:00"], "2": ["08:00", "18:00"], "3": ["08:00", "18:00"], "4": ["08:00", "18:00"]}},
+    {"id": "B-WEST", "name": "West Lab", "address": "5 Mill Lane, Demo West", "timeZone": "Europe/London",
+     "openingHours": {"0": ["07:00", "19:00"], "1": ["07:00", "19:00"], "2": ["07:00", "19:00"], "3": ["07:00", "19:00"], "4": ["07:00", "15:00"]}}
+  ],
+  "rooms": [
+    {"id": "R-ATLAS",  "buildingId": "B-HQ", "name": "Atlas",  "floor": 1, "capacity": 4,  "equipment": ["screen"], "accessibility": ["step-free"]},
+    {"id": "R-BOREAL", "buildingId": "B-HQ", "name": "Boreal", "floor": 1, "capacity": 8,  "equipment": ["screen", "whiteboard"], "accessibility": ["step-free", "hearing-loop"]},
+    {"id": "R-CEDAR",  "buildingId": "B-HQ", "name": "Cedar",  "floor": 2, "capacity": 12, "equipment": ["projector", "whiteboard", "video"], "accessibility": ["step-free", "hearing-loop", "adjustable-table"]},
+    {"id": "R-DUNE",   "buildingId": "B-HQ", "name": "Dune",   "floor": 2, "capacity": 2,  "equipment": ["phone"], "accessibility": [], "policies": {"checkInRequired": false}},
+    {"id": "R-EMBER",  "buildingId": "B-HQ", "name": "Ember",  "floor": 3, "capacity": 20, "equipment": ["projector", "video", "whiteboard"], "accessibility": ["step-free", "hearing-loop"], "policies": {"bufferMinutes": 15}},
+    {"id": "R-FJORD",  "buildingId": "B-NORTH", "name": "Fjord", "floor": 1, "capacity": 6, "equipment": ["screen", "video"], "accessibility": ["step-free"]},
+    {"id": "R-AURORA", "buildingId": "B-NORTH", "name": "Aurora boardroom", "floor": 4, "capacity": 16, "equipment": ["projector", "video", "whiteboard"], "accessibility": ["step-free", "hearing-loop", "adjustable-table"],
+     "policies": {"requiresApproval": true, "allowedRoles": ["assistant", "admin"]}},
+    {"id": "R-MILL",   "buildingId": "B-WEST", "name": "Mill", "floor": 0, "capacity": 10, "equipment": ["projector", "whiteboard"], "accessibility": ["step-free"]},
+    {"id": "R-KILN",   "buildingId": "B-WEST", "name": "Kiln", "floor": 1, "capacity": 3, "equipment": ["screen"], "accessibility": [], "policies": {"maxDurationMinutes": 120}}
+  ],
+  "users": [
+    {"id": "U-ADA",  "username": "ada",  "displayName": "Ada Lindqvist", "role": "employee",  "passwordHash": "pbkdf2_sha256$600000$87ed5ac460d2c8f9$9/d8meEASW5OvX/PLcI8rTdkTx03KIPWUtDlCy2zQn4="},
+    {"id": "U-BO",   "username": "bo",   "displayName": "Bo Marsh",      "role": "employee",  "passwordHash": "pbkdf2_sha256$600000$85e0df400781b61f$S4kPLab7S6MgfhnSXe+SPojWjcLWEEUchS+a9nuCrd4="},
+    {"id": "U-CY",   "username": "cy",   "displayName": "Cy Okafor",     "role": "assistant", "passwordHash": "pbkdf2_sha256$600000$f2faa92037b6939d$xwnrtfsZzCSJbW1ooM+QxjtzTHTzOCaP7/3Iq94r4go="},
+    {"id": "U-FRAN", "username": "fran", "displayName": "Fran Duval",    "role": "admin",     "passwordHash": "pbkdf2_sha256$600000$3cf443929a098b88$3rf9EDqyZTV6SrY5TDugHAv/TM2AbDtnEn0/+VbCr9U="},
+    {"id": "U-AUD",  "username": "aud",  "displayName": "Aud Kaur",      "role": "auditor",   "passwordHash": "pbkdf2_sha256$600000$4f3366684d762ece$Hl5Qz+sbiM0DmktcR14HCZjswit8Le/o0fGwQdtKezc="}
+  ],
+  "delegations": [{"principalId": "U-ADA", "assistantId": "U-CY"}],
+  "holidays": [
+    {"buildingId": "*", "date": "2027-01-01", "name": "New Year's Day"},
+    {"buildingId": "*", "date": "2027-03-26", "name": "Founders' Day"},
+    {"buildingId": "*", "date": "2027-05-17", "name": "Spring Holiday"},
+    {"buildingId": "*", "date": "2027-12-24", "name": "Winter Eve"},
+    {"buildingId": "*", "date": "2027-12-31", "name": "Year End"},
+    {"buildingId": "*", "date": "2026-12-24", "name": "Winter Eve"},
+    {"buildingId": "*", "date": "2026-12-31", "name": "Year End"}
+  ],
+  "sessions": [
+    {"id": "CT-101", "title": "Catching Ghost Databases", "capacity": 2},
+    {"id": "CT-102", "title": "Tests That Can Fail", "capacity": 3}
+  ]
+}

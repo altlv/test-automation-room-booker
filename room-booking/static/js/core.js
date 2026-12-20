@@ -1,0 +1,200 @@
+// Shared UI plumbing: API calls, translations, formatting and an accessible form dialog.
+// Every state the UI shows comes from an API response; nothing is assumed to succeed.
+
+export const state = { user: null, csrf: null, config: null, rooms: [], buildings: [], directory: [], lang: 'en', strings: {}, fallback: {} };
+
+export const $ = (selector, root = document) => root.querySelector(selector);
+export const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
+export const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+// ---------- translations (NFR-11) ----------
+export async function loadLanguage(lang) {
+  const get = async (code) => (await fetch(`/static/i18n/${code}.json`)).json();
+  state.fallback = await get('en');
+  state.strings = lang === 'en' ? state.fallback : await get(lang);
+  state.lang = lang;
+  document.documentElement.lang = lang;
+  localStorage.setItem('lang', lang);
+  $$('[data-i18n]').forEach((el) => { el.textContent = t(el.dataset.i18n); });
+}
+
+export function t(key, params = {}) {
+  const text = state.strings[key] ?? state.fallback[key] ?? key;
+  return text.replace(/\{(\w+)\}/g, (_, name) => (params[name] ?? `{${name}}`));
+}
+
+// ---------- API ----------
+export class ApiError extends Error {
+  constructor(status, body) {
+    const error = body && body.error;
+    super((error && error.message) || `Request failed (${status})`);
+    Object.assign(this, { status, code: error && error.code, details: (error && error.details) || [], requestId: error && error.requestId });
+  }
+}
+
+export async function api(method, path, body, extraHeaders = {}) {
+  const headers = { ...extraHeaders };
+  const options = { method, headers, credentials: 'same-origin' };
+  if (body !== undefined) { headers['Content-Type'] = 'application/json'; options.body = JSON.stringify(body); }
+  if (method !== 'GET' && state.csrf) headers['X-CSRF-Token'] = state.csrf;
+  const response = await fetch(path.startsWith('/api/') || path.startsWith('/sessions') || path.startsWith('/reservations') ? path : `/api/v1${path}`, options);
+  let data = null;
+  const type = response.headers.get('content-type') || '';
+  if (type.includes('json')) { try { data = await response.json(); } catch { data = null; } } else { data = await response.text(); }
+  if (response.status === 401 && !path.startsWith('/auth/login')) document.dispatchEvent(new CustomEvent('signed-out'));
+  if (!response.ok) throw new ApiError(response.status, data);
+  return { status: response.status, data, headers: response.headers };
+}
+
+// ---------- formatting ----------
+export const toMinutes = (hhmm) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3));
+export const toTime = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+export function addDays(iso, days) { const d = new Date(`${iso}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + days); return d.toISOString().slice(0, 10); }
+export function weekday(iso) { return new Date(`${iso}T12:00:00Z`).getUTCDay(); }
+export function formatDay(iso) {
+  return new Date(`${iso}T12:00:00Z`).toLocaleDateString(state.lang === 'de' ? 'de-DE' : 'en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
+}
+// VIEW-10: every date-time people read is office time, like the header clock, not the browser's own time zone.
+export const OFFICE_TZ = 'Europe/Berlin';
+export function formatStamp(iso) {
+  return iso ? new Date(iso).toLocaleString(state.lang === 'de' ? 'de-DE' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: OFFICE_TZ }) : '';
+}
+export const roomById = (id) => state.rooms.find((r) => r.id === id);
+export const buildingById = (id) => state.buildings.find((b) => b.id === id);
+export const newKey = () => (crypto.randomUUID ? crypto.randomUUID() : `k-${Date.now()}-${Math.random().toString(16).slice(2)}`);
+export const statusBadge = (status) => `<span class="badge ${esc(status)}" data-testid="status">${esc(t(`status.${status}`))}</span>`;
+export const can = (what) => ({
+  write: state.user && state.user.role !== 'auditor',
+  admin: state.user && state.user.role === 'admin',
+  read: state.user && ['admin', 'auditor'].includes(state.user.role),
+}[what]);
+
+export function timeOptions(from = '07:00', to = '20:00', step = 15) {
+  const out = [];
+  for (let m = toMinutes(from); m <= toMinutes(to); m += step) out.push(toTime(m));
+  return out;
+}
+
+export function nextWorkday(today, from = 1) {
+  let day = addDays(today, from);
+  while ([0, 6].includes(weekday(day))) day = addDays(day, 1);
+  return day;
+}
+
+// ---------- feedback ----------
+let toastTimer;
+export function toast(message) {
+  const el = $('#toast');
+  el.textContent = message;
+  el.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.hidden = true; }, 5000);
+}
+
+export function errorText(error) {
+  if (!error) return '';
+  if (error.code === 'BOOKING_CONFLICT' && error.details[0]) return error.message;
+  return error.message || String(error);
+}
+
+export function showError(target, error) {
+  const el = typeof target === 'string' ? $(target) : target;
+  if (el) el.textContent = error ? errorText(error) : '';
+}
+
+// ---------- accessible form dialog ----------
+// fields: [{name, label, type, value, options:[[value,label]], required, min, max, help, testid, hidden}]
+let opener = null;
+export function openForm({ title, intro = '', fields, submitLabel, onSubmit, testid = 'form-dialog', wide = false, extra = '' }) {
+  const dialog = $('#dialog');
+  opener = document.activeElement;
+  dialog.className = wide ? 'wide' : '';
+  dialog.dataset.testid = testid;
+  dialog.innerHTML = `
+    <form method="dialog" novalidate data-testid="${esc(testid)}-form">
+      <h2 id="dialog-title">${esc(title)}</h2>
+      ${intro ? `<p class="muted" data-testid="${esc(testid)}-intro">${intro}</p>` : ''}
+      ${fields.map(renderField).join('')}
+      ${extra}
+      <p class="error" role="alert" data-testid="${esc(testid)}-error"></p>
+      <div class="actions">
+        <button type="button" data-close data-testid="${esc(testid)}-close">${esc(t('close'))}</button>
+        <button type="submit" class="primary" data-testid="${esc(testid)}-submit">${esc(submitLabel)}</button>
+      </div>
+    </form>`;
+  const form = $('form', dialog);
+  const error = $('.error', dialog);
+  $('[data-close]', dialog).addEventListener('click', () => closeDialog());
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const button = $('[type=submit]', form);
+    button.disabled = true;
+    error.textContent = '';
+    try {
+      const keepOpen = await onSubmit(readForm(form, fields), form);
+      if (!keepOpen) closeDialog();
+    } catch (exc) {
+      error.textContent = errorText(exc);
+      if (exc.requestId) error.dataset.requestId = exc.requestId;
+    } finally { button.disabled = false; }
+  });
+  dialog.showModal();
+  const first = $('input:not([type=hidden]), select, textarea', form);
+  if (first) first.focus();
+  return form;
+}
+
+export function closeDialog() {
+  const dialog = $('#dialog');
+  if (dialog.open) dialog.close();
+  if (opener && document.contains(opener)) opener.focus();   // NFR-08: focus returns to what opened the dialog
+}
+
+function renderField(f) {
+  const id = `f-${f.name}`;
+  const common = `id="${id}" name="${esc(f.name)}" data-testid="${esc(f.testid || `field-${f.name}`)}" ${f.required ? 'required aria-required="true"' : ''}`;
+  const help = f.help ? `<small class="muted" id="${id}-help">${esc(f.help)}</small>` : '';
+  const described = f.help ? `aria-describedby="${id}-help"` : '';
+  if (f.type === 'hidden') return `<input type="hidden" ${common} value="${esc(f.value)}">`;
+  if (f.type === 'checkbox') {
+    return `<label class="check"><input type="checkbox" ${common} ${described} ${f.value ? 'checked' : ''}> ${esc(f.label)}</label>${help}`;
+  }
+  if (f.type === 'select' || f.type === 'multiselect') {
+    const values = Array.isArray(f.value) ? f.value : [f.value];
+    return `<label for="${id}">${esc(f.label)}</label><select ${common} ${described} ${f.type === 'multiselect' ? `multiple size="${Math.min(6, f.options.length)}"` : ''}>
+      ${f.options.map(([value, label]) => `<option value="${esc(value)}" ${values.includes(value) ? 'selected' : ''}>${esc(label)}</option>`).join('')}
+    </select>${help}`;
+  }
+  if (f.type === 'textarea') return `<label for="${id}">${esc(f.label)}</label><textarea ${common} ${described} rows="3" maxlength="${f.max || 200}">${esc(f.value || '')}</textarea>${help}`;
+  const attrs = [f.min !== undefined ? `min="${esc(f.min)}"` : '', f.max !== undefined ? `max="${esc(f.max)}"` : '',
+    f.maxlength ? `maxlength="${f.maxlength}"` : '', f.autocomplete ? `autocomplete="${f.autocomplete}"` : 'autocomplete="off"'].join(' ');
+  return `<label for="${id}">${esc(f.label)}</label><input type="${f.type || 'text'}" ${common} ${described} ${attrs} value="${esc(f.value ?? '')}">${help}`;
+}
+
+function readForm(form, fields) {
+  const out = {};
+  for (const f of fields) {
+    const el = form.elements[f.name];
+    if (!el) continue;
+    if (f.type === 'checkbox') out[f.name] = el.checked;
+    else if (f.type === 'multiselect') out[f.name] = [...el.selectedOptions].map((o) => o.value);
+    else if (f.type === 'number') out[f.name] = el.value === '' ? null : Number(el.value);
+    else out[f.name] = el.value;
+  }
+  return out;
+}
+
+export function confirmDialog(message, confirmLabel, testid = 'confirm') {
+  // Settles on whichever comes first: confirm, the Close button, Escape, or the dialog closing some other way. The
+  // 'close' event alone is not enough: it was seen not to fire in an embedded browser, which left callers waiting.
+  return new Promise((resolve) => {
+    let settled = false;
+    const done = (value) => { if (!settled) { settled = true; resolve(value); } };
+    openForm({ title: t('confirm.title'), intro: esc(message), fields: [], submitLabel: confirmLabel, testid,
+      onSubmit: async () => { done(true); return false; } });
+    const dialog = $('#dialog');
+    $('[data-close]', dialog).addEventListener('click', () => done(false), { once: true });
+    dialog.addEventListener('cancel', () => done(false), { once: true });
+    dialog.addEventListener('close', () => done(false), { once: true });
+  });
+}

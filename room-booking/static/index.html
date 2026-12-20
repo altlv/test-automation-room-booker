@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Room Booking</title>
+  <link rel="stylesheet" href="/static/styles.css">
+  <script type="module" src="/static/js/app.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main" data-i18n="skip">Skip to content</a>
+  <header class="top">
+    <h1><a href="#/find" data-i18n="appName">Room Booking</a></h1>
+    <p class="clock" id="clock" data-testid="clock"></p>
+    <div class="session" id="session" hidden>
+      <a href="#/notifications" class="inbox" id="inbox-link" data-testid="inbox-link">
+        <span data-i18n="nav.notifications">Notifications</span>
+        <span class="count" id="unread" data-testid="unread-count" aria-live="polite"></span>
+      </a>
+      <span id="who" data-testid="current-user"></span>
+      <label class="lang"><span class="sr-only" data-i18n="language">Language</span>
+        <select id="lang" data-testid="language"><option value="en">English</option><option value="de">Deutsch</option></select>
+      </label>
+      <button type="button" id="sign-out" data-testid="sign-out" data-i18n="signOut">Sign out</button>
+    </div>
+  </header>
+  <nav class="nav" id="nav" aria-label="Sections" hidden data-testid="nav"></nav>
+  <div id="toast" class="toast" role="status" aria-live="polite" data-testid="toast" hidden></div>
+  <main id="main" tabindex="-1"></main>
+  <dialog id="dialog" data-testid="dialog" aria-labelledby="dialog-title"></dialog>
+</body>
+</html>

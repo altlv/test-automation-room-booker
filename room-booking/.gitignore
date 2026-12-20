@@ -1,0 +1,8 @@
+.venv/
+.state/
+__pycache__/
+.pytest_cache/
+.coverage
+e2e/reports/
+e2e/test-results/
+e2e/.features-gen/

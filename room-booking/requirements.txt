@@ -1,0 +1,4 @@
+# Runtime dependencies (pinned versions that were tested)
+fastapi==0.168.3
+tzdata==2026.6
+uvicorn==0.58.0

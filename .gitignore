@@ -1,0 +1,25 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.coverage
+# App state and evidence
+.state/
+data/
+evidence/
+*.db
+*.db-*
+*.sqlite*
+*.log
+# Node and test reports
+node_modules/
+room-booking/e2e/reports/
+room-booking/e2e/test-results/
+room-booking/e2e/.features-gen/
+# Local settings
+.env
+.env.*
+!.env.example
+.DS_Store
+.claude/settings.local.json

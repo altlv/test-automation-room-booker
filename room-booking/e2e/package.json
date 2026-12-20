@@ -1,0 +1,27 @@
+{
+  "name": "room-booking-e2e",
+  "private": true,
+  "type": "module",
+  "description": "Browser tests for the room booking UI: floor view, removed-bookings filter and the WebMCP tools.",
+  "scripts": {
+    "test": "bddgen && playwright test",
+    "test:e2e": "playwright test --project e2e",
+    "test:bdd": "bddgen && playwright test --project bdd",
+    "test:webmcp": "bddgen && playwright test --grep @webmcp",
+    "typecheck": "bddgen && tsc --noEmit",
+    "report": "playwright show-report reports/html",
+    "diagrams": "node scripts/render-diagrams.mjs",
+    "tour-screenshots": "node scripts/tour-screenshots.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.0",
+    "@playwright/test": "1.63.0",
+    "@types/node": "24.19.5",
+    "mermaid": "13.0.0",
+    "playwright-bdd": "10.0.0",
+    "typescript": "6.0.3"
+  }
+}

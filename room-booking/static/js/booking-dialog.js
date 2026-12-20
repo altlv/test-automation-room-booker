@@ -1,0 +1,138 @@
+// Create, change, cancel and inspect bookings through dialogs.
+import { $, api, buildingById, closeDialog, esc, formatDay, formatStamp, newKey, openForm, roomById, state, t, timeOptions, toast, weekday } from './core.js';
+
+function hoursFor(roomId, date) {
+  const room = roomById(roomId);
+  const building = room && buildingById(room.buildingId);
+  const names = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+  const span = building && building.openingHours[names[weekday(date)]];
+  return span || ['07:00', '20:00'];
+}
+
+function organizerOptions() {
+  const me = [[state.user.id, `${state.user.displayName} (${t('me')})`]];
+  if (state.user.role === 'admin') return me.concat(state.directory.filter((u) => u.id !== state.user.id).map((u) => [u.id, u.displayName]));
+  return me.concat((state.user.delegators || []).map((u) => [u.id, u.displayName]));
+}
+
+const attendeeOptions = () => state.directory.filter((u) => u.id !== state.user.id).map((u) => [u.id, u.displayName]);
+
+export function openBookingDialog({ roomId, date, start, end, people = 1, onDone }) {
+  const room = roomById(roomId);
+  const [open, close] = hoursFor(roomId, date);
+  const requestKey = newKey();       // one key per dialog: a double submit replays instead of double-booking
+  const organizers = organizerOptions();
+  const fields = [
+    { name: 'title', label: t('booking.title'), required: true, maxlength: 80, testid: 'book-meeting-title' },
+    { name: 'date', label: t('date'), type: 'date', value: date, required: true, testid: 'book-date' },
+    { name: 'start', label: t('from'), type: 'select', value: start, options: timeOptions(open, close).slice(0, -1).map((v) => [v, v]), testid: 'book-start' },
+    { name: 'end', label: t('to'), type: 'select', value: end, options: timeOptions(open, close).slice(1).map((v) => [v, v]), testid: 'book-end' },
+    { name: 'attendeeCount', label: t('booking.people'), type: 'number', value: people, min: 1, max: room.capacity, required: true, testid: 'book-attendees' },
+    { name: 'attendees', label: t('booking.invite'), type: 'multiselect', value: [], options: attendeeOptions(), testid: 'book-invitees', help: t('booking.inviteHelp') },
+    { name: 'private', label: t('booking.private'), type: 'checkbox', value: false, testid: 'book-private' },
+  ];
+  if (organizers.length > 1) fields.push({ name: 'organizerId', label: t('booking.organizer'), type: 'select', value: state.user.id, options: organizers, testid: 'book-organizer' });
+  fields.push(
+    { name: 'repeat', label: t('booking.repeat'), type: 'select', value: 'none', testid: 'book-repeat',
+      options: [['none', t('repeat.none')], ['daily', t('repeat.daily')], ['weekly', t('repeat.weekly')]] },
+    { name: 'count', label: t('booking.occurrences'), type: 'number', value: 4, min: 1, max: 52, testid: 'book-count' },
+    { name: 'mode', label: t('booking.conflicts'), type: 'select', value: 'skip_conflicts', testid: 'book-mode',
+      options: [['skip_conflicts', t('mode.skip')], ['all_or_nothing', t('mode.all')]] },
+  );
+  const policies = room.policies;
+  const notes = [policies.requiresApproval ? t('booking.needsApproval') : '', policies.bufferMinutes ? t('booking.buffer', { m: policies.bufferMinutes }) : '',
+    t('booking.timezone', { tz: room.timeZone })].filter(Boolean).join(' ');
+  const form = openForm({
+    title: t('booking.dialogTitle', { room: room.name }), intro: esc(notes), submitLabel: t('booking.confirm'), testid: 'book-dialog', fields,
+    onSubmit: async (values) => {
+      const body = { roomId, title: values.title, date: values.date, start: values.start, end: values.end, attendeeCount: values.attendeeCount,
+        attendees: values.attendees, private: values.private, requestKey };
+      if (values.organizerId && values.organizerId !== state.user.id) body.organizerId = values.organizerId;
+      if (values.repeat === 'none') {
+        const { data } = await api('POST', '/bookings', body);
+        toast(t(data.status === 'pending' ? 'booking.createdPending' : 'booking.created', { room: room.name, start: data.start, end: data.end, id: data.id }));
+      } else {
+        const recurrence = values.repeat === 'daily' ? { frequency: 'daily', count: values.count }
+          : { frequency: 'weekly', weekdays: [(weekday(values.date) + 6) % 7], count: values.count };
+        const { data } = await api('POST', '/series', { ...body, recurrence, mode: values.mode });
+        toast(t('booking.seriesCreated', { n: data.bookings.length, skipped: data.skipped.length }));
+      }
+      if (onDone) onDone();
+    },
+  });
+  const toggle = () => {
+    const repeating = form.elements.repeat.value !== 'none';
+    for (const name of ['count', 'mode']) {
+      form.elements[name].disabled = !repeating;
+      form.elements[name].previousElementSibling.classList.toggle('dim', !repeating);
+    }
+  };
+  form.elements.repeat.addEventListener('change', toggle);
+  toggle();
+}
+
+export async function openEditDialog(bookingId, onDone, notice = '') {
+  const { data: booking } = await api('GET', `/bookings/${encodeURIComponent(bookingId)}`);
+  const room = roomById(booking.roomId) || { capacity: 50 };
+  const [open, close] = hoursFor(booking.roomId, booking.date);
+  openForm({
+    title: t('edit.title'), testid: 'edit-dialog', submitLabel: t('edit.save'),
+    intro: `${notice ? `<strong data-testid="edit-notice">${esc(notice)}</strong> ` : ''}${esc(t('edit.version', { v: booking.version }))}`,
+    fields: [
+      { name: 'title', label: t('booking.title'), value: booking.title, required: true, maxlength: 80, testid: 'edit-meeting-title' },
+      { name: 'date', label: t('date'), type: 'date', value: booking.date, required: true, testid: 'edit-date' },
+      { name: 'start', label: t('from'), type: 'select', value: booking.start, options: timeOptions(open, close).map((v) => [v, v]), testid: 'edit-start' },
+      { name: 'end', label: t('to'), type: 'select', value: booking.end, options: timeOptions(open, close).map((v) => [v, v]), testid: 'edit-end' },
+      { name: 'attendeeCount', label: t('booking.people'), type: 'number', value: booking.attendeeCount, min: 1, max: room.capacity, testid: 'edit-attendees' },
+      { name: 'attendees', label: t('booking.invite'), type: 'multiselect', value: (booking.attendees || []).map((a) => a.id),
+        options: state.directory.filter((u) => u.id !== booking.organizerId).map((u) => [u.id, u.displayName]), testid: 'edit-invitees' },
+      { name: 'private', label: t('booking.private'), type: 'checkbox', value: booking.private, testid: 'edit-private' },
+    ],
+    onSubmit: async (values) => {
+      try {
+        const { data } = await api('PATCH', `/bookings/${encodeURIComponent(bookingId)}`, values, { 'If-Match': `"${booking.version}"` });
+        toast(t('edit.saved', { id: data.id, date: data.date, start: data.start, end: data.end }));
+        if (onDone) onDone();
+      } catch (error) {
+        if (error.code === 'PRECONDITION_FAILED') {        // BR-19: someone else changed it; show the fresh version
+          closeDialog();
+          await openEditDialog(bookingId, onDone, t('edit.changedElsewhere'));
+          return true;
+        }
+        throw error;
+      }
+    },
+  });
+}
+
+export function openCancelDialog(booking, onDone) {
+  openForm({
+    title: t('cancel.title'), testid: 'cancel-dialog', submitLabel: t('cancel.confirm'),
+    intro: esc(t('cancel.intro', { title: booking.title || t('private'), when: `${formatDay(booking.date)} ${booking.start}–${booking.end}` })),
+    fields: [{ name: 'reason', label: t('cancel.reason'), type: 'textarea', max: 200, testid: 'cancel-reason' }],
+    onSubmit: async ({ reason }) => {
+      await api('POST', `/bookings/${encodeURIComponent(booking.id)}/cancel`, reason ? { reason } : {}, { 'If-Match': `"${booking.version}"` });
+      toast(t('cancel.done', { id: booking.id }));
+      if (onDone) onDone();
+    },
+  });
+}
+
+export async function openHistoryDialog(bookingId) {
+  const { data } = await api('GET', `/bookings/${encodeURIComponent(bookingId)}/history`);
+  const rows = data.entries.map((e) => `<li data-testid="history-entry"><strong>${esc(e.action)}</strong> · ${esc(formatStamp(e.at))} · ${esc(e.actor)}
+    ${e.after && e.before ? `<br><span class="muted">${esc(diff(e.before, e.after))}</span>` : ''}</li>`).join('');
+  openForm({ title: t('history.title'), testid: 'history-dialog', fields: [], submitLabel: t('close'), wide: true,
+    extra: `<ol class="history">${rows || `<li>${esc(t('history.empty'))}</li>`}</ol>`, onSubmit: async () => false });
+}
+
+function diff(before, after) {
+  return Object.keys(after).filter((k) => JSON.stringify(before[k]) !== JSON.stringify(after[k]) && k !== 'version')
+    .map((k) => `${k}: ${JSON.stringify(before[k])} → ${JSON.stringify(after[k])}`).join('; ');
+}
+
+export function bookingWhen(b) {
+  return `${formatDay(b.date)} ${b.start}–${b.end}`;
+}
+
+export { $ };
