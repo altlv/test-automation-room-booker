@@ -17,7 +17,7 @@
     "node": ">=22"
   },
   "devDependencies": {
-    "@axe-core/playwright": "4.14.0",
+    "@axe-core/playwright": "4.14.1",
     "@playwright/test": "1.63.0",
     "@types/node": "24.19.5",
     "mermaid": "13.0.0",
