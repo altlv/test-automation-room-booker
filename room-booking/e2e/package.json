@@ -23,7 +23,7 @@
     "@eslint/js": "9.39.5",
     "@playwright/test": "1.66.0",
     "@types/node": "26.6.12",
-    "eslint": "9.39.5",
+    "eslint": "10.17.0",
     "eslint-plugin-playwright": "2.12.3",
     "mermaid": "13.0.0",
     "playwright-bdd": "10.0.0",
