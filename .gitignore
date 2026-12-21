@@ -22,4 +22,3 @@ room-booking/e2e/.features-gen/
 .env.*
 !.env.example
 .DS_Store
-.claude/settings.local.json

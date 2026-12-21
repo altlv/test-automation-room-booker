@@ -6,7 +6,7 @@ regression test that came out of it), recorded (not fixed, with the reason), or 
 ## Sessions on 2026-12-20
 
 **Set-up.** `run.py --reset --profile demo`, `APP_NOW=2027-01-04T09:30` (Monday, office time), port 8799, the
-built-in browser of the Claude desktop app (Chromium) at 1024 × 768, on Windows 11. Sign-in through the real form with
+an embedded Chromium browser at 1024 × 768, on Windows 11. Sign-in through the real form with
 the seed demo passwords. About 45 minutes in all.
 
 | Charter | Who | Explored |
