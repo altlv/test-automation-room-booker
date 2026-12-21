@@ -1,0 +1,47 @@
+name: Planted defects
+# Proves the browser tests and BDD scenarios can fail. In a throwaway checkout, each job breaks the app one way at a
+# time (room-booking/e2e/scripts/negative-controls.mjs lists the defects), runs the Chromium suite, expects at least one
+# test to fail, and restores the file. Nothing is committed. A job fails when a defect gets through, or when the
+# unchanged code does not pass first (the baseline). Weekly, and on demand from the Actions tab.
+on:
+  schedule:
+    - cron: '17 3 * * 1'          # Mondays 03:17 UTC
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  defects:
+    name: Planted defects (shard ${{ matrix.shard }}/4)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    env:
+      CI: 'true'
+      PYTHON: python
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: room-booking/e2e/package-lock.json
+      - run: python -m pip install -r room-booking/requirements.txt
+      - working-directory: room-booking/e2e
+        run: npm ci && npx playwright install --with-deps chromium
+      - name: Plant each defect in turn and run the suite
+        working-directory: room-booking/e2e
+        run: node scripts/negative-controls.mjs --shard=${{ matrix.shard }}/4
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: planted-defects-shard-${{ matrix.shard }}
+          path: room-booking/e2e/reports/negative-controls-*.json
+          retention-days: 30

@@ -210,15 +210,27 @@ Reuse an existing step before writing a new one, and keep people and rooms named
 ## 7. Proving a test can fail
 
 A test that never fails proves nothing. `e2e/scripts/negative-controls.mjs` plants one defect at a time in the app
-(a one-line change to a real file), runs the whole browser suite, records which tests failed, and restores the
-file, also when the run is interrupted. A defect that no test catches is a gap; each gap found so far got a new
-test (see [e2e/RESULTS.md](e2e/RESULTS.md)).
+(a one-line change to a real file), runs the Chromium browser tests and BDD scenarios, records which tests failed,
+and restores the file, also when the run is interrupted. A defect that no test catches is a gap; each gap found so
+far got a new test (see [e2e/RESULTS.md](e2e/RESULTS.md)).
+
+Before any defect, it runs the suite on the unchanged code: if anything fails there, a "caught" would mean nothing,
+so it stops with exit 2. It exits 1 when a defect gets through.
 
 ```sh
 cd room-booking/e2e
-node scripts/negative-controls.mjs                 # all defects; takes a while
-node scripts/negative-controls.mjs framing-allowed  # one defect by id
+node scripts/negative-controls.mjs                  # all defects, about 2 minutes each
+node scripts/negative-controls.mjs framing-allowed   # one defect by id
+node scripts/negative-controls.mjs --shard=2/4       # every 4th defect, starting with the 2nd (how CI splits them)
 ```
+
+**In CI** the workflow *Planted defects* (`.github/workflows/negative-controls.yml`) runs all of them every Monday
+and on demand (Actions → Planted defects → Run workflow), split over 4 parallel jobs. It works in a throwaway
+checkout and commits nothing; each job uploads its JSON result.
+
+**The docs are checked too.** `python room-booking/scripts/check_docs.py` fails when a doc links to a missing file
+or heading, names a test or spec that does not exist, cites an undefined requirement ID, or states a planted-defect
+total that does not match the script. It runs on every push.
 
 To add a defect, add an entry to `DEFECTS`: the file, the exact text to find (`from`, which must occur once), what
 to replace it with (`to`) and a sentence saying what breaks (`what`). Don't edit app files while it runs. For pytest,

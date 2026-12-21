@@ -13,6 +13,20 @@ defect. The check now retries until the floors arrive (`expect.poll`). After the
 times in a row locally (`--repeat-each 20`), and the test still fails when the floor view is planted to ignore the
 chosen building. CI has not run the fix yet.
 
+## Planted defects weekly in CI, doc check on every push (2026-12-21)
+
+Local Windows 11, Node v24.19.0, Python 3.14.7. `negative-controls.mjs` now runs the Chromium projects (e2e, bdd)
+only, can be split with `--shard=i/n`, and first runs the suite on the unchanged code.
+
+| Check | Result |
+|---|---|
+| `--shard=1/4` over 4 named defects | picked 1 (`stamps-in-browser-time`); baseline passed; caught by 2 tests; exit 0 |
+| Baseline guard: the date display broken by hand before the run | "BASELINE FAILED: 10 test(s)…", exit 2, no defect reported |
+| `scripts/check_docs.py` on the current docs | no problems (12 docs, 44 defects, 165 requirement IDs) |
+| `check_docs.py` with six errors planted one at a time (missing file, missing heading, unknown pytest, unknown requirement, unknown defect, wrong defect total) | each reported, exit 1 |
+
+The full 44-defect run in CI is recorded below once it has run.
+
 ## Day-first date fields, VIEW-15 (2026-12-21)
 
 Local Windows 11 Home (10.0.26300), Python 3.14.7, Node v24.19.0, Playwright 1.66.1. Not a fresh clone.

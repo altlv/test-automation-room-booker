@@ -22,6 +22,9 @@ jobs:
           python-version: '3.11'
       - name: Install dependencies
         run: python -m pip install -r room-booking/requirements-dev.txt
+      - name: Docs match the code (links, headings, test names, requirement IDs, planted-defect total)
+        if: matrix.os == 'ubuntu-latest'
+        run: python room-booking/scripts/check_docs.py
       - name: Unit, API, restart and kit-verifier tests with coverage
         working-directory: room-booking
         run: python -m pytest -v --cov=booking --cov-fail-under=90

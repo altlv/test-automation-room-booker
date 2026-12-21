@@ -115,7 +115,8 @@ npm test                                      # everything: generates the BDD sp
 npm run test:e2e                              # browser tests only;  npm run test:bdd  for the BDD scenarios only
 npx playwright install firefox webkit && npm run test:cross-browser   # the browser tests in Firefox and WebKit
 npx playwright show-report reports/html       # HTML report with traces of failures; JUnit is in reports/junit.xml
-node scripts/negative-controls.mjs            # plants 44 defects one at a time and checks the suite catches each
+node scripts/negative-controls.mjs            # plants 44 defects one at a time and checks the suite catches each (CI: weekly)
+python ../scripts/check_docs.py               # checks the docs' links, test names and IDs against the code
 npm run tour-screenshots                      # retakes the pictures in TOUR.md from a real app run
 npm run lint                                  # ESLint with the Playwright rules (no sleeps, no one-shot page reads)
 ```

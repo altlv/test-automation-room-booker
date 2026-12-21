@@ -15,7 +15,8 @@ recorded runs are in [e2e/RESULTS.md](e2e/RESULTS.md).
 | BDD acceptance | `e2e/features/*.feature` | playwright-bdd | 36 scenarios (9 for support) | That the business rules hold end to end, in words a product owner can review |
 | Load | `scripts/perf.py` | stdlib | 1 | NFR-03 latency with 5 000 bookings |
 | Cross-browser | the same `e2e/tests/*.spec.ts` | Playwright, Firefox and WebKit | 128 each | What only another engine does differently: the first run found E-13, clicks landing on the wrong room in WebKit |
-| Planted defects | `e2e/scripts/negative-controls.mjs` | Node | 44 defects | That the browser and BDD tests go red when the code is wrong |
+| Planted defects | `e2e/scripts/negative-controls.mjs`, weekly in CI | Node | 44 defects | That the browser and BDD tests go red when the code is wrong |
+| Doc check | `scripts/check_docs.py`, every push | Python | 12 docs | That links, test names, requirement IDs and stated totals in the docs match the code |
 | Test code lint | `e2e/eslint.config.mjs` | ESLint, eslint-plugin-playwright | all specs and steps | Sleeps, `networkidle`, missing `await`, one-shot page reads: the habits that make browser tests flaky |
 | Burn-in | `.github/workflows/room-booking.yml` (`burn-in`) | Playwright `--repeat-each 10` | changed specs in a pull request | A new or changed test that passes only most of the time |
 
