@@ -258,7 +258,7 @@ put the line back.
 | --- | --- |
 | `../.venv/bin/python -m pytest` | API, rules, security, process and tour checks (Windows: `..\.venv\Scripts\python`) |
 | `../.venv/bin/python -m pytest -k sup` | Only tests whose names contain `sup` |
-| `../.venv/bin/python -m pytest --cov=booking` | With coverage (CI fails below 90 %) |
+| `../.venv/bin/python -m pytest --cov=booking --cov-report=json:../reports/coverage.json` then `../.venv/bin/python scripts/coverage_report.py` | With coverage, then the coverage report: eight named measures (see TEST-STRATEGY.md, Coverage measures). CI fails when statement coverage of `booking/` is below 90 % |
 | `../.venv/bin/python -m pytest -n auto` | On every CPU core (pytest-xdist), as CI does |
 | `../.venv/bin/python -m pytest -p randomly --randomly-seed=1234` | Repeat one random order: the seed is printed at the top of every run |
 | `../.venv/bin/python -m pytest -p no:randomly` | In file order, for debugging |

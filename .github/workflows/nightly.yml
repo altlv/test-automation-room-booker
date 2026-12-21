@@ -37,7 +37,10 @@ jobs:
       - run: python -m pip install -r room-booking/requirements-dev.txt
       - name: Unit, API, contract, restart and kit-verifier tests with coverage
         working-directory: room-booking
-        run: python -m pytest -n auto --cov=booking --cov-fail-under=90
+        run: python -m pytest -n auto --cov=booking --cov-report=json:../reports/coverage.json
+      - name: Coverage report (gate - statement coverage of booking/ at least 90 %)
+        working-directory: room-booking
+        run: python scripts/coverage_report.py --min-statement 90
       - name: Every documented API operation was exercised
         working-directory: room-booking
         run: python scripts/contract_coverage.py
