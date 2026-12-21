@@ -26,7 +26,7 @@ def main():
                         enable_test_api=True, run_scheduler=False, log_requests=False)
     text = json.dumps(create_app(settings).openapi(), indent=2, ensure_ascii=False) + '\n'
     if '--check' in sys.argv:
-        if not OUT.exists() or OUT.read_text(encoding='utf-8') != text:
+        if not OUT.exists() or OUT.read_text(encoding='utf-8').replace('\r\n', '\n') != text:   # git may check it out with CRLF
             print('docs/openapi.json is out of date: run python scripts/export_openapi.py')
             return 1
         print('docs/openapi.json is up to date')
