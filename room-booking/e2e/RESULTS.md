@@ -4,7 +4,9 @@ Recorded runs only.
 
 ## API contract tests, random order and parallel pytest (2026-12-21)
 
-Local Windows 11, Python 3.14.7 (CI runs 3.11). Not yet run in CI when this was written.
+Local Windows 11, Python 3.14.7 (CI runs 3.11). CI run 50894916768 on commit `a9064ae` passed every job, with
+Python 3.11 on Ubuntu, Windows and macOS. Its macOS browser job was first cancelled because GitHub found no free
+macOS runner (no step ran); the re-run passed.
 
 | Check | Result |
 |---|---|
