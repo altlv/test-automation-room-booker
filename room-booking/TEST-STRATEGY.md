@@ -19,7 +19,7 @@ recorded runs are in [e2e/RESULTS.md](e2e/RESULTS.md).
 | Planted defects | `e2e/scripts/negative-controls.mjs`, weekly in CI | Node | 44 defects | That the browser and BDD tests go red when the code is wrong |
 | Doc check | `scripts/check_docs.py`, every push | Python | 12 docs | That links, test names, requirement IDs and stated totals in the docs match the code |
 | Test code lint | `e2e/eslint.config.mjs` | ESLint, eslint-plugin-playwright | all specs and steps | Sleeps, `networkidle`, missing `await`, one-shot page reads: the habits that make browser tests flaky |
-| Burn-in | `.github/workflows/room-booking.yml` (`burn-in`) | Playwright `--repeat-each 10` | changed specs in a pull request | A new or changed test that passes only most of the time |
+| Burn-in | `.github/workflows/room-booking.yml` (`burn-in`) | Playwright `--repeat-each 10` | changed specs in a pull request, on Linux | A new or changed test that passes only most of the time |
 
 ## Risks and where they are covered
 

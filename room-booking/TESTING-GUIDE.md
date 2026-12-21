@@ -277,12 +277,15 @@ for CI tools, and `e2e/reports/artifacts` (screenshots and traces). Open a trace
 `npx playwright show-trace <file>`: it replays the test step by step, with the network calls and the app's log
 attached.
 
-In GitHub Actions ([.github/workflows/room-booking.yml](../.github/workflows/room-booking.yml)), every push runs
-pytest with coverage on Linux, Windows and macOS, in random order on parallel workers, with the contract check and its
-coverage report, lint and the browser suites on all three, the diagram check, a
-dependency audit, a short load check and a container build. The browser tests also run in Firefox and WebKit on
-Linux. Pull requests also get the burn-in job: each changed
-spec 10 times on Linux and Windows. Each browser job uploads `e2e/reports/` as an artifact named
+In GitHub Actions, every push to `main` and every pull request runs the fast gate
+([.github/workflows/room-booking.yml](../.github/workflows/room-booking.yml)) on Linux only: the doc check, the
+API contract file check, lint and the type check first, then pytest with coverage in random order on parallel
+workers with the contract check and its coverage report, and the diagram check with the browser suites in Chromium.
+Pull requests also get the burn-in job: each changed spec 10 times. A final **Gate** job passes only when all of
+them pass; it is the one check to require before merging. Everything that can fail for reasons outside the code
+runs nightly instead ([.github/workflows/nightly.yml](../.github/workflows/nightly.yml)): pytest and the browser
+suites on Windows and macOS, pytest on a newer Python, the browser tests in Firefox and WebKit, the dependency
+audit, the load check and the container build. Each browser job uploads `e2e/reports/` as an artifact named
 `room-booking-e2e-<os>`.
 
 ## 9. Practice ideas

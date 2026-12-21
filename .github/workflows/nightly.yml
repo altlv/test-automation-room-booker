@@ -1,0 +1,162 @@
+name: Nightly (platforms, engines, load, supply chain)
+# The checks that can go red for reasons outside this repository's code, so they never block a push or a pull
+# request: Windows and macOS runners (GitHub sometimes has no free macOS runner; Windows timing exposed a test race),
+# Firefox and WebKit, a newer Python, the load check on a shared runner, the dependency audit (the advisory database
+# changes without any commit here) and the container build (pulls a base image from Docker Hub). A red nightly run is
+# a finding to triage, not a broken main. Every night, and on demand from the Actions tab.
+on:
+  schedule:
+    - cron: '41 1 * * *'          # 01:41 UTC daily
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+jobs:
+  app:
+    name: App tests (${{ matrix.os }}, Python ${{ matrix.python }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, python: '3.11' }
+          - { os: macos-latest, python: '3.11' }
+          - { os: ubuntu-latest, python: '3.14' }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: room-booking/requirements*.txt
+      - run: python -m pip install -r room-booking/requirements-dev.txt
+      - name: Unit, API, contract, restart and kit-verifier tests with coverage
+        working-directory: room-booking
+        run: python -m pytest -n auto --cov=booking --cov-fail-under=90
+      - name: Every documented API operation was exercised
+        working-directory: room-booking
+        run: python scripts/contract_coverage.py
+
+  e2e:
+    name: Browser tests and BDD (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    env:
+      CI: 'true'
+      PYTHON: python
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: room-booking/requirements*.txt
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: room-booking/e2e/package-lock.json
+      - run: python -m pip install -r room-booking/requirements.txt
+      - working-directory: room-booking/e2e
+        run: npm ci && npx playwright install --with-deps chromium
+      - name: Browser tests and BDD scenarios
+        working-directory: room-booking/e2e
+        run: npm test
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: room-booking-e2e-${{ matrix.os }}
+          path: room-booking/e2e/reports/
+          retention-days: 14
+
+  cross-browser:
+    # The browser tests in Firefox and WebKit (Safari's engine). Running them first found a real WebKit defect: clicks
+    # on the 3D floor view landed on the wrong room.
+    name: Browser tests in Firefox and WebKit (Ubuntu)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      CI: 'true'
+      PYTHON: python
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: room-booking/requirements*.txt
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: room-booking/e2e/package-lock.json
+      - run: python -m pip install -r room-booking/requirements.txt
+      - working-directory: room-booking/e2e
+        run: npm ci && npx playwright install --with-deps firefox webkit
+      - name: Browser tests in Firefox and WebKit
+        working-directory: room-booking/e2e
+        run: npm run test:cross-browser
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: room-booking-cross-browser
+          path: room-booking/e2e/reports/
+          retention-days: 14
+
+  audit:
+    name: Dependency audit (SEC-A06)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+      - run: python -m pip install pip-audit==2.10.1 && pip-audit -r room-booking/requirements-dev.txt
+
+  perf:
+    name: NFR-03 load check (Ubuntu)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: room-booking/requirements*.txt
+      - run: python -m pip install -r room-booking/requirements.txt
+      - working-directory: room-booking
+        run: python scripts/perf.py --seconds 20
+
+  container:
+    name: Container builds and serves
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: docker build -t room-booking room-booking
+      - run: |
+          docker run -d --name rb -p 8765:8765 room-booking
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:8765/api/v1/health && break; sleep 1; done
+          curl -sf http://127.0.0.1:8765/api/v1/health | grep '"database":"ok"'
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8765/api/v1/test/reset)" = "404"

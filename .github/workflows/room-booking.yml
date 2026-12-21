@@ -1,18 +1,23 @@
 name: Room booking app
+# The fast gate: runs on every push to main and every pull request, on Ubuntu only. It holds only checks that depend
+# on this repository's code, so a red run means the code is wrong, not that GitHub had no free runner or a timing
+# was slow. Other platforms, other browser engines, the load check, the dependency audit and the container build
+# run in nightly.yml; the planted defects run weekly in negative-controls.yml. Make "Gate" the required check.
 on:
   push:
+    branches: [main]
   pull_request:
+  workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
 jobs:
-  test:
-    name: App tests (${{ matrix.os }}, Python 3.11)
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+  checks:
+    name: Static checks (docs, API contract file, lint, types)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -20,30 +25,83 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.11'
-      - name: Install dependencies
-        run: python -m pip install -r room-booking/requirements-dev.txt
+          cache: pip
+          cache-dependency-path: room-booking/requirements*.txt
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: room-booking/e2e/package-lock.json
+      - run: python -m pip install -r room-booking/requirements-dev.txt
       - name: Docs match the code (links, headings, test names, requirement IDs, planted-defect total)
-        if: matrix.os == 'ubuntu-latest'
         run: python room-booking/scripts/check_docs.py
       - name: Published API contract (docs/openapi.json) matches the app
         working-directory: room-booking
         run: python scripts/export_openapi.py --check
+      - working-directory: room-booking/e2e
+        run: npm ci
+      - name: Type check (generates the BDD specs first)
+        working-directory: room-booking/e2e
+        run: npm run typecheck
+      - name: Lint (ESLint with the Playwright rules)
+        working-directory: room-booking/e2e
+        run: npm run lint
+
+  app:
+    name: App tests (pytest, Python 3.11)
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: room-booking/requirements*.txt
+      - run: python -m pip install -r room-booking/requirements-dev.txt
       # Random order (pytest-randomly; the seed is printed in the header, rerun with -p randomly --randomly-seed=N) and in
       # parallel (pytest-xdist). Every response is checked against the API contract (tests/contract_check.py).
       - name: Unit, API, contract, restart and kit-verifier tests with coverage
         working-directory: room-booking
-        run: python -m pytest -v -n auto --cov=booking --cov-fail-under=90
+        run: >-
+          python -m pytest -n auto --cov=booking --cov-fail-under=90
+          --cov-report=term --cov-report=xml:../reports/coverage.xml --junitxml=../reports/pytest-junit.xml
       - name: Every documented API operation was exercised
         working-directory: room-booking
         run: python scripts/contract_coverage.py
-  e2e:
-    name: Browser tests and BDD (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
+      - name: Summary
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          python - <<'EOF' >> "$GITHUB_STEP_SUMMARY"
+          import pathlib, xml.etree.ElementTree as ET
+          p = pathlib.Path('reports/pytest-junit.xml')
+          if not p.exists():
+              print('### pytest\nNo report: the run stopped before the tests.')
+          else:
+              s = ET.parse(p).getroot()
+              s = s if s.tag == 'testsuite' else s.find('testsuite')
+              t, f, e, k = (int(s.get(a, 0)) for a in ('tests', 'failures', 'errors', 'skipped'))
+              print(f'### pytest\n| Tests | Passed | Failed | Errors | Skipped |\n|---:|---:|---:|---:|---:|\n| {t} | {t-f-e-k} | {f} | {e} | {k} |')
+          c = pathlib.Path('reports/coverage.xml')
+          if c.exists():
+              print(f"\nLine coverage: {float(ET.parse(c).getroot().get('line-rate')) * 100:.1f} % (gate: 90 %)")
+          EOF
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: app-tests
+          path: reports/
+          retention-days: 14
+
+  browser:
+    name: Browser tests and BDD (Chromium)
+    needs: checks
+    runs-on: ubuntu-latest
     timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
     env:
       CI: 'true'
       PYTHON: python
@@ -54,6 +112,8 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.11'
+          cache: pip
+          cache-dependency-path: room-booking/requirements*.txt
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
@@ -61,70 +121,42 @@ jobs:
           cache-dependency-path: room-booking/e2e/package-lock.json
       - run: python -m pip install -r room-booking/requirements.txt
       - working-directory: room-booking/e2e
-        run: npm ci
-      - working-directory: room-booking/e2e
-        run: npx playwright install --with-deps chromium
-      - working-directory: room-booking/e2e
-        run: npm run typecheck
-      - name: Lint (ESLint with the Playwright rules)
-        working-directory: room-booking/e2e
-        run: npm run lint
+        run: npm ci && npx playwright install --with-deps chromium
       - name: Architecture diagrams parse (ARCHITECTURE.md)
         working-directory: room-booking/e2e
         run: npm run diagrams
       - name: Browser tests and BDD scenarios
         working-directory: room-booking/e2e
         run: npm test
+      - name: Summary
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          python - <<'EOF' >> "$GITHUB_STEP_SUMMARY"
+          import pathlib, xml.etree.ElementTree as ET
+          p = pathlib.Path('room-booking/e2e/reports/junit.xml')
+          if not p.exists():
+              print('### Browser and BDD\nNo report: the run stopped before the tests.')
+          else:
+              r = ET.parse(p).getroot()
+              t, f, e, k = (int(r.get(a, 0)) for a in ('tests', 'failures', 'errors', 'skipped'))
+              print(f'### Browser and BDD (Chromium)\n| Tests | Passed | Failed | Errors | Skipped |\n|---:|---:|---:|---:|---:|\n| {t} | {t-f-e-k} | {f} | {e} | {k} |')
+          EOF
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: room-booking-e2e-${{ matrix.os }}
+          name: room-booking-e2e-ubuntu
           path: room-booking/e2e/reports/
           retention-days: 14
-  cross-browser:
-    # The browser tests in Firefox and WebKit (Safari's engine). Running them first found a real WebKit defect: clicks
-    # on the 3D floor view landed on the wrong room.
-    name: Browser tests in Firefox and WebKit (Ubuntu)
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    env:
-      CI: 'true'
-      PYTHON: python
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: '3.11'
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: '24'
-          cache: npm
-          cache-dependency-path: room-booking/e2e/package-lock.json
-      - run: python -m pip install -r room-booking/requirements.txt
-      - working-directory: room-booking/e2e
-        run: npm ci && npx playwright install --with-deps firefox webkit
-      - name: Browser tests in Firefox and WebKit
-        working-directory: room-booking/e2e
-        run: npm run test:cross-browser
-      - if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: room-booking-cross-browser
-          path: room-booking/e2e/reports/
-          retention-days: 14
+
   burn-in:
-    # A spec changed in a pull request runs 10 times in a row on Linux and Windows before it can merge, so a test
-    # that only passes most of the time is caught before it reaches main (the first CI run had such a test).
-    name: Burn-in of changed specs (${{ matrix.os }})
+    # A spec changed in a pull request runs 10 times in a row before it can merge, so a test that only passes most of
+    # the time is caught before it reaches main (the first CI run had such a test).
+    name: Burn-in of changed specs
     if: github.event_name == 'pull_request'
-    runs-on: ${{ matrix.os }}
+    needs: checks
+    runs-on: ubuntu-latest
     timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest]
     env:
       CI: 'true'
       PYTHON: python
@@ -144,6 +176,8 @@ jobs:
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.11'
+          cache: pip
+          cache-dependency-path: room-booking/requirements*.txt
       - if: steps.changed.outputs.specs != ''
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -165,46 +199,24 @@ jobs:
       - if: ${{ !cancelled() && steps.changed.outputs.specs != '' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: room-booking-burn-in-${{ matrix.os }}
+          name: room-booking-burn-in
           path: room-booking/e2e/reports/
           retention-days: 14
-  audit:
-    name: Dependency audit (SEC-A06)
+
+  gate:
+    # One check to require in branch protection. Passes only if every job above passed (burn-in may be skipped on
+    # pushes), so renaming or adding a job never leaves a required check waiting forever.
+    name: Gate
+    if: ${{ always() }}
+    needs: [checks, app, browser, burn-in]
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 2
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: '3.11'
-      - run: python -m pip install pip-audit==2.10.1 && pip-audit -r room-booking/requirements-dev.txt
-  perf:
-    name: NFR-03 load check (Ubuntu)
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: '3.11'
-      - run: python -m pip install -r room-booking/requirements.txt
-      - working-directory: room-booking
-        run: python scripts/perf.py --seconds 20
-  container:
-    name: Container builds and serves
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - run: docker build -t room-booking room-booking
-      - run: |
-          docker run -d --name rb -p 8765:8765 room-booking
-          for i in $(seq 1 30); do curl -sf http://127.0.0.1:8765/api/v1/health && break; sleep 1; done
-          curl -sf http://127.0.0.1:8765/api/v1/health | grep '"database":"ok"'
-          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8765/api/v1/test/reset)" = "404"
+      - name: All gate jobs passed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "Job results: $RESULTS"
+          for r in $RESULTS; do
+            case "$r" in success|skipped) ;; *) echo "A gate job ended as: $r"; exit 1 ;; esac
+          done
