@@ -13,6 +13,12 @@ defect. The check now retries until the floors arrive (`expect.poll`). After the
 times in a row locally (`--repeat-each 20`), and the test still fails when the floor view is planted to ignore the
 chosen building. CI has not run the fix yet.
 
+## Playwright 1.66.1 (2026-12-21)
+
+@playwright/test 1.66.0 → 1.66.1 (Dependabot #6). Local Windows 11, Node v24.19.0, browsers reinstalled for 1.66.1.
+`npm test` (Chromium e2e + BDD): 164 passed. `npm run test:cross-browser` (Firefox + WebKit): 256 passed.
+`npm run lint`: clean. `npm run typecheck`: PASS.
+
 ## ESLint 10 (2026-12-21)
 
 ESLint 9.39.5 → 10.17.0 and @eslint/js 9.39.5 → 10.0.1 (Dependabot #7, #8). Local Windows 11, Node v24.19.0.
