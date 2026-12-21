@@ -316,7 +316,8 @@
  "support.message": "Message",
  "support.send": "Send",
  "support.sent": "Message sent",
- "support.changedMeanwhile": "Someone else changed this request while you were writing. Read the new messages above; your text is still here.", "support.created": "Request sent to the facility team",
+ "support.changedMeanwhile": "Someone else changed this request while you were writing. Read the new messages above; your text is still here.",
+ "support.created": "Request sent to the facility team",
  "support.open": "Open",
  "support.from": "From",
  "support.updated": "Last update",
@@ -342,5 +343,8 @@
  "support.hiddenClosed": "Closed requests hidden: {n}.",
  "bookings.reportProblem": "Report a problem",
  "bookings.checkInFrom": "Check-in from {time}",
- "audit.anonymous": "Not signed in"
+ "audit.anonymous": "Not signed in",
+ "date.placeholder": "DD/MM/YYYY",
+ "date.invalid": "Enter the date as DD/MM/YYYY, for example 05/01/2027.",
+ "date.beforeMin": "Choose {min} or later."
 }

@@ -91,6 +91,11 @@ Pages are deep-linkable, so tests can open the page they need directly: `#/find`
 `#/all?removed=shown`, `#/floors?buildingId=B-HQ&date=2027-01-04&start=09:00&end=10:00`, `#/admin?section=users`,
 `#/help?id=SR-DEMO1`. The route list is in [ARCHITECTURE.md](ARCHITECTURE.md#4-page-components).
 
+**Dates have two forms (VIEW-15).** Date fields on the page show and take `DD/MM/YYYY`, whatever the browser's
+language, so fill them with `fill('05/01/2027')` and expect `toHaveValue('05/01/2027')`. Everything machine-facing
+uses ISO `YYYY-MM-DD`: the API, page addresses (`#/schedule?date=2027-01-05`), the test hooks and the WebMCP tools.
+A test that types ISO into a date field gets the page's format error, which `dates.spec.ts` checks on purpose.
+
 ## 5. One example per layer
 
 ### API test (pytest)

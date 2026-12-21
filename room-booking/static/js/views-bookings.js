@@ -1,5 +1,5 @@
 // My bookings (CAL-04), approvals (BR-18), waitlist (BR-22) and the notification inbox (NOTIF-03).
-import { $, api, can, esc, formatDay, formatStamp, openForm, roomById, showError, state, statusBadge, t, toast } from './core.js';
+import { $, dateInput, dateLabel, readDate, api, can, esc, formatDay, formatStamp, openForm, roomById, showError, state, statusBadge, t, toast } from './core.js';
 import { bookingWhen, openCancelDialog, openEditDialog, openHistoryDialog } from './booking-dialog.js';
 
 // ---------- my bookings ----------
@@ -94,8 +94,8 @@ export function renderAllBookings(main, params) {
     <form id="all-form" class="filters" data-testid="all-filter">
       <label>${esc(t('building'))}<select name="buildingId" data-testid="all-building"><option value="">${esc(t('any'))}</option>
         ${state.buildings.map((b) => `<option value="${esc(b.id)}" ${b.id === f('buildingId') ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select></label>
-      <label>${esc(t('dateFrom'))}<input type="date" name="from" value="${esc(f('from') || state.config.today)}" data-testid="all-from"></label>
-      <label>${esc(t('dateTo'))}<input type="date" name="to" value="${esc(f('to'))}" data-testid="all-to"></label>
+      <label>${dateLabel('dateFrom')}${dateInput({ name: 'from', value: f('from') || state.config.today, testid: 'all-from' })}</label>
+      <label>${dateLabel('dateTo')}${dateInput({ name: 'to', value: f('to'), testid: 'all-to' })}</label>
       <label>${esc(t('booking.organizer'))}<select name="organizer" data-testid="all-organizer"><option value="">${esc(t('any'))}</option>
         ${state.directory.map((u) => `<option value="${esc(u.id)}" ${u.id === f('organizer') ? 'selected' : ''}>${esc(u.displayName)}</option>`).join('')}</select></label>
       <label>${esc(t('status'))}<select name="status" data-testid="all-status"><option value="">${esc(t('any'))}</option>
@@ -115,7 +115,9 @@ export function renderAllBookings(main, params) {
   $('#all-form').addEventListener('submit', (event) => {
     event.preventDefault();
     const form = event.target;
-    const q = new URLSearchParams(['buildingId', 'from', 'to', 'organizer', 'status'].filter((n) => form[n].value).map((n) => [n, form[n].value]));
+    const values = { buildingId: form.buildingId.value, organizer: form.organizer.value, status: form.status.value };
+    try { values.from = readDate(form.from); values.to = readDate(form.to); } catch (error) { showError('#bookings-error', error); return; }
+    const q = new URLSearchParams(['buildingId', 'from', 'to', 'organizer', 'status'].filter((n) => values[n]).map((n) => [n, values[n]]));
     if (form.removed.checked && !form.status.value) q.set('removed', 'shown');
     location.hash = `#/all?${q}`;
   });

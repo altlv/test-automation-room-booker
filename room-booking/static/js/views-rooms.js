@@ -1,5 +1,5 @@
 // Find a room (SRCH), day view (CAL-01/02) and week view (CAL-03).
-import { $, $$, OFFICE_TZ, addDays, api, buildingById, can, esc, formatDay, nextWorkday, roomById, showError, state, t, timeOptions, toMinutes, toTime, toast, weekday } from './core.js';
+import { $, dateInput, dateLabel, readDate, $$, OFFICE_TZ, addDays, api, buildingById, can, esc, formatDay, nextWorkday, roomById, showError, state, t, timeOptions, toMinutes, toTime, toast, weekday } from './core.js';
 import { openBookingDialog } from './booking-dialog.js';
 
 const EQUIPMENT = ['projector', 'screen', 'whiteboard', 'video', 'phone'];
@@ -33,7 +33,7 @@ export function renderFind(main) {
     <h2>${esc(t('find.heading'))}</h2>
     <form id="search-form" class="filters" data-testid="search-form" novalidate>
       <label>${esc(t('building'))}<select name="buildingId" data-testid="search-building">${buildingOptions(remembered.building, true)}</select></label>
-      <label>${esc(t('date'))}<input type="date" name="date" value="${esc(date)}" min="${esc(state.config.today)}" required data-testid="search-date"></label>
+      <label>${dateLabel('date')}${dateInput({ name: 'date', value: date, min: state.config.today, required: true, testid: 'search-date' })}</label>
       <label>${esc(t('from'))}<select name="start" data-testid="search-start">${timeOptions('07:00', '19:45').map((v) => `<option ${v === slotStart ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
       <label>${esc(t('to'))}<select name="end" data-testid="search-end">${timeOptions('07:15', '20:00').map((v) => `<option ${v === slotEnd ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
       <label>${esc(t('people'))}<input type="number" name="minCapacity" min="1" value="1" data-testid="search-people"></label>
@@ -48,8 +48,8 @@ export function renderFind(main) {
     <details class="panel" id="find-time" data-testid="find-time">
       <summary>${esc(t('findTime.heading'))}</summary>
       <form id="find-time-form" class="filters" novalidate>
-        <label>${esc(t('dateFrom'))}<input type="date" name="from" value="${esc(date)}" data-testid="ft-from"></label>
-        <label>${esc(t('dateTo'))}<input type="date" name="to" value="${esc(addDays(date, 4))}" data-testid="ft-to"></label>
+        <label>${dateLabel('dateFrom')}${dateInput({ name: 'from', value: date, required: true, testid: 'ft-from' })}</label>
+        <label>${dateLabel('dateTo')}${dateInput({ name: 'to', value: addDays(date, 4), required: true, testid: 'ft-to' })}</label>
         <label>${esc(t('findTime.duration'))}<select name="duration" data-testid="ft-duration">${[30, 60, 90, 120, 180, 240].map((d) => `<option value="${d}" ${d === 60 ? 'selected' : ''}>${d} min</option>`).join('')}</select></label>
         <label>${esc(t('people'))}<input type="number" name="minCapacity" min="1" value="1" data-testid="ft-people"></label>
         <button type="submit" data-testid="ft-submit">${esc(t('findTime.submit'))}</button>
@@ -70,7 +70,7 @@ export function renderFind(main) {
 
 function criteria() {
   const form = $('#search-form');
-  const params = new URLSearchParams({ date: form.date.value, start: form.start.value, end: form.end.value });
+  const params = new URLSearchParams({ date: readDate(form.date), start: form.start.value, end: form.end.value });
   if (form.buildingId.value) params.set('buildingId', form.buildingId.value);
   if (Number(form.minCapacity.value) >= 1) params.set('minCapacity', form.minCapacity.value);
   for (const name of ['equipment', 'accessibility']) {
@@ -78,13 +78,14 @@ function criteria() {
     if (chosen.length) params.set(name, chosen.join(','));
   }
   remembered.building = form.buildingId.value || remembered.building;
-  remembered.date = form.date.value;
+  remembered.date = params.get('date');
   return params;
 }
 
 async function search() {
-  const params = criteria();
   showError('#search-error');
+  let params;
+  try { params = criteria(); } catch (error) { showError('#search-error', error); return; }
   const results = $('#results');
   try {
     const { data } = await api('GET', `/rooms?${params}`);
@@ -115,11 +116,11 @@ async function onResultClick(event) {
   if (!target) return;
   const form = $('#search-form');
   if (target.dataset.book) {
-    openBookingDialog({ roomId: target.dataset.book, date: target.dataset.date || form.date.value, start: target.dataset.start || form.start.value,
+    openBookingDialog({ roomId: target.dataset.book, date: target.dataset.date || remembered.date, start: target.dataset.start || form.start.value,
       end: target.dataset.end || form.end.value, people: Number(form.minCapacity.value) || 1, onDone: search });
   } else if (target.dataset.wait) {
     try {
-      const { data, status } = await api('POST', '/waitlist', { roomId: target.dataset.wait, date: form.date.value, start: form.start.value, end: form.end.value });
+      const { data, status } = await api('POST', '/waitlist', { roomId: target.dataset.wait, date: remembered.date, start: form.start.value, end: form.end.value });
       toast(t(status === 201 ? 'waitlist.joined' : 'waitlist.already', { position: data.position, room: roomById(data.roomId).name }));
     } catch (error) { showError('#search-error', error); }
   }
@@ -128,11 +129,14 @@ async function onResultClick(event) {
 async function findTime(event) {
   event.preventDefault();
   const form = event.target;
-  const params = new URLSearchParams({ from: form.from.value, to: form.to.value, duration: form.duration.value });
+  showError('#ft-error');
+  let from;
+  let to;
+  try { from = readDate(form.from); to = readDate(form.to); } catch (error) { showError('#ft-error', error); return; }
+  const params = new URLSearchParams({ from, to, duration: form.duration.value });
   if (Number(form.minCapacity.value) > 1) params.set('minCapacity', form.minCapacity.value);
   const building = $('#search-form').buildingId.value;
   if (building) params.set('buildingId', building);
-  showError('#ft-error');
   try {
     const { data } = await api('GET', `/find-time?${params}`);
     $('#ft-results').innerHTML = data.slots.map((s) => `<li data-testid="ft-slot"><button type="button" class="link" data-book="${esc(s.roomId)}" data-date="${esc(s.date)}" data-start="${esc(s.start)}" data-end="${esc(s.end)}">
@@ -148,7 +152,7 @@ export function renderSchedule(main, params) {
     <h2>${esc(t('schedule.heading'))}</h2>
     <div class="filters">
       <label>${esc(t('building'))}<select id="sched-building" data-testid="schedule-building">${buildingOptions(building)}</select></label>
-      <label>${esc(t('date'))}<input type="date" id="sched-date" value="${esc(date)}" data-testid="schedule-date"></label>
+      <label>${dateLabel('date')}${dateInput({ id: 'sched-date', value: date, required: true, testid: 'schedule-date' })}</label>
       <button type="button" id="sched-prev" data-testid="schedule-prev" aria-label="${esc(t('schedule.prev'))}">←</button>
       <button type="button" id="sched-next" data-testid="schedule-next" aria-label="${esc(t('schedule.next'))}">→</button>
     </div>
@@ -156,10 +160,12 @@ export function renderSchedule(main, params) {
     <p class="error" role="alert" id="sched-error" data-testid="schedule-error"></p>
     <div id="schedule" class="schedule" data-testid="schedule"></div>`;
   const go = (d, b) => { location.hash = `#/schedule?building=${encodeURIComponent(b)}&date=${encodeURIComponent(d)}`; };
-  $('#sched-building').addEventListener('change', (e) => go($('#sched-date').value, e.target.value));
-  $('#sched-date').addEventListener('change', (e) => go(e.target.value, $('#sched-building').value));
-  $('#sched-prev').addEventListener('click', () => go(addDays($('#sched-date').value, -1), $('#sched-building').value));
-  $('#sched-next').addEventListener('click', () => go(addDays($('#sched-date').value, 1), $('#sched-building').value));
+  $('#sched-building').addEventListener('change', (e) => go(date, e.target.value));
+  $('#sched-date').addEventListener('change', (e) => {
+    try { go(readDate(e.target), $('#sched-building').value); } catch (error) { showError('#sched-error', error); }
+  });
+  $('#sched-prev').addEventListener('click', () => go(addDays(date, -1), $('#sched-building').value));
+  $('#sched-next').addEventListener('click', () => go(addDays(date, 1), $('#sched-building').value));
   remembered.building = building;
   remembered.date = date;
   loadDay(building, date);
@@ -218,11 +224,15 @@ export async function renderWeek(main, params) {
     <h2>${esc(t('week.heading'))}</h2>
     <div class="filters">
       <label>${esc(t('room'))}<select id="week-room" data-testid="week-room">${state.rooms.map((r) => `<option value="${esc(r.id)}" ${r.id === roomId ? 'selected' : ''}>${esc(`${r.name} · ${buildingById(r.buildingId).name}`)}</option>`).join('')}</select></label>
-      <label>${esc(t('date'))}<input type="date" id="week-date" value="${esc(date)}" data-testid="week-date"></label>
+      <label>${dateLabel('date')}${dateInput({ id: 'week-date', value: date, required: true, testid: 'week-date' })}</label>
     </div>
-    <p class="error" role="alert" id="week-error"></p>
+    <p class="error" role="alert" id="week-error" data-testid="week-error"></p>
     <div id="week" class="week" data-testid="week"></div>`;
-  const go = () => { location.hash = `#/week?room=${encodeURIComponent($('#week-room').value)}&date=${encodeURIComponent($('#week-date').value)}`; };
+  const go = () => {
+    let day;
+    try { day = readDate($('#week-date')); } catch (error) { showError('#week-error', error); return; }
+    location.hash = `#/week?room=${encodeURIComponent($('#week-room').value)}&date=${encodeURIComponent(day)}`;
+  };
   $('#week-room').addEventListener('change', go);
   $('#week-date').addEventListener('change', go);
   try {

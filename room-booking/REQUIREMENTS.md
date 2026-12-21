@@ -107,6 +107,7 @@ a convenience; the server refuses every call a role may not make (SEC-API5), so 
 | VIEW-12 | Find a room opens at the next free quarter hour when the date is today, so the first result is bookable rather than "In the past". | S | ✅ (`e2e/tests/explore-fixes.spec.ts`; finding E-01) |
 | VIEW-13 | Check in is offered only while check-in is open (CHK-01); before that, the booking shows when it opens. The API reports `checkInOpen` and `checkInOpensAt` on each booking. | S | ✅ (pytest `test_chk_window_fields`, `e2e/tests/explore-fixes.spec.ts`; finding E-04) |
 | VIEW-14 | The audit log shows people by name, with the user ID kept in a tooltip. | C | ✅ (`e2e/tests/explore-fixes.spec.ts`; finding E-07) |
+| VIEW-15 | Every date field shows and accepts DD/MM/YYYY, whatever the browser's language, with the format in its label (German: TT/MM/JJJJ). While typing, only digits and `/` are kept and the slashes are filled in. A date in any other shape, a day that does not exist, or one before the first allowed day is refused on the page with a clear message, before any request. The API and the WebMCP tools still use ISO dates (YYYY-MM-DD). | S | ✅ (`e2e/tests/dates.spec.ts`, `features/dates.feature`; finding E-15) |
 
 ---
 
@@ -489,7 +490,7 @@ Session(id) / Reservation(id) — workshop seat desk, unchanged
 | --- | --- |
 | v2.0 | Rooms, search, day view, booking rules BR-01–13, workshop desk, first test hooks |
 | v3.0 | Everything else in this document, except the 🟡 items above: accounts and roles, audit, check-in and no-shows, notifications, quotas, attendees, privacy, approval, optimistic locking, buffers, waitlist, recurring bookings, closures, maintenance, buildings and time zones, reports, ICS, versioned and paged API, test API, German UI, responsive layout |
-| **v3.1** (now) | Help and support messages (SUP); fixes from the 2026-12-20 exploratory sessions (VIEW-09..14, NOTIF-06); API-09 and API-10 |
+| **v3.1** (now) | Help and support messages (SUP); fixes from the 2026-12-20 exploratory sessions (VIEW-09..14, NOTIF-06); API-09 and API-10; day-first date fields (VIEW-15) |
 
 **Measured for NFR-03** (19 December 2026, Windows 11, AMD Ryzen laptop, Python 3.14.7, `scripts/perf.py --seconds 30 --rate 20`,
 5 000 bookings, 20 rooms): search p95 12.5 ms, create p95 10.9 ms, 600 requests, no 5xx. One laptop run; not a capacity statement.

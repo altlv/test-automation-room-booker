@@ -316,7 +316,8 @@
  "support.message": "Nachricht",
  "support.send": "Senden",
  "support.sent": "Nachricht gesendet",
- "support.changedMeanwhile": "Jemand anderes hat diese Anfrage geändert, während Sie geschrieben haben. Lesen Sie die neuen Nachrichten oben; Ihr Text ist noch da.", "support.created": "Anfrage an das Facility-Team gesendet",
+ "support.changedMeanwhile": "Jemand anderes hat diese Anfrage geändert, während Sie geschrieben haben. Lesen Sie die neuen Nachrichten oben; Ihr Text ist noch da.",
+ "support.created": "Anfrage an das Facility-Team gesendet",
  "support.open": "Öffnen",
  "support.from": "Von",
  "support.updated": "Letzte Änderung",
@@ -342,5 +343,8 @@
  "support.hiddenClosed": "Ausgeblendete geschlossene Anfragen: {n}.",
  "bookings.reportProblem": "Problem melden",
  "bookings.checkInFrom": "Check-in ab {time}",
- "audit.anonymous": "Nicht angemeldet"
+ "audit.anonymous": "Nicht angemeldet",
+ "date.placeholder": "TT/MM/JJJJ",
+ "date.invalid": "Datum als TT/MM/JJJJ eingeben, zum Beispiel 05/01/2027.",
+ "date.beforeMin": "Wählen Sie den {min} oder später."
 }

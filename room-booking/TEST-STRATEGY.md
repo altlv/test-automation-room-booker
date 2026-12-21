@@ -15,7 +15,7 @@ recorded runs are in [e2e/RESULTS.md](e2e/RESULTS.md).
 | BDD acceptance | `e2e/features/*.feature` | playwright-bdd | 36 scenarios (9 for support) | That the business rules hold end to end, in words a product owner can review |
 | Load | `scripts/perf.py` | stdlib | 1 | NFR-03 latency with 5 000 bookings |
 | Cross-browser | the same `e2e/tests/*.spec.ts` | Playwright, Firefox and WebKit | 128 each | What only another engine does differently: the first run found E-13, clicks landing on the wrong room in WebKit |
-| Planted defects | `e2e/scripts/negative-controls.mjs` | Node | 38 defects | That the browser and BDD tests go red when the code is wrong |
+| Planted defects | `e2e/scripts/negative-controls.mjs` | Node | 44 defects | That the browser and BDD tests go red when the code is wrong |
 | Test code lint | `e2e/eslint.config.mjs` | ESLint, eslint-plugin-playwright | all specs and steps | Sleeps, `networkidle`, missing `await`, one-shot page reads: the habits that make browser tests flaky |
 | Burn-in | `.github/workflows/room-booking.yml` (`burn-in`) | Playwright `--repeat-each 10` | changed specs in a pull request | A new or changed test that passes only most of the time |
 
@@ -35,6 +35,7 @@ recorded runs are in [e2e/RESULTS.md](e2e/RESULTS.md).
 | A support conversation leaks to other people, or a reply never reaches the person (SUP-02, SUP-06) | pytest `test_support.py`, browser `support.spec.ts`, BDD "Asking the facility team for help" | `support-others-can-read`, `support-reply-not-notified` |
 | Support text runs as HTML, or a double submit makes two requests (SUP-09, SUP-01) | pytest, browser `support.spec.ts` | `support-message-as-html`, `support-new-key-per-submit` |
 | What a person sees is wrong or stale: times in the wrong zone, offers that can't work, the previous user's data, old scripts (E-01..E-08) | browser `explore-fixes.spec.ts`, pytest `test_explore_fixes.py` | 7 planted defects, one per browser-visible finding; E-08 only by pytest |
+| A date read the wrong way round: the page follows the browser's month-first order, or a typed date reaches the API unconverted or as a day that does not exist (VIEW-15, E-15) | browser `dates.spec.ts` (US-English browser, German UI, typing, paste, Backspace), BDD `dates.feature` | 6 planted defects `date-*`, each caught (3 to 72 failing tests) |
 | A second admin answers without seeing the first answer (SUP-10) | pytest `test_sup10_*`, browser `support.spec.ts` "SUP-10" | `support-reply-without-version`, `support-ignores-version` |
 | A browser engine behaves differently: clicks, frames, layout (E-13) | the browser suite in Firefox and WebKit (CI job `cross-browser`) | E-13 itself, found on the first run; `framing-allowed` checked by hand in all three engines |
 | People excluded (keyboard, voice control, small targets) | axe on 23 page states, keyboard tests in the floor view | `tile-label-not-visible-text`, `small-checkboxes` |

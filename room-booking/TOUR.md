@@ -59,7 +59,8 @@ way, so the page never reveals which usernames are real.
 
 ## 2. Find a room (as Ada)
 
-Sign in as `ada`. You land on **Find a room**. Set the date to Tuesday 5 January, 10:00 to 11:00, and search.
+Sign in as `ada`. You land on **Find a room**. Set the date to `05/01/2027` (Tuesday 5 January), 10:00 to 11:00, and search. Every date field takes dates
+day first, DD/MM/YYYY, whatever language your browser uses.
 
 ![Find a room, Tuesday 10:00 to 11:00](docs/tour/02-find-a-room.png)
 

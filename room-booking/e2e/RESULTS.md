@@ -13,6 +13,22 @@ defect. The check now retries until the floors arrive (`expect.poll`). After the
 times in a row locally (`--repeat-each 20`), and the test still fails when the floor view is planted to ignore the
 chosen building. CI has not run the fix yet.
 
+## Day-first date fields, VIEW-15 (2026-12-21)
+
+Local Windows 11 Home (10.0.26300), Python 3.14.7, Node v24.19.0, Playwright 1.66.1. Not a fresh clone.
+Date fields became plain text in DD/MM/YYYY with typing and paste cleaning (finding E-15).
+
+| Check | Result |
+|---|---|
+| pytest | 250 passed |
+| `npm test` (Chromium e2e + BDD) | 199 passed: 156 browser tests (28 new in `dates.spec.ts`) and 43 BDD scenarios (7 new in `dates.feature`) |
+| `npm run test:cross-browser` (Firefox + WebKit) | 312 passed |
+| Lint, typecheck | clean |
+| Planted defects `date-*` (6) | 6 of 6 caught: month-first display (24 failing tests), month-first reading (37), impossible day accepted (3), first allowed day ignored (3), typed text sent unconverted (72), cleaning switched off (22) |
+
+Writing the cleaning tests found one real problem before commit: the field's `maxlength="10"` cut pasted text before
+the cleaning ran, so " 05/01/2027 " became a wrong date. The cap was removed; the cleaning itself stops at 10.
+
 ## Playwright 1.66.1 (2026-12-21)
 
 @playwright/test 1.66.0 → 1.66.1 (Dependabot #6). Local Windows 11, Node v24.19.0, browsers reinstalled for 1.66.1.

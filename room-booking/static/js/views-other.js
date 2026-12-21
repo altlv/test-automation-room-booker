@@ -1,5 +1,5 @@
 // Sign-in (AUTH-01), reports (RPT), audit (AUD-03), settings (NOTIF-04, AUTH-05, CAL-05) and the workshop seat desk (WS-01).
-import { $, addDays, api, esc, formatStamp, openForm, showError, state, t, toast } from './core.js';
+import { $, dateInput, dateLabel, readDate, addDays, api, esc, formatStamp, openForm, showError, state, t, toast } from './core.js';
 import { registeredTools } from './webmcp.js';
 
 // ---------- sign-in ----------
@@ -40,8 +40,8 @@ export function renderReports(main, params) {
     <form id="report-form" class="filters" data-testid="report-form">
       <label>${esc(t('reports.kind'))}<select name="kind" data-testid="report-kind">${['utilization', 'no-shows', 'right-sizing']
         .map((k) => `<option value="${k}" ${k === kind ? 'selected' : ''}>${esc(t(`reports.${k}`))}</option>`).join('')}</select></label>
-      <label>${esc(t('dateFrom'))}<input type="date" name="from" value="${esc(from)}" data-testid="report-from"></label>
-      <label>${esc(t('dateTo'))}<input type="date" name="to" value="${esc(to)}" data-testid="report-to"></label>
+      <label>${dateLabel('dateFrom')}${dateInput({ name: 'from', value: from, required: true, testid: 'report-from' })}</label>
+      <label>${dateLabel('dateTo')}${dateInput({ name: 'to', value: to, required: true, testid: 'report-to' })}</label>
       <button type="submit" class="primary" data-testid="report-submit">${esc(t('reports.show'))}</button>
       <a class="button" data-testid="report-csv" href="/api/v1/reports/${encodeURIComponent(kind)}?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&format=csv" download>${esc(t('reports.csv'))}</a>
     </form>
@@ -50,7 +50,9 @@ export function renderReports(main, params) {
   $('#report-form').addEventListener('submit', (event) => {
     event.preventDefault();
     const f = event.target;
-    location.hash = `#/reports?kind=${f.kind.value}&from=${f.from.value}&to=${f.to.value}`;
+    let dates;
+    try { dates = [readDate(f.from), readDate(f.to)]; } catch (error) { showError('#report-error', error); return; }
+    location.hash = `#/reports?kind=${f.kind.value}&from=${dates[0]}&to=${dates[1]}`;
   });
   loadReport(kind, from, to);
 }
@@ -93,8 +95,8 @@ export function renderAudit(main, params) {
   main.innerHTML = `
     <h2>${esc(t('audit.heading'))}</h2>
     <form id="audit-form" class="filters" data-testid="audit-form">
-      <label>${esc(t('dateFrom'))}<input type="date" name="from" value="${esc(params.get('from') || '')}" data-testid="audit-from"></label>
-      <label>${esc(t('dateTo'))}<input type="date" name="to" value="${esc(params.get('to') || '')}" data-testid="audit-to"></label>
+      <label>${dateLabel('dateFrom')}${dateInput({ name: 'from', value: params.get('from') || '', testid: 'audit-from' })}</label>
+      <label>${dateLabel('dateTo')}${dateInput({ name: 'to', value: params.get('to') || '', testid: 'audit-to' })}</label>
       <label>${esc(t('audit.actor'))}<input name="actor" value="${esc(params.get('actor') || '')}" data-testid="audit-actor" placeholder="U-ADA"></label>
       <label>${esc(t('audit.entity'))}<select name="entity" data-testid="audit-entity">${['', 'booking', 'room', 'user', 'closure', 'maintenance', 'series', 'waitlist', 'api_token', 'support']
         .map((e) => `<option value="${e}" ${e === (params.get('entity') || '') ? 'selected' : ''}>${esc(e || t('any'))}</option>`).join('')}</select></label>
@@ -102,7 +104,7 @@ export function renderAudit(main, params) {
       <button type="submit" class="primary" data-testid="audit-submit">${esc(t('search'))}</button>
       <a class="button" href="/api/v1/audit?${query}${query.toString() ? '&' : ''}format=csv" download data-testid="audit-csv">${esc(t('reports.csv'))}</a>
     </form>
-    <p class="error" role="alert" id="audit-error"></p>
+    <p class="error" role="alert" id="audit-error" data-testid="audit-error"></p>
     <table class="list" data-testid="audit-list"><caption class="sr-only">${esc(t('audit.heading'))}</caption>
       <thead><tr><th scope="col">${esc(t('when'))}</th><th scope="col">${esc(t('audit.actor'))}</th><th scope="col">${esc(t('audit.action'))}</th><th scope="col">${esc(t('audit.entity'))}</th></tr></thead>
       <tbody id="audit-rows"></tbody></table>
@@ -110,7 +112,9 @@ export function renderAudit(main, params) {
   $('#audit-form').addEventListener('submit', (event) => {
     event.preventDefault();
     const f = event.target;
-    location.hash = `#/audit?${new URLSearchParams(filters.filter((n) => f[n].value).map((n) => [n, f[n].value]))}`;
+    const values = Object.fromEntries(filters.map((n) => [n, f[n].value]));
+    try { values.from = readDate(f.from); values.to = readDate(f.to); } catch (error) { showError('#audit-error', error); return; }
+    location.hash = `#/audit?${new URLSearchParams(filters.filter((n) => values[n]).map((n) => [n, values[n]]))}`;
   });
   const load = async (cursor) => {
     const q = new URLSearchParams(query);

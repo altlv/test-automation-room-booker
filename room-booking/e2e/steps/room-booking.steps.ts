@@ -15,6 +15,7 @@ interface World {
   first?: Answer;
   lastRequest?: Record<string, unknown>;
   found?: any[];
+  lookups?: number;
   toolCall?: Promise<ToolResult>;
   toolResult?: ToolResult;
   closure?: Answer;
@@ -448,4 +449,44 @@ When('Fran shows closed requests', async ({ page }) => {
 Then('Fran sees {string} and {string}', async ({ page }, a: string, b: string) => {
   await expect(page.getByTestId('support-row')).toHaveCount(2);
   for (const subject of [a, b]) await expect(page.getByTestId('support-row').filter({ hasText: subject })).toHaveCount(1);
+});
+
+// ---------- VIEW-15: dates are written day first ----------
+When('{word} opens Find a room', async ({ page, signIn }, who: string) => {
+  await signIn(person(who), '#/find');
+  await expect(page.getByTestId('book-room').first()).toBeVisible();
+});
+When('{word} types {string} into the date on Find a room', async ({ page, signIn }, who: string, typed: string) => {
+  await signIn(person(who), '#/find');
+  await page.getByTestId('search-date').clear();
+  await page.getByTestId('search-date').pressSequentially(typed);
+});
+Then('the date field shows {string}', async ({ page }, shown: string) => {
+  await expect(page.getByTestId('search-date')).toHaveValue(shown);
+});
+When('{word} books the first free room from Find a room on {string} as {string}', async ({ page, signIn }, who: string, day: string, title: string) => {
+  await signIn(person(who), '#/find');
+  await page.getByTestId('book-room').first().click();
+  await page.getByTestId('book-meeting-title').fill(title);
+  await page.getByTestId('book-date').fill(day);
+  await page.getByTestId('book-dialog-submit').click();
+  await expect(page.locator('#dialog')).toBeHidden();
+});
+Then('{string} is booked for {word}', async ({ as }, title: string, iso: string) => {
+  await expect.poll(async () => (await (await as('fran')).list({ from: TODAY })).filter((b) => b.title === title).map((b) => b.date)).toEqual([iso]);
+});
+When('{word} searches Find a room for {string}', async ({ page, signIn, world }, who: string, typed: string) => {
+  await signIn(person(who), '#/find');
+  await expect(page.getByTestId('book-room').first()).toBeVisible();          // the first search has run
+  world.lookups = 0;
+  page.on('request', (r) => { if (r.url().includes('/api/v1/rooms?')) world.lookups = (world.lookups ?? 0) + 1; });
+  await page.getByTestId('search-date').fill(typed);
+  await page.getByTestId('search-submit').click();
+});
+Then('{word} is asked to write the date as DD\\/MM\\/YYYY', async ({ page }) => {
+  await expect(page.getByTestId('search-error')).toHaveText('Enter the date as DD/MM/YYYY, for example 05/01/2027.');
+  await expect(page.getByTestId('search-date')).toBeFocused();
+});
+Then('no rooms were looked up for it', ({ world }) => {
+  expect(world.lookups).toBe(0);
 });

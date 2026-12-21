@@ -1,7 +1,7 @@
 // Floor view (VIEW-08): the building's floors stacked in CSS 3D, each room a tile coloured free or busy for a time
 // slot. No library and no canvas: tiles are real buttons with full labels, so keyboard, screen readers and tests use
 // them like any other control. "Flat view" (and prefers-reduced-motion) removes the 3D transform and animation.
-import { $, api, esc, nextWorkday, showError, state, t, timeOptions, weekday } from './core.js';
+import { $, dateInput, dateLabel, readDate, api, esc, nextWorkday, showError, state, t, timeOptions, weekday } from './core.js';
 import { openBookingDialog } from './booking-dialog.js';
 
 const FLAT_KEY = 'floors.flat';
@@ -18,7 +18,7 @@ export function renderFloors(main, params) {
     <form id="floors-form" class="filters" data-testid="floors-form" novalidate>
       <label>${esc(t('building'))}<select name="buildingId" data-testid="floors-building">
         ${state.buildings.map((b) => `<option value="${esc(b.id)}" ${b.id === building ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select></label>
-      <label>${esc(t('date'))}<input type="date" name="date" value="${esc(date)}" min="${esc(today)}" data-testid="floors-date"></label>
+      <label>${dateLabel('date')}${dateInput({ name: 'date', value: date, min: today, required: true, testid: 'floors-date' })}</label>
       <label>${esc(t('from'))}<select name="start" data-testid="floors-start">${timeOptions('07:00', '19:45').map((v) => `<option ${v === start ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
       <label>${esc(t('to'))}<select name="end" data-testid="floors-end">${timeOptions('07:15', '20:00').map((v) => `<option ${v === end ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
       <button type="submit" class="primary" data-testid="floors-submit">${esc(t('search'))}</button>
@@ -31,7 +31,9 @@ export function renderFloors(main, params) {
   const form = $('#floors-form');
   form.addEventListener('submit', (event) => {
     event.preventDefault();
-    const q = new URLSearchParams({ buildingId: form.buildingId.value, date: form.date.value, start: form.start.value, end: form.end.value });
+    let day;
+    try { day = readDate(form.date); } catch (error) { showError('#floors-error', error); return; }
+    const q = new URLSearchParams({ buildingId: form.buildingId.value, date: day, start: form.start.value, end: form.end.value });
     location.hash = `#/floors?${q}`;
   });
   form.flat.addEventListener('change', () => {

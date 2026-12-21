@@ -58,7 +58,7 @@ try {
 
   const ada = await as('ada');
   await ada.goto('/#/find');
-  await ada.getByTestId('search-date').fill(DAY);
+  await ada.getByTestId('search-date').fill('05/01/2027');    // VIEW-15: date fields take DD/MM/YYYY
   await ada.getByTestId('search-start').selectOption('10:00');
   await ada.getByTestId('search-end').selectOption('11:00');
   await ada.getByTestId('search-submit').click();

@@ -56,7 +56,7 @@ cd room-booking
 ../.venv/bin/python -m pytest                 # 250 API, rule, security, process and tour tests   (Windows: ..\.venv\Scripts\python)
 cd e2e
 npm ci && npx playwright install chromium     # once
-npm test                                      # 128 browser tests and 36 BDD scenarios, in Chromium
+npm test                                      # 156 browser tests and 43 BDD scenarios, in Chromium
 npx playwright install firefox webkit && npm run test:cross-browser   # the 128 browser tests in Firefox and WebKit
 node scripts/negative-controls.mjs            # plants 38 bugs one at a time and checks the tests catch each
 ```

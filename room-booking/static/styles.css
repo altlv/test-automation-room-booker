@@ -152,3 +152,8 @@ textarea { width:100%; max-width:70ch; font:inherit; }
   .floors-stack { display:flex; flex-direction:column; gap:28px; }
   .floor-label { position:static; margin-bottom:4px; }
 }
+
+/* VIEW-15: the format hint next to every date field's label */
+.hint { font-weight: normal; color: var(--muted); font-size: .85em; white-space: nowrap; }
+input[data-date-field] { width: 9.5em; font-variant-numeric: tabular-nums; }
+input[aria-invalid] { border-color: var(--danger, #b00020); }

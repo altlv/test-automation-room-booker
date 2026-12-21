@@ -91,6 +91,18 @@ const DEFECTS = [
     from: '@media (min-width: 641px) { .nav { flex-wrap:wrap; overflow-x:visible; } }', to: '' },
   { id: 'audit-shows-ids', file: 'static/js/views-other.js', what: 'the audit log shows user IDs instead of names (E-07)',
     from: '${esc(personName(e.actor))}', to: '${esc(e.actor)}' },
+  { id: 'date-shown-month-first', file: 'static/js/core.js', what: 'date fields show MM/DD/YYYY again (VIEW-15)',
+    from: 'return m ? `${m[3]}/${m[2]}/${m[1]}` : \'\';', to: 'return m ? `${m[2]}/${m[3]}/${m[1]}` : \'\';' },
+  { id: 'date-read-month-first', file: 'static/js/core.js', what: 'typed dates are read as month first (VIEW-15)',
+    from: 'const iso = `${m[3]}-${m[2]}-${m[1]}`;', to: 'const iso = `${m[3]}-${m[1]}-${m[2]}`;' },
+  { id: 'date-accepts-impossible-day', file: 'static/js/core.js', what: '31/02/2027 is accepted and rolls over (VIEW-15)',
+    from: "&& d.toISOString().slice(0, 10) === iso ? iso : null;", to: "? d.toISOString().slice(0, 10) : null;" },
+  { id: 'date-ignores-min', file: 'static/js/core.js', what: 'a day before the first allowed one is not refused (VIEW-15)',
+    from: "else if (el.dataset.min && iso < el.dataset.min)", to: "else if (false)" },
+  { id: 'date-sent-as-typed', file: 'static/js/core.js', what: 'the typed DD/MM/YYYY text is sent to the API unconverted (VIEW-15)',
+    from: "  return iso;\n}", to: "  return text;\n}" },
+  { id: 'date-field-keeps-anything', file: 'static/js/core.js', what: 'date fields keep letters and symbols as typed (VIEW-15)',
+    from: 'if (cleaned !== el.value) {', to: 'if (false) {' },
 ];
 const wanted = process.argv.slice(2);
 const results = [];

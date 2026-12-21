@@ -68,6 +68,80 @@ export function weekday(iso) { return new Date(`${iso}T12:00:00Z`).getUTCDay(); 
 export function formatDay(iso) {
   return new Date(`${iso}T12:00:00Z`).toLocaleDateString(state.lang === 'de' ? 'de-DE' : 'en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
 }
+// ---------- VIEW-15: date fields show and accept DD/MM/YYYY ----------
+// A plain text field, not <input type=date>: the browser's own picker shows its locale's order (01/05/2027 for
+// 5 January in en-US), so the same page read differently per reader. The API still speaks ISO (YYYY-MM-DD).
+export function toDisplayDate(iso) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || '');
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : '';
+}
+/** DD/MM/YYYY → ISO, or null when it is not a real calendar date in that shape. */
+export function parseDisplayDate(text) {
+  const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(String(text ?? '').trim());
+  if (!m) return null;
+  const iso = `${m[3]}-${m[2]}-${m[1]}`;
+  const d = new Date(`${iso}T12:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === iso ? iso : null;
+}
+/**
+ * Cleans what is typed or pasted into a date field: only digits and '/' are kept, at most DD/MM/YYYY worth, and a
+ * slash is put in when a part is full ("05012027" → "05/01/2027"). A pasted ISO date ("2027-01-05") is turned round,
+ * since it cannot be misread. Anything else stays for readDate() to refuse with a message, never silently guessed.
+ */
+export function cleanDateText(raw) {
+  const text = String(raw ?? '');
+  const iso = /^\s*(\d{4})-(\d{2})-(\d{2})\s*$/.exec(text);
+  if (iso) return `${iso[3]}/${iso[2]}/${iso[1]}`;
+  const max = [2, 2, 4];
+  let out = '';
+  let part = 0;
+  let len = 0;
+  for (const ch of text) {
+    if (ch === '/') {
+      if (len > 0 && part < 2) { out += '/'; part += 1; len = 0; }
+      continue;
+    }
+    if (ch < '0' || ch > '9') continue;
+    if (len === max[part]) {
+      if (part === 2) break;
+      out += '/'; part += 1; len = 0;
+    }
+    out += ch; len += 1;
+  }
+  return out;
+}
+document.addEventListener('input', (event) => {
+  const el = event.target;
+  if (!(el instanceof HTMLInputElement) || !el.hasAttribute('data-date-field')) return;
+  const cleaned = cleanDateText(el.value);
+  if (cleaned !== el.value) { el.value = cleaned; el.setSelectionRange(cleaned.length, cleaned.length); }
+  el.removeAttribute('aria-invalid');
+});
+export function dateLabel(key) {
+  return `<span>${esc(t(key))} <span class="hint">(${esc(t('date.placeholder'))})</span></span>`;
+}
+export function dateInput({ name = '', id = '', value = '', testid, min = '', required = false, extra = '' }) {
+  return `<input type="text" inputmode="numeric" autocomplete="off" data-date-field
+    placeholder="${esc(t('date.placeholder'))}" value="${esc(toDisplayDate(value))}"
+    ${name ? `name="${esc(name)}"` : ''} ${id ? `id="${esc(id)}"` : ''} ${min ? `data-min="${esc(min)}"` : ''}
+    ${required ? 'required aria-required="true"' : ''} ${extra} data-testid="${esc(testid)}">`;
+}
+/** The field's date as ISO ('' when empty and optional). Throws an error the page can show when it is not valid. */
+export function readDate(el) {
+  const text = el.value.trim();
+  let message = '';
+  let iso = '';
+  if (!text) { if (el.required) message = t('date.invalid'); }
+  else {
+    iso = parseDisplayDate(text);
+    if (!iso) message = t('date.invalid');
+    else if (el.dataset.min && iso < el.dataset.min) message = t('date.beforeMin', { min: toDisplayDate(el.dataset.min) });
+  }
+  el.toggleAttribute('aria-invalid', !!message);
+  if (message) { el.focus(); throw { code: 'DATE_FORMAT', message, field: el.name || el.id }; }
+  return iso;
+}
+
 // VIEW-10: every date-time people read is office time, like the header clock, not the browser's own time zone.
 export const OFFICE_TZ = 'Europe/Berlin';
 export function formatStamp(iso) {
@@ -188,6 +262,9 @@ function renderField(f) {
     </select>${help}`;
   }
   if (f.type === 'textarea') return `<label for="${id}">${esc(f.label)}</label><textarea ${common} ${described} rows="3" maxlength="${f.max || 200}">${esc(f.value || '')}</textarea>${help}`;
+  if (f.type === 'date') {
+    return `<label for="${id}">${dateLabel(f.labelKey || 'date')}</label>${dateInput({ name: f.name, id, value: f.value, min: f.min, required: f.required, testid: f.testid || `field-${f.name}`, extra: described })}${help}`;
+  }
   const attrs = [f.min !== undefined ? `min="${esc(f.min)}"` : '', f.max !== undefined ? `max="${esc(f.max)}"` : '',
     f.maxlength ? `maxlength="${f.maxlength}"` : '', f.autocomplete ? `autocomplete="${f.autocomplete}"` : 'autocomplete="off"'].join(' ');
   return `<label for="${id}">${esc(f.label)}</label><input type="${f.type || 'text'}" ${common} ${described} ${attrs} value="${esc(f.value ?? '')}">${help}`;
@@ -202,7 +279,8 @@ function readForm(form, fields) {
     }
     const el = form.elements[f.name];
     if (!el) continue;
-    if (f.type === 'checkbox') out[f.name] = el.checked;
+    if (f.type === 'date') out[f.name] = readDate(el);
+    else if (f.type === 'checkbox') out[f.name] = el.checked;
     else if (f.type === 'number') out[f.name] = el.value === '' ? null : Number(el.value);
     else out[f.name] = el.value;
   }
