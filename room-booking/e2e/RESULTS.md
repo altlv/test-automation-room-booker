@@ -13,6 +13,13 @@ defect. The check now retries until the floors arrive (`expect.poll`). After the
 times in a row locally (`--repeat-each 20`), and the test still fails when the floor view is planted to ignore the
 chosen building. CI has not run the fix yet.
 
+## ESLint 10 (2026-12-21)
+
+ESLint 9.39.5 → 10.17.0 and @eslint/js 9.39.5 → 10.0.1 (Dependabot #7, #8). Local Windows 11, Node v24.19.0.
+`npm run lint`: clean, no peer-dependency conflicts (typescript-eslint 8.76.0 and eslint-plugin-playwright 2.12.3
+both accept ESLint 10). A probe file with a `test.only`, a `waitForTimeout` and a one-shot page read got all three
+errors, so the rules still run. `npm run typecheck`: PASS.
+
 ## Open issues fixed, Firefox and WebKit added (2026-12-21)
 
 Local Windows 11 Home (10.0.26300), Python 3.14.7, Node v24.19.0, Playwright 1.66.0 (Chromium, Firefox 162.0,
