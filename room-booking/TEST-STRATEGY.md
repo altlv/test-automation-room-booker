@@ -8,8 +8,9 @@ recorded runs are in [e2e/RESULTS.md](e2e/RESULTS.md).
 
 | Layer | Where | Tool | Count | Cheapest place to catch |
 |---|---|---|---:|---|
-| API and rules | `tests/test_bookings.py`, `test_rooms.py`, `test_auth.py`, `test_time_based.py`, `test_workshops.py`, `test_platform.py`, `test_support.py`, `test_explore_fixes.py`, `test_tour.py` | pytest + FastAPI TestClient | 250 pytest cases in all (including parametrised ones; 32 for support, 4 for the exploratory fixes, 8 that keep TOUR.md true) | Every booking rule (BR-*), roles and permissions, time-based rules with a moved clock, the hackathon workshop API |
+| API and rules | `tests/test_bookings.py`, `test_rooms.py`, `test_auth.py`, `test_time_based.py`, `test_workshops.py`, `test_platform.py`, `test_support.py`, `test_explore_fixes.py`, `test_tour.py` | pytest + FastAPI TestClient | 272 pytest cases in all (including parametrised ones; 32 for support, 4 for the exploratory fixes, 8 that keep TOUR.md true), run in random order and in parallel | Every booking rule (BR-*), roles and permissions, time-based rules with a moved clock, the hackathon workshop API |
 | OWASP, server side | `tests/test_owasp.py` | pytest | 33 | Headers, CSRF, Host allow-list, mass assignment, limits, injection, error hygiene, rate limits (SEC-*) |
+| API contract | `tests/test_contract.py`, the `api_contract` hook in `tests/conftest.py`, `docs/openapi.json` | pytest + jsonschema | 22, plus every response of every other pytest test | A response that changes shape: a missing, renamed or extra field, a wrong type or format, an undocumented status, an error without the Error body (API-11) |
 | Process | `tests/test_process.py` | pytest, real `run.py` | 6 | Restart keeps data; reset only touches the marked fixture; the kit verifier passes |
 | Browser | `e2e/tests/*.spec.ts` | Playwright, Chromium | 128 | The floor view, the removed filter, WebMCP tools (page and server side), help and support (both sides), the exploratory fixes, accessibility, browser-enforced security |
 | BDD acceptance | `e2e/features/*.feature` | playwright-bdd | 36 scenarios (9 for support) | That the business rules hold end to end, in words a product owner can review |
@@ -39,12 +40,15 @@ recorded runs are in [e2e/RESULTS.md](e2e/RESULTS.md).
 | A date read the wrong way round: the page follows the browser's month-first order, or a typed date reaches the API unconverted or as a day that does not exist (VIEW-15, E-15) | browser `dates.spec.ts` (US-English browser, German UI, typing, paste, Backspace), BDD `dates.feature` | 6 planted defects `date-*`, each caught (3 to 72 failing tests) |
 | A second admin answers without seeing the first answer (SUP-10) | pytest `test_sup10_*`, browser `support.spec.ts` "SUP-10" | `support-reply-without-version`, `support-ignores-version` |
 | A browser engine behaves differently: clicks, frames, layout (E-13) | the browser suite in Firefox and WebKit (CI job `cross-browser`) | E-13 itself, found on the first run; `framing-allowed` checked by hand in all three engines |
+| A response changes shape, or a private booking's details leak one field at a time (API-11, BK-09) | the contract check on every pytest response; `scripts/contract_coverage.py` in CI | `private-booking-leaks-attendees`, `room-capacity-renamed`, `error-loses-request-id`, `workshop-time-without-zone`: each caught by the contract check (2026-12-21); E-16 found on its first run |
+| Tests that pass only in one order, or only alone | pytest-randomly (a new order every run, seed printed) and pytest-xdist (`-n auto`) in CI | found two: the contract and coverage files were written into the app folder while the kit verifier checked that it does not change |
 | People excluded (keyboard, voice control, small targets) | axe on 23 page states, keyboard tests in the floor view | `tile-label-not-visible-text`, `small-checkboxes` |
 
 ## Test data
 
 - Each pytest test and each browser test or scenario gets its own database (`tmp_path` or its own `DATA_DIR`) and a
-  frozen clock (Monday 2027-01-04 08:00, Harbour HQ time). Nothing is shared, so order doesn't matter.
+  frozen clock (Monday 2027-01-04 08:00, Harbour HQ time). Nothing is shared, so order doesn't matter, and CI
+  checks that: pytest runs in a random order (pytest-randomly) on parallel workers (pytest-xdist).
 - Setup goes through the API as seeded users, never straight into the database, so every rule applies to the setup
   too. Seed profiles (`empty`, `demo`, `busy-week`, `edge-cases`) give known starting points.
 - Removal is a soft delete (cancelled, released, rejected rows stay). Tests check both: hidden where they should be,

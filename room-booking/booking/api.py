@@ -17,7 +17,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from . import audit as audit_log
-from . import jobs, notifications, reports
+from . import contract, jobs, notifications, reports
 from .bookings import BookingService, load_row
 from .calendar_export import booking_ics, feed_ics
 from .closures import ClosureService
@@ -130,7 +130,7 @@ def create_app(settings=None):
     support = SupportService(store, settings)
     closures = ClosureService(store, settings)
     users = UserService(store, settings)
-    workshops = WorkshopService(store)
+    workshops = WorkshopService(store, settings.clock)
     metrics = Metrics()
     limiter = RateLimiter(settings.rate_limit_per_minute)
     scheduler = jobs.Scheduler(store, settings)
@@ -723,4 +723,13 @@ def create_app(settings=None):
         with store.read() as connection:
             return Response(feed_ics(connection, settings, feed_token), media_type='text/calendar; charset=utf-8')
 
+    # API-11: the generated spec describes requests only, because the routes return plain dicts. Add the response
+    # contract (booking/contract.py), so /openapi.json and /docs show what each response looks like.
+    generate = app.openapi
+
+    def openapi():
+        if getattr(app.state, 'contract_spec', None) is None:
+            app.state.contract_spec = contract.enrich(generate())
+        return app.state.contract_spec
+    app.openapi = openapi
     return app

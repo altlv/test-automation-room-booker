@@ -2,6 +2,20 @@
 
 Recorded runs only.
 
+## API contract tests, random order and parallel pytest (2026-12-21)
+
+Local Windows 11, Python 3.14.7 (CI runs 3.11). Not yet run in CI when this was written.
+
+| Check | Result |
+|---|---|
+| The existing 250 pytest tests with every response validated against the new contract | 246 passed, 4 failed: workshop reservations' `createdAt` was the real local time without a zone (finding E-16). After the fix: 250 passed |
+| `tests/test_contract.py` | 22 passed |
+| Four defects planted one at a time (`private-booking-leaks-attendees`, `room-capacity-renamed`, `error-loses-request-id`, `workshop-time-without-zone`), whole suite | each caught, each by the contract check; code restored after each. The same four are now `scripts/contract_negative_controls.py` (weekly in CI): 4 of 4 caught on its first run |
+| `pytest -n auto` (12 workers) with seeds 1, 2 and 3 | first try: 269 passed, 1 failed (`test_hackathon_verifier_passes`: other workers wrote the contract report into the app folder while the kit verifier checked it does not change). After moving it to `reports/` at the repo root: 270 passed, three times |
+| `pytest -n auto --cov=booking` | first try: the same failure, from coverage data files. After `.coveragerc` moved them: 272 passed, coverage 94.71 % |
+| `scripts/contract_coverage.py` | first run: 79 of 81 operations (`GET /buildings/{id}`, `GET /series/{id}` were never called). After two tests: 81 of 81 |
+| Serial run for comparison | about 95 s; parallel about 45 s |
+
 ## First CI run on GitHub (2026-12-20, 22:10 UTC)
 
 Commit `4e22009`, the first push of this repository, [run 50686754781](https://github.com/altlv/test-automation-room-booker/actions/runs/50686754781).

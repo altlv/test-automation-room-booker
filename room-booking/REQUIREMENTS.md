@@ -379,6 +379,7 @@ Tests: pytest `tests/test_support.py` (one or more per SUP item), browser `e2e/t
 | API-08 | Unknown JSON fields, on create and on `PATCH`, are rejected with `400 UNKNOWN_FIELD`; `details` names each field that looks like a field name (API-10). | C | ✅ (`test_sec_api3_no_mass_assignment`, `test_api08_every_unknown_field_is_the_same_code_with_fixed_text`) |
 | API-09 | Not-found versus forbidden. A record the caller may not know exists answers `404` exactly as a missing one does (another user's notification, token or waitlist entry). `403 FORBIDDEN` is used only when the caller can already see the record but may not change it (a colleague's booking, which every schedule shows as busy). A new feature that hides records (for example hidden rooms) must answer `404` for them. | M | ✅ (`test_sec_api1_users_cannot_act_on_other_peoples_objects`) |
 | API-10 | Error messages are fixed text and never repeat caller input: no IDs, field names, usernames or values from the request. The `field` detail names a field only when it looks like a field name; an unknown attendee is reported by its position in the list. The request ID is the one exception: it is echoed only when it is 1–64 letters, digits, `-`, `_` or `.`. | M | ✅ (`test_sec_not_found_answers_are_fixed_text_for_every_id_route` and four more `test_sec_*` checks; four planted defects each made a test fail, 2026-12-20) |
+| API-11 | Every response is described in the OpenAPI spec: a schema for each success status of each operation, and the Error body for any 4xx/5xx. Objects are closed (no field the schema does not list). The spec is published as `docs/openapi.json` and served at `/openapi.json`. Every response the pytest suite receives is validated against it, and every documented operation must return a success response at least once per run. | S | ✅ (`tests/test_contract.py`, the `api_contract` hook in `tests/conftest.py`, `scripts/contract_coverage.py`; four planted defects each caught, 2026-12-21; finding E-16) |
 
 ### 4.1 Security: OWASP compliance — SEC (Must)
 
@@ -490,7 +491,7 @@ Session(id) / Reservation(id) — workshop seat desk, unchanged
 | --- | --- |
 | v2.0 | Rooms, search, day view, booking rules BR-01–13, workshop desk, first test hooks |
 | v3.0 | Everything else in this document, except the 🟡 items above: accounts and roles, audit, check-in and no-shows, notifications, quotas, attendees, privacy, approval, optimistic locking, buffers, waitlist, recurring bookings, closures, maintenance, buildings and time zones, reports, ICS, versioned and paged API, test API, German UI, responsive layout |
-| **v3.1** (now) | Help and support messages (SUP); fixes from the 2026-12-20 exploratory sessions (VIEW-09..14, NOTIF-06); API-09 and API-10; day-first date fields (VIEW-15) |
+| **v3.1** (now) | Help and support messages (SUP); fixes from the 2026-12-20 exploratory sessions (VIEW-09..14, NOTIF-06); API-09 and API-10; day-first date fields (VIEW-15); the response contract (API-11) |
 
 **Measured for NFR-03** (19 December 2026, Windows 11, AMD Ryzen laptop, Python 3.14.7, `scripts/perf.py --seconds 30 --rate 20`,
 5 000 bookings, 20 rooms): search p95 12.5 ms, create p95 10.9 ms, 600 requests, no 5xx. One laptop run; not a capacity statement.

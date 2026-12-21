@@ -1,12 +1,8 @@
 """Session Seat Desk: the original hackathon PRD (rules version 1.1), kept API-compatible."""
-from datetime import datetime
 import uuid
 
 from .errors import conflict, not_found, validation
-
-
-def timestamp():
-    return datetime.now().isoformat(timespec="seconds")
+from .timeutil import iso_utc
 
 
 def reservation_json(row):
@@ -15,8 +11,9 @@ def reservation_json(row):
 
 
 class WorkshopService:
-    def __init__(self, store):
-        self.store = store
+    def __init__(self, store, clock):
+        # API-07 (finding E-16): createdAt is UTC with its offset and comes from the app clock, so APP_NOW applies here too.
+        self.store, self.clock = store, clock
 
     def sessions(self):
         with self.store.read() as connection:
@@ -62,7 +59,7 @@ class WorkshopService:
                 raise conflict('CAPACITY_FULL', 'No remaining seats in this session')
             reservation_id = 'RS-' + uuid.uuid4().hex[:12]
             connection.execute('INSERT INTO reservations VALUES (?,?,?,?,?,?)',
-                               (reservation_id, session_id, alias, key, 'active', timestamp()))
+                               (reservation_id, session_id, alias, key, 'active', iso_utc(self.clock.now())))
             return self.get(reservation_id, connection), True
 
     def cancel(self, reservation_id):

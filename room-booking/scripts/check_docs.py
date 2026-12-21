@@ -6,7 +6,8 @@ It fails (exit 1) when a doc
   - links to a file that does not exist, or to a heading that is not there;
   - names a pytest function, a browser spec or a feature file that does not exist;
   - cites a requirement ID (VIEW-15, SEC-A06, ...) that REQUIREMENTS.md does not define;
-  - names a planted defect, on a line about planted defects, that negative-controls.mjs does not have.
+  - names a planted defect, on a line about planted defects, that negative-controls.mjs (or, for the API
+    contract, scripts/contract_negative_controls.py) does not have.
 It also checks the totals the docs state against what the code holds (planted defects, browser and BDD test counts
 are left to the runners: they need Playwright to count).
 """
@@ -41,6 +42,8 @@ def main() -> int:
     defined = set(re.findall(r'^\| ([A-Z]+-[A-Z0-9]+[a-z]?) \|', req, re.M))
     controls = (APP / 'e2e/scripts/negative-controls.mjs').read_text(encoding='utf-8')
     defects = set(re.findall(r"id: '([a-z0-9-]+)'", controls))
+    # The pytest-side defects of the API contract (scripts/contract_negative_controls.py) count as known IDs, not in the total.
+    contract_defects = set(re.findall(r"id='([a-z0-9-]+)'", (APP / 'scripts/contract_negative_controls.py').read_text(encoding='utf-8')))
     problems: list[str] = []
 
     for doc in DOCS:
@@ -66,7 +69,7 @@ def main() -> int:
         for line in text.splitlines():
             if DEFECT_LINE.search(line):
                 for d in KEBAB.findall(line):
-                    if d not in defects and not (APP / d).exists():
+                    if d not in defects and d not in contract_defects and not (APP / d).exists():
                         problems.append(f'{name}: no planted defect {d}')
         if doc.name != 'REQUIREMENTS.md':
             for rid in set(REQ_ID.findall(text)):

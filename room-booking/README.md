@@ -91,7 +91,8 @@ hands-on exploratory sessions, and the regression test each one led to: [EXPLORA
 
 ```sh
 cd room-booking
-../.venv/bin/python -m pytest                                  # the whole suite; pytest prints the count
+../.venv/bin/python -m pytest -n auto                          # the whole suite in parallel, random order, every response checked against docs/openapi.json
+../.venv/bin/python scripts/contract_coverage.py                # then: did every documented API operation get exercised?
 ../.venv/bin/python -m pytest --cov=booking                     # coverage of booking/ (CI fails below 90 %)
 ../.venv/bin/python scripts/perf.py                             # NFR-03: 5 000 bookings, 20 rooms, 20 req/s for 30 s
 ../.venv/bin/python ../tools/verify.py --source . --adapter adapter.json --evidence ../../evidence-run1   # hackathon kit verifier

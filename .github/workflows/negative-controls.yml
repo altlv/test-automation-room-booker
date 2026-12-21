@@ -1,5 +1,5 @@
 name: Planted defects
-# Proves the browser tests and BDD scenarios can fail. In a throwaway checkout, each job breaks the app one way at a
+# Proves the browser tests, the BDD scenarios and the API contract check can fail. In a throwaway checkout, each job breaks the app one way at a
 # time (room-booking/e2e/scripts/negative-controls.mjs lists the defects), runs the Chromium suite, expects at least one
 # test to fail, and restores the file. Nothing is committed. A job fails when a defect gets through, or when the
 # unchanged code does not pass first (the baseline). Weekly, and on demand from the Actions tab.
@@ -45,3 +45,22 @@ jobs:
           name: planted-defects-shard-${{ matrix.shard }}
           path: room-booking/e2e/reports/negative-controls-*.json
           retention-days: 30
+
+  contract:
+    # Proves the API contract check can fail: room-booking/scripts/contract_negative_controls.py plants response
+    # defects (a leaked field, a renamed one, a lost request ID, a timestamp without its zone) and expects pytest to fail
+    # through the contract check each time.
+    name: Planted contract defects (pytest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+      - run: python -m pip install -r room-booking/requirements-dev.txt
+      - name: Plant each contract defect in turn and run pytest
+        working-directory: room-booking
+        run: python scripts/contract_negative_controls.py

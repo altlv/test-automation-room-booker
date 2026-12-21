@@ -131,6 +131,17 @@ def test_sup01_the_same_request_key_returns_the_first_request_and_different_cont
     assert len(rows(settings, 'support_requests')) == 1 and len(rows(settings, 'support_messages')) == 1
 ```
 
+### The API contract (checked for you)
+
+You don't call the contract check: a hook in `tests/conftest.py` attaches it to every `TestClient`, so every response
+your pytest test gets is validated against `docs/openapi.json` (the response schemas live in `booking/contract.py`).
+The test fails, with the path to the wrong field, if a response has a field the schema doesn't list, lacks one, has
+the wrong type or format, uses an undocumented status, or is an error without the Error body. When you change what
+an endpoint returns, change its schema in `booking/contract.py` and run `python scripts/export_openapi.py`;
+`test_api11_published_spec_matches_the_app` fails until the published file matches. The schemas are strict on
+purpose: someone else's private booking is the same object without `title`, `attendees`, `requestKey` and
+`cancelNote`, and the schema says those four come together or not at all, so a partial leak fails.
+
 ### Browser test (Playwright)
 
 `e2e/support/fixtures.ts` gives every test its own app (`app`), a way to act as a seeded user through the API
@@ -233,8 +244,13 @@ or heading, names a test or spec that does not exist, cites an undefined require
 total that does not match the script. It runs on every push.
 
 To add a defect, add an entry to `DEFECTS`: the file, the exact text to find (`from`, which must occur once), what
-to replace it with (`to`) and a sentence saying what breaks (`what`). Don't edit app files while it runs. For pytest,
-do the same by hand: break the line, run the test you expect to fail, and put the line back.
+to replace it with (`to`) and a sentence saying what breaks (`what`). Don't edit app files while it runs.
+
+The API contract has its own, pytest-side script: `python scripts/contract_negative_controls.py` plants four response
+defects (a private booking's attendees leaking, a renamed room field, errors without the request ID, a timestamp
+without its zone) and expects each to fail through the contract check, not by luck elsewhere. It runs weekly in the
+same workflow. For any other pytest test, do the same by hand: break the line, run the test you expect to fail, and
+put the line back.
 
 ## 8. Running and reading results
 
@@ -243,6 +259,11 @@ do the same by hand: break the line, run the test you expect to fail, and put th
 | `../.venv/bin/python -m pytest` | API, rules, security, process and tour checks (Windows: `..\.venv\Scripts\python`) |
 | `../.venv/bin/python -m pytest -k sup` | Only tests whose names contain `sup` |
 | `../.venv/bin/python -m pytest --cov=booking` | With coverage (CI fails below 90 %) |
+| `../.venv/bin/python -m pytest -n auto` | On every CPU core (pytest-xdist), as CI does |
+| `../.venv/bin/python -m pytest -p randomly --randomly-seed=1234` | Repeat one random order: the seed is printed at the top of every run |
+| `../.venv/bin/python -m pytest -p no:randomly` | In file order, for debugging |
+| `../.venv/bin/python scripts/contract_coverage.py` | After pytest: which documented API operations the run exercised (fails if one never succeeded) |
+| `../.venv/bin/python scripts/export_openapi.py` | Rewrite `docs/openapi.json` after changing a route or a response schema |
 | `cd e2e && npm test` | Browser tests and BDD scenarios |
 | `cd e2e && npm run test:e2e` / `npm run test:bdd` | One of the two |
 | `cd e2e && npm run test:cross-browser` | The browser tests in Firefox and WebKit (`npx playwright install firefox webkit` once) |
@@ -257,7 +278,8 @@ for CI tools, and `e2e/reports/artifacts` (screenshots and traces). Open a trace
 attached.
 
 In GitHub Actions ([.github/workflows/room-booking.yml](../.github/workflows/room-booking.yml)), every push runs
-pytest with coverage on Linux, Windows and macOS, lint and the browser suites on all three, the diagram check, a
+pytest with coverage on Linux, Windows and macOS, in random order on parallel workers, with the contract check and its
+coverage report, lint and the browser suites on all three, the diagram check, a
 dependency audit, a short load check and a container build. The browser tests also run in Firefox and WebKit on
 Linux. Pull requests also get the burn-in job: each changed
 spec 10 times on Linux and Windows. Each browser job uploads `e2e/reports/` as an artifact named

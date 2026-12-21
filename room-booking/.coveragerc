@@ -1,0 +1,5 @@
+# Coverage data goes outside room-booking/: tools/verify.py (tests/test_process.py) fails if the app folder changes while
+# it runs, and with pytest-xdist the workers write their data files while another worker is running it.
+[run]
+data_file = ../reports/coverage/.coverage
+parallel = true

@@ -22,3 +22,6 @@ room-booking/e2e/.features-gen/
 .env.*
 !.env.example
 .DS_Store
+
+# Contract coverage from pytest runs (room-booking/scripts/contract_coverage.py)
+/reports/

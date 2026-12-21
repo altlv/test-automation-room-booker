@@ -25,9 +25,17 @@ jobs:
       - name: Docs match the code (links, headings, test names, requirement IDs, planted-defect total)
         if: matrix.os == 'ubuntu-latest'
         run: python room-booking/scripts/check_docs.py
-      - name: Unit, API, restart and kit-verifier tests with coverage
+      - name: Published API contract (docs/openapi.json) matches the app
         working-directory: room-booking
-        run: python -m pytest -v --cov=booking --cov-fail-under=90
+        run: python scripts/export_openapi.py --check
+      # Random order (pytest-randomly; the seed is printed in the header, rerun with -p randomly --randomly-seed=N) and in
+      # parallel (pytest-xdist). Every response is checked against the API contract (tests/contract_check.py).
+      - name: Unit, API, contract, restart and kit-verifier tests with coverage
+        working-directory: room-booking
+        run: python -m pytest -v -n auto --cov=booking --cov-fail-under=90
+      - name: Every documented API operation was exercised
+        working-directory: room-booking
+        run: python scripts/contract_coverage.py
   e2e:
     name: Browser tests and BDD (${{ matrix.os }})
     runs-on: ${{ matrix.os }}

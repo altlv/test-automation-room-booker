@@ -11,10 +11,33 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from booking.api import create_app  # noqa: E402
 from booking.config import Clock, Settings  # noqa: E402
 from booking.db import Store  # noqa: E402
+from tests import contract_check  # noqa: E402
 
 # Monday 4 January 2027, 08:00 in Harbour HQ (Europe/Berlin). Tests never depend on the real clock.
 NOW = datetime(2027, 1, 4, 8, 0, tzinfo=ZoneInfo('Europe/Berlin'))
 MONDAY, TUESDAY, WEDNESDAY, SATURDAY = '2027-01-04', '2027-01-05', '2027-01-06', '2027-01-09'
+
+
+@pytest.fixture(autouse=True)
+def api_contract(monkeypatch):
+    """API-11: every response any test receives through a TestClient is checked against the OpenAPI contract."""
+    original = TestClient.__init__
+
+    def init(self, *args, **kwargs):
+        original(self, *args, **kwargs)
+        self.event_hooks['response'].append(contract_check.check)
+    monkeypatch.setattr(TestClient, '__init__', init)
+
+
+def pytest_sessionstart(session):
+    if not hasattr(session.config, 'workerinput'):          # the main process, before any worker starts
+        for old in contract_check.report_dir().glob('contract-seen-*.json'):
+            old.unlink()
+
+
+def pytest_sessionfinish(session):
+    worker = getattr(session.config, 'workerinput', {}).get('workerid', 'main')
+    contract_check.write_seen(contract_check.report_dir(), worker)
 
 
 @pytest.fixture

@@ -47,13 +47,14 @@ cd room-booking
 
 Open http://127.0.0.1:8765 and sign in as `ada` (employee), `bo` (employee), `cy` (assistant), `fran` (facility
 admin) or `aud` (auditor). The password is the username followed by `-demo-pass`, for example `ada-demo-pass`. These
-are fixture accounts, never real ones. API documentation: http://127.0.0.1:8765/docs.
+are fixture accounts, never real ones. API documentation: http://127.0.0.1:8765/docs. The same contract, with a schema for
+every response, is published as [room-booking/docs/openapi.json](room-booking/docs/openapi.json).
 
 ## Run the tests
 
 ```sh
 cd room-booking
-../.venv/bin/python -m pytest                 # 250 API, rule, security, process and tour tests   (Windows: ..\.venv\Scripts\python)
+../.venv/bin/python -m pytest -n auto         # 272 API, contract, rule, security, process and tour tests, in parallel   (Windows: ..\.venv\Scripts\python)
 cd e2e
 npm ci && npx playwright install chromium     # once
 npm test                                      # 156 browser tests and 43 BDD scenarios, in Chromium
