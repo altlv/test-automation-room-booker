@@ -25,7 +25,17 @@ only, can be split with `--shard=i/n`, and first runs the suite on the unchanged
 | `scripts/check_docs.py` on the current docs | no problems (12 docs, 44 defects, 165 requirement IDs) |
 | `check_docs.py` with six errors planted one at a time (missing file, missing heading, unknown pytest, unknown requirement, unknown defect, wrong defect total) | each reported, exit 1 |
 
-The full 44-defect run in CI is recorded below once it has run.
+**First CI runs of this change** (commit 5928e2a, 2026-12-21):
+
+- *Planted defects* (run 50806418519, started by hand): all 4 shards passed, so the baseline passed and all 44
+  defects were caught on Ubuntu.
+- *Room booking app* (run 50806393801) failed on macOS, twice over:
+  - App tests were cancelled at the 15-minute limit without ever getting a runner (no runner name, no steps, no
+    log): a GitHub capacity problem; no test ran.
+  - One browser test failed: floors.spec.ts "keyboard only: Tab reaches a tile…". The trace shows Tab pressed at
+    52 329.8 ms and the floor's room data arriving at about 52 333.8 ms, so focus moved on before the tiles existed.
+    A flaky test (it had passed on macOS in the four runs before), not an app defect. Fixed by waiting for
+    `settled(page)` and the tile before pressing Tab; 30 of 30 repeats passed locally.
 
 ## Day-first date fields, VIEW-15 (2026-12-21)
 

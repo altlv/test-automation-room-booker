@@ -1,4 +1,4 @@
-import { expect, test, TODAY } from '../support/fixtures.ts';
+import { expect, settled, test, TODAY } from '../support/fixtures.ts';
 
 // VIEW-08: the 3D floor view. Every tile is a real button; its colour, label and disabled state must agree with what
 // the server says about the room for the chosen slot.
@@ -71,6 +71,9 @@ test.describe('floor view', () => {
 
   test('keyboard only: Tab reaches a tile and Enter opens its booking dialog', async ({ page, signIn }) => {
     await signIn('ada', floorsUrl({}));
+    // The tiles arrive after the page: Tab before they exist moves focus past them (seen once on a macOS CI runner).
+    await settled(page);
+    await expect(tile(page, 'R-EMBER')).toBeVisible();
     await page.getByTestId('floors-flat').focus();
     await page.keyboard.press('Tab');
     await expect(tile(page, 'R-EMBER')).toBeFocused();
