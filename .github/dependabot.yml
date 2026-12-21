@@ -1,0 +1,19 @@
+version: 2
+updates:
+  - package-ecosystem: pip
+    directory: /room-booking
+    schedule:
+      interval: weekly
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+  - package-ecosystem: npm
+    directory: /room-booking/e2e
+    schedule:
+      interval: weekly
+    ignore:
+      # TypeScript 7 (the native compiler) crashed on this project's typecheck on 2026-12-21, and typescript-eslint
+      # supports TypeScript below 6.1 only. Remove this once typescript-eslint supports 7.
+      - dependency-name: typescript
+        update-types: ['version-update:semver-major']

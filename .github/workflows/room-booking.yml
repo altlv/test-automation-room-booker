@@ -1,0 +1,199 @@
+name: Room booking app
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    name: App tests (${{ matrix.os }}, Python 3.11)
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+      - name: Install dependencies
+        run: python -m pip install -r room-booking/requirements-dev.txt
+      - name: Unit, API, restart and kit-verifier tests with coverage
+        working-directory: room-booking
+        run: python -m pytest -v --cov=booking --cov-fail-under=90
+  e2e:
+    name: Browser tests and BDD (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    env:
+      CI: 'true'
+      PYTHON: python
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: room-booking/e2e/package-lock.json
+      - run: python -m pip install -r room-booking/requirements.txt
+      - working-directory: room-booking/e2e
+        run: npm ci
+      - working-directory: room-booking/e2e
+        run: npx playwright install --with-deps chromium
+      - working-directory: room-booking/e2e
+        run: npm run typecheck
+      - name: Lint (ESLint with the Playwright rules)
+        working-directory: room-booking/e2e
+        run: npm run lint
+      - name: Architecture diagrams parse (ARCHITECTURE.md)
+        working-directory: room-booking/e2e
+        run: npm run diagrams
+      - name: Browser tests and BDD scenarios
+        working-directory: room-booking/e2e
+        run: npm test
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: room-booking-e2e-${{ matrix.os }}
+          path: room-booking/e2e/reports/
+          retention-days: 14
+  cross-browser:
+    # The browser tests in Firefox and WebKit (Safari's engine). Running them first found a real WebKit defect: clicks
+    # on the 3D floor view landed on the wrong room.
+    name: Browser tests in Firefox and WebKit (Ubuntu)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      CI: 'true'
+      PYTHON: python
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: room-booking/e2e/package-lock.json
+      - run: python -m pip install -r room-booking/requirements.txt
+      - working-directory: room-booking/e2e
+        run: npm ci && npx playwright install --with-deps firefox webkit
+      - name: Browser tests in Firefox and WebKit
+        working-directory: room-booking/e2e
+        run: npm run test:cross-browser
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: room-booking-cross-browser
+          path: room-booking/e2e/reports/
+          retention-days: 14
+  burn-in:
+    # A spec changed in a pull request runs 10 times in a row on Linux and Windows before it can merge, so a test
+    # that only passes most of the time is caught before it reaches main (the first CI run had such a test).
+    name: Burn-in of changed specs (${{ matrix.os }})
+    if: github.event_name == 'pull_request'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    env:
+      CI: 'true'
+      PYTHON: python
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Find changed spec files
+        id: changed
+        shell: bash
+        run: |
+          specs=$(git diff --name-only --diff-filter=AM "origin/${GITHUB_BASE_REF}...HEAD" -- 'room-booking/e2e/tests/*.spec.ts' | sed 's#^room-booking/e2e/##' | tr '\n' ' ')
+          echo "specs=${specs}" >> "$GITHUB_OUTPUT"
+          echo "Changed specs: ${specs:-none}"
+      - if: steps.changed.outputs.specs != ''
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+      - if: steps.changed.outputs.specs != ''
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: room-booking/e2e/package-lock.json
+      - if: steps.changed.outputs.specs != ''
+        run: python -m pip install -r room-booking/requirements.txt
+      - if: steps.changed.outputs.specs != ''
+        working-directory: room-booking/e2e
+        run: npm ci && npx playwright install --with-deps chromium
+      - if: steps.changed.outputs.specs != ''
+        name: Run each changed spec 10 times
+        working-directory: room-booking/e2e
+        shell: bash
+        env:
+          SPECS: ${{ steps.changed.outputs.specs }}
+        run: npx playwright test --project e2e --repeat-each 10 $SPECS
+      - if: ${{ !cancelled() && steps.changed.outputs.specs != '' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: room-booking-burn-in-${{ matrix.os }}
+          path: room-booking/e2e/reports/
+          retention-days: 14
+  audit:
+    name: Dependency audit (SEC-A06)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+      - run: python -m pip install pip-audit==2.10.1 && pip-audit -r room-booking/requirements-dev.txt
+  perf:
+    name: NFR-03 load check (Ubuntu)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+      - run: python -m pip install -r room-booking/requirements.txt
+      - working-directory: room-booking
+        run: python scripts/perf.py --seconds 20
+  container:
+    name: Container builds and serves
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: docker build -t room-booking room-booking
+      - run: |
+          docker run -d --name rb -p 8765:8765 room-booking
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:8765/api/v1/health && break; sleep 1; done
+          curl -sf http://127.0.0.1:8765/api/v1/health | grep '"database":"ok"'
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8765/api/v1/test/reset)" = "404"
