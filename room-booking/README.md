@@ -93,7 +93,7 @@ hands-on exploratory sessions, and the regression test each one led to: [EXPLORA
 cd room-booking
 ../.venv/bin/python -m pytest -n auto                          # the whole suite in parallel, random order, every response checked against docs/openapi.json
 ../.venv/bin/python scripts/contract_coverage.py                # then: did every documented API operation get exercised?
-../.venv/bin/python -m pytest --cov=booking                     # coverage of booking/ (CI fails below 90 %)
+../.venv/bin/python -m pytest --cov=booking --cov-report=json:../reports/coverage.json && ../.venv/bin/python scripts/coverage_report.py   # 8 named coverage measures (CI fails when statement coverage of booking/ is below 90 %)
 ../.venv/bin/python scripts/perf.py                             # NFR-03: 5 000 bookings, 20 rooms, 20 req/s for 30 s
 ../.venv/bin/python ../tools/verify.py --source . --adapter adapter.json --evidence ../../evidence-run1   # hackathon kit verifier
 ```

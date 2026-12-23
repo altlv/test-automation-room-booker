@@ -258,7 +258,7 @@ put the line back.
 | --- | --- |
 | `../.venv/bin/python -m pytest` | API, rules, security, process and tour checks (Windows: `..\.venv\Scripts\python`) |
 | `../.venv/bin/python -m pytest -k sup` | Only tests whose names contain `sup` |
-| `../.venv/bin/python -m pytest --cov=booking` | With coverage (CI fails below 90 %) |
+| `../.venv/bin/python -m pytest --cov=booking --cov-report=json:../reports/coverage.json` then `../.venv/bin/python scripts/coverage_report.py` | With coverage, then the coverage report: eight named measures (see TEST-STRATEGY.md, Coverage measures). CI fails when statement coverage of `booking/` is below 90 % |
 | `../.venv/bin/python -m pytest -n auto` | On every CPU core (pytest-xdist), as CI does |
 | `../.venv/bin/python -m pytest -p randomly --randomly-seed=1234` | Repeat one random order: the seed is printed at the top of every run |
 | `../.venv/bin/python -m pytest -p no:randomly` | In file order, for debugging |
@@ -277,12 +277,15 @@ for CI tools, and `e2e/reports/artifacts` (screenshots and traces). Open a trace
 `npx playwright show-trace <file>`: it replays the test step by step, with the network calls and the app's log
 attached.
 
-In GitHub Actions ([.github/workflows/room-booking.yml](../.github/workflows/room-booking.yml)), every push runs
-pytest with coverage on Linux, Windows and macOS, in random order on parallel workers, with the contract check and its
-coverage report, lint and the browser suites on all three, the diagram check, a
-dependency audit, a short load check and a container build. The browser tests also run in Firefox and WebKit on
-Linux. Pull requests also get the burn-in job: each changed
-spec 10 times on Linux and Windows. Each browser job uploads `e2e/reports/` as an artifact named
+In GitHub Actions, every push to `main` and every pull request runs the fast gate
+([.github/workflows/room-booking.yml](../.github/workflows/room-booking.yml)) on Linux only: the doc check, the
+API contract file check, lint and the type check first, then pytest with coverage in random order on parallel
+workers with the contract check and its coverage report, and the diagram check with the browser suites in Chromium.
+Pull requests also get the burn-in job: each changed spec 10 times. A final **Gate** job passes only when all of
+them pass; it is the one check to require before merging. Everything that can fail for reasons outside the code
+runs nightly instead ([.github/workflows/nightly.yml](../.github/workflows/nightly.yml)): pytest and the browser
+suites on Windows and macOS, pytest on a newer Python, the browser tests in Firefox and WebKit, the dependency
+audit, the load check and the container build. Each browser job uploads `e2e/reports/` as an artifact named
 `room-booking-e2e-<os>`.
 
 ## 9. Practice ideas

@@ -3,3 +3,4 @@
 [run]
 data_file = ../reports/coverage/.coverage
 parallel = true
+branch = true

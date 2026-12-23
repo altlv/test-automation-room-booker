@@ -19,7 +19,7 @@ recorded runs are in [e2e/RESULTS.md](e2e/RESULTS.md).
 | Planted defects | `e2e/scripts/negative-controls.mjs`, weekly in CI | Node | 44 defects | That the browser and BDD tests go red when the code is wrong |
 | Doc check | `scripts/check_docs.py`, every push | Python | 12 docs | That links, test names, requirement IDs and stated totals in the docs match the code |
 | Test code lint | `e2e/eslint.config.mjs` | ESLint, eslint-plugin-playwright | all specs and steps | Sleeps, `networkidle`, missing `await`, one-shot page reads: the habits that make browser tests flaky |
-| Burn-in | `.github/workflows/room-booking.yml` (`burn-in`) | Playwright `--repeat-each 10` | changed specs in a pull request | A new or changed test that passes only most of the time |
+| Burn-in | `.github/workflows/room-booking.yml` (`burn-in`) | Playwright `--repeat-each 10` | changed specs in a pull request, on Linux | A new or changed test that passes only most of the time |
 
 ## Risks and where they are covered
 
@@ -43,6 +43,42 @@ recorded runs are in [e2e/RESULTS.md](e2e/RESULTS.md).
 | A response changes shape, or a private booking's details leak one field at a time (API-11, BK-09) | the contract check on every pytest response; `scripts/contract_coverage.py` in CI | `private-booking-leaks-attendees`, `room-capacity-renamed`, `error-loses-request-id`, `workshop-time-without-zone`: each caught by the contract check (2026-12-21); E-16 found on its first run |
 | Tests that pass only in one order, or only alone | pytest-randomly (a new order every run, seed printed) and pytest-xdist (`-n auto`) in CI | found two: the contract and coverage files were written into the app folder while the kit verifier checked that it does not change |
 | People excluded (keyboard, voice control, small targets) | axe on 23 page states, keyboard tests in the floor view | `tile-label-not-visible-text`, `small-checkboxes` |
+
+## Coverage measures
+
+"Coverage" alone says nothing: complete coverage is complete only against one chosen population of things to cover.
+Kaner lists 101 such measures and calls the list incomplete
+([Software Negligence and Testing Coverage](https://kaner.com/pdfs/negligence_and_testing_coverage.pdf)). Marick
+warns against treating any of them as a target: a coverage tool shows where tests are weak, it cannot show code that
+should exist and doesn't (faults of omission), and tests written only to raise a number add little
+([How to Misuse Code Coverage](http://www.exampler.com/testing-com/writings/coverage.pdf)).
+
+So this repository names every coverage figure by what it counts and over what, measures eight of them on every
+pytest run with `scripts/coverage_report.py`, and gates only one (statement coverage, at 90 %, as before). The report
+is written to `reports/coverage-report.md` and to the summary of each CI run.
+
+| Measure | Counts | Over | Source of the data |
+|---|---|---|---|
+| Statement coverage | statements run at least once | executable Python statements in `booking/` (the server) | coverage.py under pytest |
+| Branch coverage | branch outcomes taken at least once (each way out of an `if`, loop, `try`) | branch outcomes in `booking/` | coverage.py, `branch = true` in `.coveragerc` |
+| Function coverage | functions and methods entered at least once | functions and methods in `booking/` | coverage.py JSON report |
+| State coverage | statuses reached at least once | statuses of four state models: booking, waitlist entry, support request, workshop reservation | SQLite triggers in each test database (`tests/state_log.py`) |
+| Transition coverage (0-switch) | single status changes made at least once | allowed changes in the same four models (booking: BR-23 plus the change rule) | the same triggers |
+| API operation coverage | operations that returned a success status | operations in `docs/openapi.json` | the contract hook (`tests/contract_check.py`) |
+| API response coverage | (operation, status code) pairs received | documented responses in `docs/openapi.json` | the contract hook |
+| Requirement citation coverage | implemented requirements whose ID appears in an automated test file or test name | requirements marked ✅ in REQUIREMENTS.md | text search of `tests/`, `e2e/tests/`, `e2e/features/`, `e2e/steps/` |
+
+What the first run found (2026-12-22, Python 3.13, 272 pytest tests): statement coverage 2 709 of 2 860 (94.7 %),
+branch coverage 763 of 914 (83.5 %), function coverage 344 of 350 (98.3 %), state coverage 16 of 16, transition
+coverage 16 of 18, API operation coverage 81 of 81, API response coverage 87 of 87, requirement citation coverage
+125 of 157 (79.6 %). The two status changes no test makes are a booking cancelled while still pending approval
+(pending → cancelled) and leaving the waitlist before an offer (waiting → left). Of the 32 uncited requirements,
+VIEW-01 to VIEW-04 are recorded as checked by hand. A citation is a trace, not proof that the test checks the
+requirement.
+
+Not measured: planted-defect detection (44 defects, weekly, see
+[TESTING-GUIDE.md](TESTING-GUIDE.md)), coverage of the browser JavaScript, data, timing, platform and usability
+coverage, and faults of omission.
 
 ## Test data
 

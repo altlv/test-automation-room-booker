@@ -2,6 +2,24 @@
 
 Recorded runs only.
 
+## Coverage report: eight named measures (2026-12-22)
+
+Linux, Python 3.13 (CI runs 3.11). `pytest -n auto --cov=booking --cov-report=json:../reports/coverage.json`, then
+`scripts/coverage_report.py --min-statement 90`. Branch coverage switched on in `.coveragerc`; status changes recorded
+by SQLite triggers in each test database (`tests/state_log.py`).
+
+| Check | Result |
+|---|---|
+| pytest with the state triggers in every test database, random seeds 7 and the default | 272 passed both times |
+| Statement coverage of `booking/` | 2 709 of 2 860 (94.7 %), gate 90 %: PASS |
+| Branch coverage of `booking/` | 763 of 914 (83.5 %), no gate |
+| Function coverage of `booking/` | 344 of 350 (98.3 %); never entered: the scheduler thread, settings loading from the environment, `purge_expired_sessions` |
+| State coverage, four state models | 16 of 16 statuses |
+| Transition coverage (0-switch), four state models | 16 of 18: no test cancels a pending booking (pending → cancelled) or leaves the waitlist before an offer (waiting → left) |
+| API operation and response coverage | 81 of 81 operations; 87 of 87 documented (operation, status) pairs |
+| Requirement citation coverage | 125 of 157 implemented requirements cited by ID in a test file or test name; 32 not cited, VIEW-01 to VIEW-04 among them (checked by hand) |
+| Gate check | `--min-statement 99` exits 1; `--min-statement 90` exits 0 |
+
 ## API contract tests, random order and parallel pytest (2026-12-21)
 
 Local Windows 11, Python 3.14.7 (CI runs 3.11). CI run 50894916768 on commit `a9064ae` passed every job, with
@@ -14,7 +32,7 @@ macOS runner (no step ran); the re-run passed.
 | `tests/test_contract.py` | 22 passed |
 | Four defects planted one at a time (`private-booking-leaks-attendees`, `room-capacity-renamed`, `error-loses-request-id`, `workshop-time-without-zone`), whole suite | each caught, each by the contract check; code restored after each. The same four are now `scripts/contract_negative_controls.py` (weekly in CI): 4 of 4 caught on its first run |
 | `pytest -n auto` (12 workers) with seeds 1, 2 and 3 | first try: 269 passed, 1 failed (`test_hackathon_verifier_passes`: other workers wrote the contract report into the app folder while the kit verifier checked it does not change). After moving it to `reports/` at the repo root: 270 passed, three times |
-| `pytest -n auto --cov=booking` | first try: the same failure, from coverage data files. After `.coveragerc` moved them: 272 passed, coverage 94.71 % |
+| `pytest -n auto --cov=booking` | first try: the same failure, from coverage data files. After `.coveragerc` moved them: 272 passed, statement coverage of `booking/` 94.71 % |
 | `scripts/contract_coverage.py` | first run: 79 of 81 operations (`GET /buildings/{id}`, `GET /series/{id}` were never called). After two tests: 81 of 81 |
 | Serial run for comparison | about 95 s; parallel about 45 s |
 
@@ -89,7 +107,7 @@ WebKit 27.2). Not a fresh clone. CI has not run these changes yet.
 
 | Check | Result |
 |---|---|
-| `pytest --cov=booking` | PASS: 250 passed (4 new for SUP-10), coverage 94 % |
+| `pytest --cov=booking` | PASS: 250 passed (4 new for SUP-10), statement coverage of `booking/` 94 % |
 | `npm run typecheck`, `npm run lint` | PASS |
 | `npm test` (Chromium) | PASS: 164 passed (128 browser, 36 BDD) |
 | `npm run test:cross-browser` (first run, before the fixes below) | FAIL: 248 passed, 6 failed. 4 in WebKit were E-13, a real defect: clicks on the 3D floor view landed on the wrong room. 2 were the clickjacking test, which only knew Chromium's error page |
@@ -128,7 +146,7 @@ Home (10.0.26300), Python 3.14.7 (new `.venv` from `requirements-dev.txt`), Node
 
 | Step | Result |
 |---|---|
-| `python -m pytest --cov=booking` | PASS: 246 passed (8 new in `tests/test_tour.py`), coverage 94 % |
+| `python -m pytest --cov=booking` | PASS: 246 passed (8 new in `tests/test_tour.py`), statement coverage of `booking/` 94 % |
 | `npm run typecheck` | PASS |
 | `npm test` | PASS: 158 passed (122 browser, 36 BDD) |
 | `npm run diagrams` | PASS: 13 rendered, files unchanged |
@@ -145,7 +163,7 @@ then the README's commands in order. Local Windows 11 Home (10.0.26300), Python 
 | Step (README command) | Result |
 |---|---|
 | `python -m pytest` | PASS: 238 passed, 110 s |
-| `python -m pytest --cov=booking` (CI threshold 90 %) | PASS: 238 passed, coverage 94 % |
+| `python -m pytest --cov=booking` (CI threshold 90 %) | PASS: 238 passed, statement coverage of `booking/` 94 % |
 | `tools/verify.py` (hackathon kit) | PASS: AC-02 to AC-08; AC-01 is a manual UI check the kit always reports as NOT RUN; source unchanged |
 | `run.py --reset --profile demo`, `run.py`, then by hand with the real sign-in | PASS: health ok (schema 4); scripts sent with `Cache-Control: no-cache`; `bo` sees only his own demo request, gets `SUPPORT_REQUEST_NOT_FOUND` for Ada's, creates one (201) |
 | `npm ci`, `npx playwright install chromium`, `npm run typecheck` | PASS |
@@ -165,7 +183,7 @@ A new clone of `main` at `6a56f0d` (into `C:\rbd-clean`, a short path under Wind
 | Step | Result |
 |---|---|
 | `pytest` | PASS: 238 passed |
-| `pytest --cov=booking` | PASS: 238 passed, coverage 94 % |
+| `pytest --cov=booking` | PASS: 238 passed, statement coverage of `booking/` 94 % |
 | `tools/verify.py` | PASS: AC-02 to AC-08, source unchanged (AC-01 is the kit's manual UI check) |
 | `run.py --reset --profile demo`, `run.py`, by hand with the real sign-in | PASS: health ok, schema 4, `no-cache` on scripts, support permissions as specified |
 | `npm ci`, Chromium install, `npm run typecheck`, `npm run diagrams` | PASS: 13 diagrams rendered, identical to the committed SVGs |

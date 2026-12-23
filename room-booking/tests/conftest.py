@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from booking.api import create_app  # noqa: E402
 from booking.config import Clock, Settings  # noqa: E402
 from booking.db import Store  # noqa: E402
-from tests import contract_check  # noqa: E402
+from tests import contract_check, state_log  # noqa: E402
 
 # Monday 4 January 2027, 08:00 in Harbour HQ (Europe/Berlin). Tests never depend on the real clock.
 NOW = datetime(2027, 1, 4, 8, 0, tzinfo=ZoneInfo('Europe/Berlin'))
@@ -33,11 +33,18 @@ def pytest_sessionstart(session):
     if not hasattr(session.config, 'workerinput'):          # the main process, before any worker starts
         for old in contract_check.report_dir().glob('contract-seen-*.json'):
             old.unlink()
+        for old in state_log_dir().glob('state-seen-*.json'):
+            old.unlink()
 
 
 def pytest_sessionfinish(session):
     worker = getattr(session.config, 'workerinput', {}).get('workerid', 'main')
     contract_check.write_seen(contract_check.report_dir(), worker)
+    state_log.write_seen(state_log_dir(), worker)
+
+
+def state_log_dir():
+    return contract_check.report_dir().parent / 'coverage'
 
 
 @pytest.fixture
@@ -45,7 +52,9 @@ def settings(tmp_path):
     s = Settings(data_dir=tmp_path / 'state', clock=Clock(NOW), enable_test_api=True, run_scheduler=False,
                  log_requests=False, password_iterations=1000, allowed_hosts=('testserver', '127.0.0.1', 'localhost'))
     Store(s).reset()
-    return s
+    state_log.install(s.db_path)          # state-transition coverage, see tests/state_log.py
+    yield s
+    state_log.collect(s.db_path)
 
 
 class Api:
