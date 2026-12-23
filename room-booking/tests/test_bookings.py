@@ -362,3 +362,15 @@ def test_nfr12_now_follows_daylight_saving_in_the_building_zone(client, ada):
     created = ada.post('/bookings', json=booking(date='2027-03-29', start='08:00', end='09:00', requestKey='dst3')).json()
     assert (created['start'], created['timeZone']) == ('08:00', 'Europe/Berlin')
     assert ada.post('/bookings', json=booking(roomId='R-MILL', date='2027-03-29', start='07:00', end='07:30', requestKey='dst4')).status_code == 201
+
+
+def test_br23_pending_booking_can_be_cancelled_by_its_organizer_and_frees_the_slot(ada, bo, fran):
+    # BR-23 allows pending -> cancelled; the state-transition coverage showed no test made that change.
+    created = ada.post('/bookings', json=booking(roomId='R-EMBER', attendeeCount=14)).json()
+    assert created['status'] == 'pending'
+    cancelled = ada.post(f"/bookings/{created['id']}/cancel", json={'note': 'Plans changed'})
+    assert cancelled.status_code == 200, cancelled.text
+    assert (cancelled.json()['status'], cancelled.json()['cancelReason']) == ('cancelled', 'USER_CANCELLED')
+    assert bo.post('/bookings', json=booking(roomId='R-EMBER', requestKey='K2')).status_code == 201   # the held slot is free
+    assert fran.post(f"/bookings/{created['id']}/approve").status_code == 409                         # nothing left to approve
+    assert ada.get(f"/bookings/{created['id']}").json()['status'] == 'cancelled'                       # soft delete: still there

@@ -1,7 +1,7 @@
 // Floor view (VIEW-08): the building's floors stacked in CSS 3D, each room a tile coloured free or busy for a time
 // slot. No library and no canvas: tiles are real buttons with full labels, so keyboard, screen readers and tests use
 // them like any other control. "Flat view" (and prefers-reduced-motion) removes the 3D transform and animation.
-import { $, dateInput, dateLabel, readDate, api, esc, nextWorkday, showError, state, t, timeOptions, weekday } from './core.js';
+import { $, dateInput, dateLabel, readDate, api, esc, nextWorkday, renderStyled, showError, state, t, timeOptions, weekday } from './core.js';
 import { openBookingDialog } from './booking-dialog.js';
 
 const FLAT_KEY = 'floors.flat';
@@ -59,7 +59,7 @@ async function draw(buildingId, date, start, end) {
     scene.style.setProperty('--floors', String(floors.length));
     const stack = `<div class="floors-stack">${floors.slice().reverse().map((floor) => {
       const rooms = data.rooms.filter((r) => r.floor === floor).sort((a, b) => a.name.localeCompare(b.name));
-      return `<section class="floor" style="--level:${floors.indexOf(floor)}" aria-label="${esc(t('floors.floor', { n: floor }))}" data-testid="floor" data-floor="${floor}">
+      return `<section class="floor" data-style="--level:${floors.indexOf(floor)}" aria-label="${esc(t('floors.floor', { n: floor }))}" data-testid="floor" data-floor="${floor}">
         <h3 class="floor-label">${esc(t('floors.floor', { n: floor }))}</h3>
         <div class="floor-plate">${rooms.map((r) => {
           const status = r.available ? 'free' : r.unavailableReason === 'booked' ? 'busy' : 'closed';
@@ -67,11 +67,11 @@ async function draw(buildingId, date, start, end) {
           // The label starts with the visible text ("Ember 20"), so voice control users can say what they see
           // (WCAG 2.5.3 Label in Name).
           const label = t('floors.room', { name: r.name, seats: r.capacity, status: statusText });
-          return `<button type="button" class="room-tile ${status}" style="--seats:${r.capacity}" data-room-id="${esc(r.id)}" data-status="${status}"
+          return `<button type="button" class="room-tile ${status}" data-style="--seats:${r.capacity}" data-room-id="${esc(r.id)}" data-status="${status}"
             data-testid="floor-room" aria-label="${esc(label)}" title="${esc(label)}" ${r.available ? '' : 'aria-disabled="true"'}>
             <span class="room-name">${esc(r.name)}</span> <span class="room-seats">${r.capacity}</span></button>`;
         }).join('')}</div></section>`;
     }).join('')}</div>`;
-    scene.innerHTML = stack;   // every API value above went through esc() or is a number
+    renderStyled(scene, stack);   // every API value above went through esc() or is a number
   } catch (error) { scene.innerHTML = ''; showError('#floors-error', error); }
 }

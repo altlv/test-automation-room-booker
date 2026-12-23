@@ -54,12 +54,12 @@ every response, is published as [room-booking/docs/openapi.json](room-booking/do
 
 ```sh
 cd room-booking
-../.venv/bin/python -m pytest -n auto         # 272 API, contract, rule, security, process and tour tests, in parallel   (Windows: ..\.venv\Scripts\python)
+../.venv/bin/python -m pytest -n auto         # 367 API, contract, rule, security, process, tour and tooling tests, in parallel   (Windows: ..\.venv\Scripts\python)
 cd e2e
 npm ci && npx playwright install chromium     # once
-npm test                                      # 156 browser tests and 43 BDD scenarios, in Chromium
-npx playwright install firefox webkit && npm run test:cross-browser   # the 128 browser tests in Firefox and WebKit
-node scripts/negative-controls.mjs            # plants 38 bugs one at a time and checks the tests catch each
+npm test                                      # 178 browser tests and 43 BDD scenarios, in Chromium
+npx playwright install firefox webkit && npm run test:cross-browser   # the 178 browser tests in Firefox and WebKit
+node scripts/negative-controls.mjs            # audit, on demand: plants 44 defects one at a time and checks the tests catch each
 ```
 
 Every test gets its own database and a frozen clock (Monday 4 January 2027, 08:00), so the tests share nothing and

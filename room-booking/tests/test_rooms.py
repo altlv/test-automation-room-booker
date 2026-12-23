@@ -25,7 +25,7 @@ def test_srch05_best_fit_order(ada):
     assert ids(ada, minCapacity=3, buildingId='B-HQ') == ['R-ATLAS', 'R-BOREAL', 'R-CEDAR', 'R-EMBER']
 
 
-def test_srch01_srch06_filters(ada):
+def test_srch01_srch06_filters(ada):  # and ROOM-03: rooms have accessibility attributes, and search filters on them
     assert ids(ada, minCapacity=12, buildingId='B-HQ') == ['R-CEDAR', 'R-EMBER']
     assert ids(ada, equipment='projector,whiteboard') == ['R-MILL', 'R-CEDAR', 'R-AURORA', 'R-EMBER']
     assert ids(ada, accessibility='adjustable-table') == ['R-CEDAR', 'R-AURORA']

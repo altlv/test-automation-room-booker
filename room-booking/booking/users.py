@@ -15,14 +15,10 @@ from .timeutil import iso_utc, local_dt
 USERNAME = re.compile(r'^[a-z][a-z0-9._-]{1,30}$')
 
 
-def user_json(row, delegates=None, delegators=None):
-    data = {'id': row['id'], 'username': row['username'], 'displayName': row['display_name'], 'role': row['role'],
-            'active': bool(row['active']), 'createdAt': row['created_at'], 'deactivatedAt': row['deactivated_at']}
-    if delegates is not None:
-        data['delegates'] = delegates
-    if delegators is not None:
-        data['delegators'] = delegators
-    return data
+def user_json(row, delegates, delegators):
+    return {'id': row['id'], 'username': row['username'], 'displayName': row['display_name'], 'role': row['role'],
+            'active': bool(row['active']), 'createdAt': row['created_at'], 'deactivatedAt': row['deactivated_at'],
+            'delegates': delegates, 'delegators': delegators}
 
 
 def directory_json(row):
@@ -197,7 +193,7 @@ class UserService:
         if unknown:
             raise unknown_fields(unknown)
         username = payload.get('username')
-        if not isinstance(username, str) or not USERNAME.match(username):
+        if not isinstance(username, str) or not USERNAME.fullmatch(username):
             raise validation('username must be 2-31 characters: lower-case letters, digits, dot, dash or underscore, starting with a letter', 'username')
         display = payload.get('displayName')
         if not isinstance(display, str) or not display.strip() or len(display.strip()) > 40:

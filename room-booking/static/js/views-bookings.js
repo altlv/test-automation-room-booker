@@ -163,7 +163,9 @@ export async function renderApprovals(main) {
   const reload = async () => {
     const { data } = await api('GET', '/bookings?status=pending&limit=200');
     $('#approval-rows').innerHTML = data.bookings.map((b) => `<tr data-testid="approval-row" data-booking-id="${esc(b.id)}">
-      <td>${esc(bookingWhen(b))}</td><td>${esc(b.roomName)}</td><td>${esc(b.title ?? t('private'))}</td><td>${esc(b.organizerAlias)}</td><td>${b.attendeeCount}</td>
+      <td data-label="${esc(t('when'))}">${esc(bookingWhen(b))}</td><td data-label="${esc(t('room'))}">${esc(b.roomName)}</td>
+      <td data-label="${esc(t('booking.title'))}">${esc(b.title ?? t('private'))}</td><td data-label="${esc(t('booking.organizer'))}">${esc(b.organizerAlias)}</td>
+      <td data-label="${esc(t('booking.people'))}">${b.attendeeCount}</td>
       <td>${can('admin') ? `<button type="button" class="primary" data-approve="${esc(b.id)}" data-testid="approve">${esc(t('approve'))}</button>
         <button type="button" class="danger" data-reject="${esc(b.id)}" data-testid="reject">${esc(t('reject'))}</button>` : ''}</td></tr>`).join('');
     $('#approvals-empty').hidden = data.bookings.length > 0;

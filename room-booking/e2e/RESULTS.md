@@ -2,6 +2,122 @@
 
 Recorded runs only.
 
+## 2026-12-23: burn-in before merging to main
+
+Environment: Windows 11, Python 3.14.7, Node 24.19, Playwright 1.66.1 (Chromium). `coverage-gaps` never had a pull
+request, so its burn-in ran here instead of in CI. Commit IDs from that branch named below are squashed on `main`.
+
+| Command | Result |
+|---|---|
+| Burn-in: the 5 changed specs, `npx playwright test <specs> --project e2e --repeat-each 10`, first run | 539 of 540 passed; one test lost its server (E-25, a fault in the test setup) |
+| The same after the fix | 540 passed |
+| `pytest -n 8` after the fix | 367 passed |
+| `npx playwright test --project e2e --project bdd` after the fix | 221 passed |
+
+The new pytest case fails on the launcher from before the fix.
+
+## OWASP ZAP scan added; E-22, E-23 and E-24 fixed (2026-12-22)
+
+Branch `coverage-gaps`. ZAP needs Docker, so it ran only in GitHub Actions (Ubuntu, Python 3.11, ZAP image `d0fa70b1d435`),
+started by hand through *Planted defects (audit, on demand)*, part `zap`. The nightly workflow that will run it every
+night `NOT RUN` yet: GitHub starts it only once it is on `main`. Local: Windows 11, Python 3.14.7, Node v24.19.0,
+Playwright 1.66.1.
+
+| ZAP scan of the app, `scripts/zap_scan.py` | Requests | Operations that answered with success | Result |
+|---|---:|---:|---|
+| [51153572576](https://github.com/altlv/test-automation-room-booker/actions/runs/51153572576), `08eb210` | 37 036 | 9 of 73 | FAIL: the scanner was signed out (a mistake in its set-up); Medium alert, inline styles allowed (E-23) |
+| [51154841127](https://github.com/altlv/test-automation-room-booker/actions/runs/51154841127), `7c8ed3d` | 38 671 | 73 of 73 | FAIL: two new alerts, checked and found harmless (`ACCEPTED` in the script gives the reasons); the check led to E-24 |
+| [51156555200](https://github.com/altlv/test-automation-room-booker/actions/runs/51156555200), `d46463d` | 38 071 | 73 of 73 | PASS: no 500, no alert that was not accepted |
+
+The first run of all, 51152307022 on `cb4d12c`, was signed out too and could not count its successes.
+`scripts/zap_scan.py --self-check` found the planted SQL injection and the missing header in each of the four runs.
+
+| Other checks | Where | Result |
+|---|---|---:|
+| `pytest -n auto --cov=booking --cov-report=json:../reports/coverage.json`, on `d46463d` | local, and CI [51156560156](https://github.com/altlv/test-automation-room-booker/actions/runs/51156560156) | 366 passed |
+| Statement and branch coverage of `booking/` under pytest | local; CI | 2 815 of 2 853, 880 of 906; 2 819 of 2 857, 880 of 906 |
+| Chromium browser tests and BDD scenarios | local on `7c8ed3d`, CI on `d46463d` | 221 passed (178 + 43) |
+| Firefox and WebKit | local on `7c8ed3d` | 356 passed (178 each) |
+| New tests against the code before each fix | local | E-22: 14 of 14 failed; E-23: both failed; E-24: 2 of 4 failed (the line breaks; the other two were refused already) |
+
+## Coverage report crashed when piped on Windows, fixed (2026-12-22)
+
+Local Windows 11, Python 3.14.7; branch `coverage-gaps`. `scripts/coverage_report.py` could not print ✅ to a pipe or a
+file on Windows and exited with 1, the code for a failed gate. It now always writes UTF-8.
+
+| Check | Command | Result |
+|---|---|---:|
+| New test against the script before the fix | `pytest tests/test_scripts.py` | 1 failed (`UnicodeEncodeError`) |
+| pytest, after the fix | `pytest -n auto --cov=booking --cov-report=json:../reports/coverage.json` | 337 passed |
+| The report, piped | `scripts/coverage_report.py --min-statement 90` | exit code 0; statement coverage of `booking/` 2 778 of 2 845, branch coverage 845 of 900 |
+
+The browser suites were not run again on this machine: no app code changed. CI: workflow *Room booking app*,
+started by hand on commit `769ceb3`, [run 51102433156](https://github.com/altlv/test-automation-room-booker/actions/runs/51102433156),
+Ubuntu, Python 3.11: every job passed (337 pytest tests, 220 Chromium tests and scenarios; burn-in runs on pull
+requests only).
+
+## Six checks nothing can reach, removed (2026-12-22)
+
+Local Windows 11, Python 3.14.7, Node v24.19.0, Playwright 1.66.1; branch `coverage-gaps`. CI: workflow
+*Room booking app*, started by hand on commit `ef320cd`, [run 51073340288](https://github.com/altlv/test-automation-room-booker/actions/runs/51073340288),
+Ubuntu, Python 3.11: every job passed (336 pytest tests, 220 Chromium tests and scenarios; burn-in runs on pull
+requests only); statement coverage of `booking/` 2 782 of 2 849, branch coverage of `booking/` 845 of 900.
+No test was added or changed.
+
+| Check | Command | Before | After |
+|---|---|---:|---:|
+| pytest | `pytest -n auto --cov=booking --cov-report=json:../reports/coverage.json` | 336 passed | 336 passed |
+| Statement coverage of `booking/` under pytest (gate 90 %) | `scripts/coverage_report.py --min-statement 90` | 2 788 of 2 857 | 2 778 of 2 845 |
+| Branch coverage of `booking/` under pytest, no gate | same | 851 of 912 | 845 of 900 |
+| Chromium browser tests and BDD scenarios | `npx playwright test --project e2e --project bdd` | 220 passed | 220 passed |
+| Firefox and WebKit | `npx playwright test --project firefox --project webkit` | 354 passed | 354 passed (177 each) |
+
+## E-19, E-20 and E-21 fixed (2026-12-22)
+
+Local Windows 11, Python 3.14.7, Node v24.19.0, Playwright 1.66.1; branch `coverage-gaps`. CI: workflow
+*Room booking app*, started by hand on commit `abb3944`, [run 51033345114](https://github.com/altlv/test-automation-room-booker/actions/runs/51033345114),
+Ubuntu, Python 3.11: every job passed (336 pytest tests, 220 Chromium tests and scenarios; burn-in runs on pull
+requests only); statement coverage of `booking/` 2 792 of 2 861, branch coverage of `booking/` 851 of 912.
+
+| Check | Command | Result |
+|---|---|---:|
+| pytest | `pytest -n auto --cov=booking --cov-report=json:../reports/coverage.json` | 336 passed |
+| Statement coverage of `booking/` under pytest (gate 90 %) | `scripts/coverage_report.py --min-statement 90` | 2 788 of 2 857 |
+| Branch coverage of `booking/` under pytest, no gate | same | 851 of 912 |
+| Function coverage of `booking/`; API operations; documented responses | same, and `scripts/contract_coverage.py` | 350 of 350; 81 of 81; 87 of 87 |
+| Chromium browser tests and BDD scenarios | `npx playwright test --project e2e --project bdd` | 220 passed (177 + 43) |
+| Firefox and WebKit | `npx playwright test --project firefox --project webkit` | 354 passed (177 each) |
+
+The new tests were also run against the code before the fixes: the 7 pytest cases for E-19 and E-21 failed, and so did
+6 of the 12 phone table tests, one for each table without column names. The other 6 tables were already right.
+
+## Requirement triage and accepted coverage gaps (2026-12-22)
+
+Local Windows 11, Python 3.14.7, Node v24.19.0, Playwright 1.66.1; branch `coverage-gaps`. CI: workflow
+*Room booking app*, started by hand on commit `989d3fd`, [run 51014587920](https://github.com/altlv/test-automation-room-booker/actions/runs/51014587920),
+Ubuntu, Python 3.11: every job passed (330 pytest tests, 208 Chromium tests and scenarios); statement coverage of
+`booking/` 2 791 of 2 860, branch coverage of `booking/` 853 of 914, the other measures as below. "Before" is commit 28edbaf, run again on this machine with the same commands.
+
+| Check | Command | Before | After |
+|---|---|---:|---:|
+| pytest | `pytest -n auto --cov=booking --cov-report=json:../reports/coverage.json` | 323 passed | 330 passed |
+| Statement coverage of `booking/` under pytest (gate 90 %) | `scripts/coverage_report.py --min-statement 90` | 2 784 of 2 856 | 2 787 of 2 856 |
+| Branch coverage of `booking/` under pytest, no gate | same | 849 of 914 | 853 of 914 |
+| Function coverage of `booking/` under pytest | same | 350 of 350 | 350 of 350 |
+| State and transition coverage, four models | same | 16 of 16, 18 of 18 | 16 of 16, 18 of 18 |
+| API operations and documented responses | same, and `scripts/contract_coverage.py` | 81 of 81, 87 of 87 | 81 of 81, 87 of 87 |
+| Implemented requirements cited by an automated test or check | same | 126 of 157 | 153 of 157; the other 4 (VIEW-01 to VIEW-04) are checked by hand |
+| Chromium browser tests and BDD scenarios | `npx playwright test --project e2e --project bdd` | not run before | 208 passed (165 + 43) |
+| The 9 new browser tests in Firefox and WebKit | `npx playwright test phone-layout calendar-views testability --project firefox --project webkit` | first run: 3 failed (E-18 in WebKit; a control without a test ID in both) | 18 passed |
+| Published API contract | `scripts/export_openapi.py --check` | up to date | up to date |
+
+The new tests found E-17 (pages wider than a 360 px phone) and E-18 (Enter in the day view, WebKit); both are fixed.
+`test_hackathon_verifier_passes` now runs the 10 race batches WS-02 asks for, not 3; on its own the verifier takes about
+38 s instead of 24 s.
+
+Each new test was checked by breaking the code it covers, one defect at a time, and restoring it: 9 defects against
+the 7 new pytest tests, in throwaway copies, and 9 against the 9 new browser tests. All 18 made a test fail.
+
 ## Coverage report: eight named measures (2026-12-22)
 
 Linux, Python 3.13 (CI runs 3.11). `pytest -n auto --cov=booking --cov-report=json:../reports/coverage.json`, then

@@ -97,10 +97,8 @@ class ClosureService:
             return closure_json(row)
 
     # ---------- maintenance ----------
-    def list_maintenance(self, room_id=None, date=None):
-        clauses, params = ['active = 1'], []
-        if room_id:
-            clauses.append('room_id = ?'); params.append(room_id)
+    def list_maintenance(self, room_id, date=None):
+        clauses, params = ['active = 1', 'room_id = ?'], [room_id]
         if date:
             clauses.append('date = ?'); params.append(parse_date(date).isoformat())
         with self.store.read() as connection:

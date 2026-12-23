@@ -3,7 +3,7 @@ import { expect, settled, test, TODAY } from '../support/fixtures.ts';
 
 // OWASP in the browser. tests/test_owasp.py checks the server's headers and rules; these check that a real browser
 // actually enforces them: the CSP stops injected script, the page can't be framed, the session cookie can't be read
-// or sent cross-site, sign-out ends the session on the server, and markup an admin stores is never run.
+// or sent cross-site (SEC-A01 CSRF, SEC-A03 injection, SEC-A05 misconfiguration, SEC-A07 sessions), sign-out ends the session on the server, and markup an admin stores is never run.
 test.describe('browser security', { tag: '@security' }, () => {
   test('A05: the HTML page itself carries the CSP, nosniff, framing and referrer headers', async ({ page }) => {
     const response = await page.goto('/');
@@ -24,6 +24,24 @@ test.describe('browser security', { tag: '@security' }, () => {
       document.body.append(script);
     }));
     expect(outcome).toEqual({ ran: false, directive: 'script-src-elem' });
+  });
+
+  test('A05: an injected inline style is not applied, and the day and floor views still place everything', async ({ page, signIn }) => {
+    const refused: string[] = [];
+    page.on('console', (m) => { if (/content.security.policy/i.test(m.text())) refused.push(m.text()); });
+    await signIn('ada', '#/schedule');
+    // Widths come from the opening hours; without them every free area would collapse to nothing.
+    await expect.poll(() => page.getByTestId('schedule-free').first().evaluate((e) => e.getBoundingClientRect().width)).toBeGreaterThan(50);
+    await page.goto('/#/floors');
+    await expect.poll(() => page.getByTestId('floor').evaluateAll((all) => all.map((e) => getComputedStyle(e).getPropertyValue('--level').trim())))
+      .toEqual(['2', '1', '0']);
+    expect(refused).toEqual([]);
+
+    const position = await page.evaluate(() => {
+      document.body.insertAdjacentHTML('beforeend', '<p id="cover" style="position:fixed;inset:0">Sign in again</p>');
+      return getComputedStyle(document.getElementById('cover')!).position;
+    });
+    expect(position).toBe('static');
   });
 
   test('A03: an injected inline event handler does not run', async ({ page, signIn }) => {

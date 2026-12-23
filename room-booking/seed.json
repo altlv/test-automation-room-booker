@@ -28,13 +28,11 @@
   ],
   "delegations": [{"principalId": "U-ADA", "assistantId": "U-CY"}],
   "holidays": [
-    {"buildingId": "*", "date": "2027-01-01", "name": "New Year's Day"},
-    {"buildingId": "*", "date": "2027-03-26", "name": "Founders' Day"},
-    {"buildingId": "*", "date": "2027-05-17", "name": "Spring Holiday"},
-    {"buildingId": "*", "date": "2027-12-24", "name": "Winter Eve"},
-    {"buildingId": "*", "date": "2027-12-31", "name": "Year End"},
-    {"buildingId": "*", "date": "2026-12-24", "name": "Winter Eve"},
-    {"buildingId": "*", "date": "2026-12-31", "name": "Year End"}
+    {"buildingId": "*", "monthDay": "01-01", "name": "New Year's Day"},
+    {"buildingId": "*", "monthDay": "03-26", "name": "Founders' Day"},
+    {"buildingId": "*", "monthDay": "05-17", "name": "Spring Holiday"},
+    {"buildingId": "*", "monthDay": "12-24", "name": "Winter Eve"},
+    {"buildingId": "*", "monthDay": "12-31", "name": "Year End"}
   ],
   "sessions": [
     {"id": "CT-101", "title": "Catching Ghost Databases", "capacity": 2},

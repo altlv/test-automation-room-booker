@@ -306,7 +306,7 @@ class BookingService:
         with self.store.write() as connection:
             return self.update_in(connection, actor, booking_id, changes, if_match)
 
-    def update_in(self, connection, actor, booking_id, changes, if_match=None, notify_people=True):
+    def update_in(self, connection, actor, booking_id, changes, if_match=None):
         unknown = sorted(set(changes) - CHANGE_FIELDS)
         if unknown:
             raise unknown_fields(unknown)                                                      # API-08, as on create
@@ -348,14 +348,13 @@ class BookingService:
         updated = load_row(connection, booking_id)
         after = snapshot(connection, updated)
         audit.record(connection, self.settings, actor, 'BOOKING_UPDATED', 'booking', booking_id, before, after)
-        if notify_people:
-            old = f"{before['date']} {before['start']}-{before['end']}"
-            new = f"{after['date']} {after['start']}-{after['end']}"
-            body = f'{title} in {room["name"]} moved from {old} to {new}.' if moved else f'{title} in {room["name"]} on {new} was updated.'
-            notify(connection, self.settings, [row['organizer_id']] + sorted(set(before['attendees']) | set(attendees)),
-                   'BOOKING_CHANGED', booking_id, f'Changed: {title}', body)
-            if status == 'pending' and row['status'] == 'active':
-                notify(connection, self.settings, admins(connection), 'BOOKING_PENDING', booking_id, f'Approval needed: {title}', body)
+        old = f"{before['date']} {before['start']}-{before['end']}"
+        new = f"{after['date']} {after['start']}-{after['end']}"
+        body = f'{title} in {room["name"]} moved from {old} to {new}.' if moved else f'{title} in {room["name"]} on {new} was updated.'
+        notify(connection, self.settings, [row['organizer_id']] + sorted(set(before['attendees']) | set(attendees)),
+               'BOOKING_CHANGED', booking_id, f'Changed: {title}', body)
+        if status == 'pending' and row['status'] == 'active':
+            notify(connection, self.settings, admins(connection), 'BOOKING_PENDING', booking_id, f'Approval needed: {title}', body)
         if moved:
             slot_freed(connection, self.settings, row['room_id'], row['date'])
         return booking_json(connection, updated, actor, self.settings)

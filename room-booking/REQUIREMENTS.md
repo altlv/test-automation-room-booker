@@ -188,7 +188,7 @@ and the error code each one expects; summary:
 | --- | --- | --- | --- |
 | BR-01 | Room must exist | M | ✅ |
 | BR-02 | Title required, trimmed, at most 80 characters | M | ✅ |
-| BR-03 | Organizer alias required, trimmed, at most 40 characters | M | ✅ |
+| BR-03 | Organizer alias required, trimmed, at most 40 characters | M | ✅ (since v3 the alias is the user's display name, BR-14, so the rule applies where an admin sets that name) |
 | BR-04 | Attendee count from 1 to room capacity | M | ✅ |
 | BR-05 | Date and 15-minute time formats | M | ✅ |
 | BR-06 | Start before end; at most 4 hours | M | ✅ |
@@ -286,7 +286,7 @@ Notifications are written to an internal outbox. Nothing is ever sent outside th
 | CLOS-01 | A facility admin manages closures per building: public holidays (whole day) and partial closures (time range). Weekends are closed by default per building opening hours. | S | ✅ |
 | CLOS-02 | Booking during a closure returns `422 BUILDING_CLOSED` with the closure name. | S | ✅ |
 | CLOS-03 | Adding a closure over existing bookings lists them; on confirmation they are cancelled with reason `CLOSURE` and organizers are notified. | S | ✅ |
-| CLOS-04 | Seed data contains the fictional public holidays of the demo country for the current and next year. | C | ✅ |
+| CLOS-04 | Seed data contains the fictional public holidays of the demo country for the current and next year. | C | ✅ (counted from the app's clock, in office time, when the data is loaded with `--reset`; data kept longer than that needs a new load) |
 
 ### 3.10 Audit log — AUD
 
@@ -369,7 +369,7 @@ Tests: pytest `tests/test_support.py` (one or more per SUP item), browser `e2e/t
 
 | ID | Requirement | Pri | Status |
 | --- | --- | --- | --- |
-| API-01 | JSON over HTTP; every rejection is a 4xx/5xx with `{"error": {"code", "message", "details?"}}`; never a 2xx with an error. | M | ✅ |
+| API-01 | JSON over HTTP; every rejection is a 4xx/5xx with `{"error": {"code", "message", "details?"}}`; never a 2xx with an error. Malformed input is a 4xx, never a 500; dates must be between 2000 and 2100. | M | ✅ |
 | API-02 | Machine-readable OpenAPI 3 description at `/openapi.json` and interactive docs at `/docs`, matching the implementation. | M | ✅ |
 | API-03 | New endpoints live under `/api/v1/`. Existing unversioned paths keep working as aliases until v4. | S | ✅ |
 | API-04 | List endpoints are paginated with `limit` (default 50, max 200) and an opaque `cursor`; responses include `nextCursor`. | S | 🟡 (bookings, audit, notifications and users are paged; rooms, buildings, closures and the waitlist return everything, as they stay small) |
@@ -397,14 +397,14 @@ Chromium for the UI checks; the browser security checks also pass in Firefox and
 | SEC-API5 | API5 Broken function level authorization | Admin functions call `require_admin`, reports and audit `require_reader`, auditors `require_write` fails | `test_sec_api5_admin_functions_refuse_everyone_else`, `test_auth03_admin_only_areas` | ✅ |
 | SEC-API6 | API6 Unrestricted access to sensitive business flows | Booking quotas (10 upcoming, 4 h a day), idempotent create, approval above 12 people | `test_sec_api6_booking_flow_cannot_be_hoarded`, `test_br15_*` | ✅ |
 | SEC-API7 | API7 Server-side request forgery | The server makes no outbound requests: no HTTP client or socket module is imported | `test_sec_api7_the_server_makes_no_outbound_requests` (static) | ✅ not applicable, enforced |
-| SEC-API8 | API8 Security misconfiguration | Host allow-list against DNS rebinding (`ALLOWED_HOSTS`); CSP, `nosniff`, `X-Frame-Options`, `Referrer-Policy`; no CORS headers; no server version; JSON errors without stack traces or repeated caller input (API-10); test API off unless asked and refused off loopback | `test_sec_api8_*`, `test_nfr06_security_headers`, `test_test07_*` | ✅ |
+| SEC-API8 | API8 Security misconfiguration | Host allow-list against DNS rebinding (`ALLOWED_HOSTS`); CSP without inline script or style, `nosniff`, `X-Frame-Options`, `Referrer-Policy`; no CORS headers; no server version; JSON errors without stack traces or repeated caller input (API-10); test API off unless asked and refused off loopback | `test_sec_api8_*`, `test_nfr06_security_headers`, `test_test07_*`; nightly OWASP ZAP scan (`scripts/zap_scan.py`) | ✅ |
 | SEC-API9 | API9 Improper inventory management | One versioned API (`/api/v1`), every route in the OpenAPI document; unversioned aliases documented and hidden from the schema | `test_sec_api9_every_route_is_documented_and_versioned` | ✅ |
 | SEC-API10 | API10 Unsafe consumption of APIs | No third-party API is consumed; runtime dependencies are exactly FastAPI, uvicorn and tzdata | `test_sec_api10_no_third_party_api_is_consumed` | ✅ not applicable, enforced |
 | SEC-A01 | A01 Broken access control | As SEC-API1 and SEC-API5; CSRF token on cookie writes; `SameSite=Lax` cookie | as above, `test_nfr05_csrf_token_required_for_cookie_writes`; browser: CSRF without token and cross-site form post (`e2e/tests/security.spec.ts`) | ✅ |
 | SEC-A02 | A02 Cryptographic failures | Slow password hash; token and session hashes; `Secure` cookie behind HTTPS. Plain HTTP on loopback only; a deployment must terminate TLS in front | `test_sec_a02_secrets_are_stored_hashed`, `test_auth01_sign_in_with_cookie_and_sign_out` | 🟡 (no TLS in the app itself, by design; the container must sit behind a TLS proxy, which is not tested) |
 | SEC-A03 | A03 Injection | Parameterised SQL only; markup stored literally and escaped in the UI (`esc()`) and in ICS; CSV exports prefix formula characters | `test_sec_a03_*`; UI rendering checked by hand in Chromium (title `<img onerror>` shown as text in My bookings, day view, All bookings); browser: injected inline script, inline handler and foreign script blocked by the CSP, stored room-name markup shown as text (`e2e/tests/security.spec.ts`) | ✅ (UI XSS has a static check and a manual check, no browser-automated test) |
 | SEC-A04 | A04 Insecure design | Idempotency keys, optimistic locking (`If-Match`), quotas, approval, append-only audit, privacy by default for private bookings | `test_sec_a04_*`, BR-11/BR-19 tests | ✅ |
-| SEC-A05 | A05 Security misconfiguration | As SEC-API8 | as SEC-API8; browser: page headers and framing refused (`e2e/tests/security.spec.ts`) | ✅ |
+| SEC-A05 | A05 Security misconfiguration | As SEC-API8 | as SEC-API8; browser: page headers, framing and inline styles refused (`e2e/tests/security.spec.ts`) | ✅ |
 | SEC-A06 | A06 Vulnerable and outdated components | Every dependency pinned; `pip-audit` run (19 Dec 2026: no known vulnerabilities) and in CI; Dependabot for pip and GitHub Actions | `test_sec_a06_runtime_dependencies_are_pinned`, CI job `audit` | ✅ |
 | SEC-A07 | A07 Identification and authentication failures | As SEC-API2 | as SEC-API2; browser: HttpOnly/SameSite cookie, no token in page storage, copied cookie dead after sign-out (`e2e/tests/security.spec.ts`) | ✅ |
 | SEC-A08 | A08 Software and data integrity failures | GitHub Actions pinned by SHA; audit log has no write API; pinned dependencies (no hashes) | `test_sec_a08_audit_log_is_append_only` | 🟡 (requirements are pinned by version, not by hash) |
@@ -454,7 +454,7 @@ The product exists to be tested, so these are first-class requirements.
 | NFR-12 | Time zones | Each building has a time zone. Bookings are stored as local wall-clock time plus zone; "now" comparisons use that zone. Bookings across a daylight-saving change keep their wall-clock times. | S | ✅ |
 | NFR-13 | Privacy | Only fictional data. Bookings older than 12 months are anonymized (title and attendees removed) by a job. Deactivated users' names are replaced by "Former user" after 30 days. | C | ✅ |
 | NFR-14 | Observability | Structured JSON logs with request ID, user ID, method, path, status and duration; no passwords or tokens in logs. `/health` checks the database; `/metrics` exposes request counts and latencies. | S | ✅ |
-| NFR-15 | Maintainability | Domain rules covered by automated tests (line coverage ≥ 90 % for `booking/`); each requirement in this document is referenced by at least one test name or docstring. | S | 🟡 (93 % line coverage of `booking/`; API requirements are named in test names, UI requirements were checked by hand) |
+| NFR-15 | Maintainability | Domain rules covered by automated tests (line coverage ≥ 90 % for `booking/`); each requirement in this document is referenced by at least one test name or docstring. | S | 🟡 (statement coverage of `booking/` under pytest: 2 787 of 2 856 on 2026-12-22; 153 of 157 implemented requirements are cited by an automated test or check, VIEW-01 to VIEW-04 are checked by hand only) |
 | NFR-16 | Deployability | Runs with `python run.py` and also as a container image (`docker run -p 8765:8765`) with data on a mounted volume. | C | 🟡 (Dockerfile written; not built here because Docker is not installed on the development machine) |
 | NFR-17 | Reliability | Database errors return `503 STORAGE_UNAVAILABLE` and change nothing; the process keeps serving afterwards. | S | ✅ |
 | NFR-18 | Deployability | The page and its static files are sent with `Cache-Control: no-cache` (revalidated by ETag), so after an update nobody keeps running old scripts against the new API. | S | ✅ (pytest `test_nfr18_static_files_are_revalidated`; finding E-08) |

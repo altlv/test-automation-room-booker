@@ -56,7 +56,7 @@ create a token under *Settings → API tokens* and send `Authorization: Bearer <
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `HOST` / `PORT` | `127.0.0.1` / `8765` | Listener |
+| `HOST` / `PORT` | `127.0.0.1` / `8765` | Listener. `PORT=0` takes any free port; the address printed at start says which |
 | `DATA_DIR` | `room-booking/.state` | Fixture directory; database `DATA_DIR/booking.db` (SQLite). Reset refuses a database it did not create; start refuses an older schema |
 | `APP_NOW` | real clock | Freeze the clock, e.g. `2027-01-04T08:00` (read as Europe/Berlin) or with an offset |
 | `ENABLE_TEST_API` | off | `1` adds `/api/v1/test/*`, disables rate limiting; refused unless `HOST` is loopback |
@@ -116,7 +116,7 @@ npm test                                      # everything: generates the BDD sp
 npm run test:e2e                              # browser tests only;  npm run test:bdd  for the BDD scenarios only
 npx playwright install firefox webkit && npm run test:cross-browser   # the browser tests in Firefox and WebKit
 npx playwright show-report reports/html       # HTML report with traces of failures; JUnit is in reports/junit.xml
-node scripts/negative-controls.mjs            # plants 44 defects one at a time and checks the suite catches each (CI: weekly)
+node scripts/negative-controls.mjs            # plants 44 defects one at a time and checks the suite catches each (an audit, on demand)
 python ../scripts/check_docs.py               # checks the docs' links, test names and IDs against the code
 npm run tour-screenshots                      # retakes the pictures in TOUR.md from a real app run
 npm run lint                                  # ESLint with the Playwright rules (no sleeps, no one-shot page reads)
@@ -145,7 +145,7 @@ npm run lint                                  # ESLint with the Playwright rules
   by the CSP; the app can't be framed; the session cookie is HttpOnly and SameSite and never in page storage; a
   copied cookie stops working after sign-out; writes without the CSRF token, and forms posted from another site, store
   nothing; markup an admin puts in a room name is shown as text.
-- **BDD** (`features/*.feature`, steps in `steps/`): 8 features, 36 scenarios in business language: booking a room,
+- **BDD** (`features/*.feature`, steps in `steps/`): 9 features, 43 scenarios in business language: booking a room,
   booking rules, check-in and no-shows, boardroom approval, building closures, an AI agent booking for Ada, the
   floor plan, and asking the facility team for help. People and rooms are named as the business names them ("Ada books Cedar today from 09:00 to 10:00").
   BDD covers acceptance only; rules and edge cases go deeper in pytest and the browser tests.

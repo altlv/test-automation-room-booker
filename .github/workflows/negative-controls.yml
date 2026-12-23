@@ -1,16 +1,22 @@
-name: Planted defects
+name: Planted defects (audit, on demand)
 # Proves the browser tests, the BDD scenarios and the API contract check can fail. In a throwaway checkout, each job breaks the app one way at a
 # time (room-booking/e2e/scripts/negative-controls.mjs lists the defects), runs the Chromium suite, expects at least one
 # test to fail, and restores the file. Nothing is committed. A job fails when a defect gets through, or when the
-# unchanged code does not pass first (the baseline). Weekly, and on demand from the Actions tab.
+# unchanged code does not pass first (the baseline). An audit of the tests, not part of normal CI: it has no schedule and
+# runs only when someone starts it from the Actions tab (Run workflow).
 on:
-  schedule:
-    - cron: '17 3 * * 1'          # Mondays 03:17 UTC
   workflow_dispatch:
+    inputs:
+      part:
+        description: Which part of the audit to run
+        type: choice
+        options: [all, zap]
+        default: all
 permissions:
   contents: read
 jobs:
   defects:
+    if: ${{ inputs.part == 'all' }}
     name: Planted defects (shard ${{ matrix.shard }}/4)
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -47,6 +53,7 @@ jobs:
           retention-days: 30
 
   contract:
+    if: ${{ inputs.part == 'all' }}
     # Proves the API contract check can fail: room-booking/scripts/contract_negative_controls.py plants response
     # defects (a leaked field, a renamed one, a lost request ID, a timestamp without its zone) and expects pytest to fail
     # through the contract check each time.
@@ -64,3 +71,37 @@ jobs:
       - name: Plant each contract defect in turn and run pytest
         working-directory: room-booking
         run: python scripts/contract_negative_controls.py
+
+  zap:
+    # Proves the OWASP ZAP scan can fail: the unchanged app must pass, and in a target with an SQL injection and a
+    # missing security header (room-booking/scripts/zap_scan.py --self-check) ZAP must report both.
+    name: OWASP ZAP (${{ matrix.target }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: unchanged app, flag: '' }
+          - { target: planted weaknesses, flag: --self-check }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: room-booking/requirements*.txt
+      - run: python -m pip install -r room-booking/requirements-dev.txt
+      - name: Scan
+        working-directory: room-booking
+        run: python scripts/zap_scan.py ${{ matrix.flag }}
+      - if: ${{ !cancelled() }}
+        run: cat reports/zap/summary.md >> "$GITHUB_STEP_SUMMARY" || true
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: zap-audit${{ matrix.flag }}
+          path: reports/zap/
+          retention-days: 30

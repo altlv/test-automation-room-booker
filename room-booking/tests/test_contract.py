@@ -25,6 +25,7 @@ def test_api11_every_operation_has_a_response_contract_and_none_is_stale(client)
             assert any(code.startswith('2') for code in op['responses']), (method, path)
 
 
+# API-02 (the OpenAPI document matches the implementation) and API-11.
 def test_api11_published_spec_matches_the_app(client):
     """docs/openapi.json is the published contract. Regenerate it with `python scripts/export_openapi.py`."""
     assert SPEC_FILE.exists(), 'docs/openapi.json is missing: run python scripts/export_openapi.py'

@@ -17,13 +17,19 @@ def parse_time(value, field):
     return hours * 60 + minutes
 
 
+YEARS = range(2000, 2101)       # far outside any booking; keeps date arithmetic away from the calendar's ends (E-22)
+
+
 def parse_date(value, field='date'):
     if not isinstance(value, str) or len(value) != 10:
         raise validation(f'{field} must be a valid date in YYYY-MM-DD format', field)
     try:
-        return Date.fromisoformat(value)
+        day = Date.fromisoformat(value)
     except ValueError:
         raise validation(f'{field} must be a valid date in YYYY-MM-DD format', field) from None
+    if day.year not in YEARS:
+        raise validation(f'{field} must be between {YEARS[0]} and {YEARS[-1]}', field)
+    return day
 
 
 def local_dt(day, minutes):

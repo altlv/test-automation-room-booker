@@ -235,9 +235,10 @@ node scripts/negative-controls.mjs framing-allowed   # one defect by id
 node scripts/negative-controls.mjs --shard=2/4       # every 4th defect, starting with the 2nd (how CI splits them)
 ```
 
-**In CI** the workflow *Planted defects* (`.github/workflows/negative-controls.yml`) runs all of them every Monday
-and on demand (Actions → Planted defects → Run workflow), split over 4 parallel jobs. It works in a throwaway
-checkout and commits nothing; each job uploads its JSON result.
+**This is an audit of the tests, run on demand.** Normal CI never plants anything. When you want to know whether the
+tests would notice a bug (after a large change to the tests, or before relying on them), run the script, or start the
+workflow *Planted defects (audit, on demand)* (`.github/workflows/negative-controls.yml`) from the Actions tab. It
+works in a throwaway checkout, split over 4 parallel jobs, commits nothing and uploads its JSON results.
 
 **The docs are checked too.** `python room-booking/scripts/check_docs.py` fails when a doc links to a missing file
 or heading, names a test or spec that does not exist, cites an undefined requirement ID, or states a planted-defect
@@ -248,8 +249,8 @@ to replace it with (`to`) and a sentence saying what breaks (`what`). Don't edit
 
 The API contract has its own, pytest-side script: `python scripts/contract_negative_controls.py` plants four response
 defects (a private booking's attendees leaking, a renamed room field, errors without the request ID, a timestamp
-without its zone) and expects each to fail through the contract check, not by luck elsewhere. It runs weekly in the
-same workflow. For any other pytest test, do the same by hand: break the line, run the test you expect to fail, and
+without its zone) and expects each to fail through the contract check, not by luck elsewhere. It is part of the
+same on-demand workflow. For any other pytest test, do the same by hand: break the line, run the test you expect to fail, and
 put the line back.
 
 ## 8. Running and reading results
@@ -285,8 +286,21 @@ Pull requests also get the burn-in job: each changed spec 10 times. A final **Ga
 them pass; it is the one check to require before merging. Everything that can fail for reasons outside the code
 runs nightly instead ([.github/workflows/nightly.yml](../.github/workflows/nightly.yml)): pytest and the browser
 suites on Windows and macOS, pytest on a newer Python, the browser tests in Firefox and WebKit, the dependency
-audit, the load check and the container build. Each browser job uploads `e2e/reports/` as an artifact named
+audit, the OWASP ZAP scan, the load check and the container build. Each browser job uploads `e2e/reports/` as an artifact named
 `room-booking-e2e-<os>`.
+
+### The OWASP ZAP scan
+
+`python scripts/zap_scan.py` (needs Docker, about 5 minutes) starts the app on throwaway data and lets OWASP ZAP attack
+every API operation as an administrator. The verdict and the full report go to `reports/zap/` at the repository root;
+in GitHub Actions they are in the run summary and the `zap-report` artifact.
+
+A scanner that was signed out or rate-limited also reports "no alerts", so the scan passes only when every operation
+answered with success at least once and the app never answered 500. A new operation needs a request that works: add its
+values to `scripts/zap_scan.py`, and check with `python scripts/zap_scan.py --dry-run` (no Docker, a few seconds; pytest
+runs it too). To accept an alert after checking it against the code, add its exact variant (`alertRef`), its place and
+the reason to `ACCEPTED`; the same rule still fails the scan anywhere else. `--self-check` scans a target with two planted weaknesses and passes only when
+ZAP finds both; the on-demand audit runs it.
 
 ## 9. Practice ideas
 

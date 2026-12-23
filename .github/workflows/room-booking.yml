@@ -2,7 +2,7 @@ name: Room booking app
 # The fast gate: runs on every push to main and every pull request, on Ubuntu only. It holds only checks that depend
 # on this repository's code, so a red run means the code is wrong, not that GitHub had no free runner or a timing
 # was slow. Other platforms, other browser engines, the load check, the dependency audit and the container build
-# run in nightly.yml; the planted defects run weekly in negative-controls.yml. Make "Gate" the required check.
+# run in nightly.yml; the planted defects are an audit started by hand (negative-controls.yml). Make "Gate" the required check.
 on:
   push:
     branches: [main]

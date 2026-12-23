@@ -1,6 +1,10 @@
 """Recurring bookings REC, check-in CHK, notifications NOTIF, waitlist BR-22, closures CLOS."""
+from datetime import datetime
+
 import pytest
 
+from booking.config import Clock
+from booking.db import Store
 from .conftest import MONDAY, TUESDAY, assert_error, booking, outbox, run_job, set_clock
 
 SERIES = {'roomId': 'R-ATLAS', 'title': 'Stand-up', 'attendeeCount': 3, 'date': '2027-01-11', 'start': '10:00', 'end': '11:00',
@@ -9,7 +13,7 @@ SERIES = {'roomId': 'R-ATLAS', 'title': 'Stand-up', 'attendeeCount': 3, 'date': 
 
 # ---------- REC ----------
 @pytest.mark.parametrize('mode,created', [('skip_conflicts', 7), ('all_or_nothing', 0)])
-def test_rec02_conflicting_occurrence(ada, fran, mode, created):
+def test_rec02_conflicting_occurrence(ada, fran, mode, created):  # and REC-04: each date is a booking of its own, with a seriesId
     fran.post('/bookings', json=booking(roomId='R-ATLAS', attendeeCount=2, date='2027-01-13', requestKey='blocker'))
     response = ada.post('/series', json=SERIES | {'mode': mode})
     if created:
@@ -192,6 +196,21 @@ def test_clos01_02_04_seeded_holidays_block_bookings(client, ada):
     assert "Founders' Day" in error['message']
 
 
+@pytest.mark.parametrize('now, years', [
+    ('2026-12-22T09:00+01:00', ['2026', '2027']),
+    ('2027-12-31T22:30+00:00', ['2027', '2028']),        # 23:30 on New Year's Eve in the office
+    ('2027-12-31T23:30+00:00', ['2028', '2029']),        # 00:30 on New Year's Day in the office, still 2027 in UTC
+    ('2031-06-02T09:00+02:00', ['2031', '2032'])])
+def test_clos04_holidays_cover_this_year_and_the_next_whenever_the_data_is_loaded(settings, now, years):
+    """E-21: the holidays used to be fixed dates in 2026 and 2027."""
+    settings.clock = Clock(datetime.fromisoformat(now))
+    Store(settings).reset()
+    with Store(settings).read() as connection:
+        rows = connection.execute("SELECT date, name FROM closures WHERE building_id = 'B-HQ' ORDER BY date").fetchall()
+    expected = [('01-01', "New Year's Day"), ('03-26', "Founders' Day"), ('05-17', 'Spring Holiday'), ('12-24', 'Winter Eve'), ('12-31', 'Year End')]
+    assert [tuple(r) for r in rows] == [(f'{y}-{day}', name) for y in years for day, name in expected]
+
+
 def test_clos03_partial_closure_cancels_after_confirmation(client, fran, ada):
     inside = ada.post('/bookings', json=booking(start='09:00', end='10:00')).json()
     outside = ada.post('/bookings', json=booking(start='11:00', end='12:00', requestKey='K2')).json()
@@ -244,3 +263,19 @@ def test_br22_leaving_an_offer_passes_it_on(client, ada, bo, cy):
     assert cy.get('/me/waitlist').json()['entries'][0]['id'] == second['id']
     assert cy.get('/me/waitlist').json()['entries'][0]['status'] == 'offered'
     assert_error(bo.post('/waitlist', json={'roomId': 'R-BOREAL', 'date': '2027-01-09', 'start': '10:00', 'end': '11:00'}), 422, 'SLOT_NOT_BOOKABLE')
+
+
+def test_br22_leaving_the_waitlist_before_an_offer_passes_the_next_offer_on(client, ada, bo, cy):
+    # waiting -> left: the state-transition coverage showed no test made that change.
+    taken = ada.post('/bookings', json=booking()).json()
+    first = bo.post('/waitlist', json={'roomId': 'R-BOREAL', 'date': TUESDAY, 'start': '10:00', 'end': '11:00'}).json()
+    second = cy.post('/waitlist', json={'roomId': 'R-BOREAL', 'date': TUESDAY, 'start': '10:00', 'end': '11:00'}).json()
+    assert_error(cy.delete(f"/waitlist/{first['id']}"), 403, 'FORBIDDEN')                   # only your own entry
+    left = bo.delete(f"/waitlist/{first['id']}")
+    assert left.status_code == 200 and left.json()['status'] == 'left'
+    assert bo.delete(f"/waitlist/{first['id']}").json()['status'] == 'left'                 # leaving twice is harmless
+    ada.post(f"/bookings/{taken['id']}/cancel")
+    assert bo.get('/me/waitlist').json()['entries'][0]['status'] == 'left'
+    assert cy.get('/me/waitlist').json()['entries'][0]['status'] == 'offered'
+    assert outbox(client, recipient='bo', type='WAITLIST_OFFER') == []
+    assert len(outbox(client, recipient='cy', type='WAITLIST_OFFER')) == 1

@@ -49,8 +49,6 @@ def _open_minutes(connection, room, first, last):
 
 def _released_minutes(row, tz):
     """Time between start and release counts as booked (RPT-01)."""
-    if not row['released_at']:
-        return 0
     from zoneinfo import ZoneInfo
     released = datetime.fromisoformat(row['released_at']).astimezone(ZoneInfo(tz)).replace(tzinfo=None)
     used = (released - local_dt(row['date'], row['start_min'])).total_seconds() // 60
@@ -110,10 +108,17 @@ def right_sizing(connection, date_from, date_to, building_id=None):
     return {'from': first.isoformat(), 'to': last.isoformat(), 'rows': rows}
 
 
-def to_csv(rows):
+# The header is fixed, so a report without rows still says what it is (E-19). A row with any other field raises ValueError.
+CSV_COLUMNS = {
+    'utilization': ('roomId', 'roomName', 'buildingId', 'openMinutes', 'bookedMinutes', 'checkedInMinutes', 'bookedPercent', 'checkedInPercent'),
+    'no-shows': ('id', 'name', 'released', 'checkedIn', 'noShowPercent', 'kind'),
+    'right-sizing': ('roomId', 'roomName', 'capacity', 'bookings', 'undersizedBookings', 'undersizedPercent'),
+}
+
+
+def to_csv(kind, rows):
     out = io.StringIO()
-    if rows:
-        writer = csv.DictWriter(out, fieldnames=list(rows[0]), lineterminator='\n')
-        writer.writeheader()
-        writer.writerows({k: ('' if v is None else safe_cell(v) if isinstance(v, str) else v) for k, v in r.items()} for r in rows)
+    writer = csv.DictWriter(out, fieldnames=CSV_COLUMNS[kind], lineterminator='\n')
+    writer.writeheader()
+    writer.writerows({k: ('' if v is None else safe_cell(v) if isinstance(v, str) else v) for k, v in r.items()} for r in rows)
     return out.getvalue()

@@ -59,6 +59,7 @@ test.describe('WebMCP: the page\'s tools', { tag: '@webmcp' }, () => {
     expect(calls).toEqual([]);
   });
 
+  // AGENT-03, like the two tests above: a bad call never reaches the server.
   for (const [label, args] of [['a string', 'R-CEDAR'], ['an array', ['R-CEDAR']], ['null', null]] as const) {
     test(`arguments that are ${label} instead of an object are refused`, async ({ signIn, agent }) => {
       await signIn('ada');
@@ -117,6 +118,7 @@ test.describe('WebMCP: the page\'s tools', { tag: '@webmcp' }, () => {
     for (const name of EXPECTED.ada) await expect(page.getByTestId('agent-tools')).toContainText(name);
   });
 
+  // AGENT-05
   test('every result has the MCP content shape with JSON text', async ({ signIn, agent }) => {
     await signIn('ada');
     await expect.poll(() => agent.names()).toContain('search_rooms');

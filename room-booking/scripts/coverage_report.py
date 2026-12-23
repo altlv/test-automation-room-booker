@@ -6,6 +6,9 @@ incomplete). This report computes the ones this repository can measure automatic
 precisely, and lists what each leaves uncovered. Following Marick ("How to Misuse Code Coverage"), the numbers are for
 finding weakly tested areas to think about, not targets: only statement coverage has a gate, kept from before.
 
+  Cem Kaner, "Software Negligence and Testing Coverage": https://kaner.com/pdfs/negligence_and_testing_coverage.pdf
+  Brian Marick, "How to Misuse Code Coverage": http://www.exampler.com/testing-com/writings/coverage.pdf
+
 Measures, all from one pytest run (run pytest with --cov=booking --cov-report=json:../reports/coverage.json first):
 
   1. Statement coverage  - executable Python statements in booking/ that ran at least once.
@@ -17,10 +20,12 @@ Measures, all from one pytest run (run pytest with --cov=booking --cov-report=js
   6. API operation coverage - documented operations (docs/openapi.json) that returned a success status.
   7. API response coverage  - documented (operation, status code) pairs that some test received.
   8. Requirement citation coverage - implemented requirements (REQUIREMENTS.md, status ✅) whose ID appears in at least
-                           one automated test file, as text (BR-10) or in a test name (test_room08_...). A citation is
-                           a trace, not proof that the test checks the requirement.
+                           one automated test or check, as text (BR-10) or in a pytest name (test_room08_...,
+                           test_clos01_02_04_...). Requirements that no automated test cites and whose status says
+                           "checked by hand" are counted on their own as manual: they stay in the total, but are not
+                           listed as gaps. A citation is a trace, not proof that the test checks the requirement.
 
-Not measured here: planted-defect detection (44 defects, weekly in negative-controls.yml), browser JavaScript
+Not measured here: planted-defect detection (an audit run on demand, negative-controls.yml), browser JavaScript
 coverage, data, timing, platform and usability coverage, and faults of omission, which no code coverage can find.
 
 Usage, after pytest:   python scripts/coverage_report.py [--min-statement 90]
@@ -39,10 +44,15 @@ sys.path.insert(0, str(APP))
 
 from booking.bookings import TRANSITIONS  # noqa: E402  BR-23, the booking state model in the code
 
-# Test function names carry IDs in lower case: test_room08_..., test_sec_api1_..., test_srch01_srch06_...
 PREFIXES = 'SUP|VIEW|NOTIF|NFR|API|SEC|CHK|BR|AUTH|SRCH|CAL|ROOM|REC|CLOS|AUD|RPT|WS|AGENT|TEST'
-NAME_ID = re.compile(rf'(?<![a-z0-9])({PREFIXES.lower()})_?((?:api|a)?\d+[a-z]?)(?=_|\b)')
-REQ_ID = re.compile(r'\b((?:SUP|VIEW|NOTIF|NFR|API|SEC|CHK|BR|AUTH|SRCH|CAL|ROOM|REC|CLOS|AUD|RPT|WS|AGENT|TEST)-[A-Z]?\d+[a-z]?)\b')
+REQ_ID = re.compile(rf'\b((?:{PREFIXES})-(?:API|[A-Z])?\d+[a-z]?)\b')
+# Pytest names carry IDs in lower case: test_room08_..., test_sec_api1_..., test_srch01_srch06_...; the numbers right
+# after an ID share its prefix: test_clos01_02_04_... is CLOS-01, CLOS-02 and CLOS-04.
+TEST_NAME = re.compile(r'^\s*(?:async )?def test_(\w+)', re.M)
+NAME_ID = re.compile(rf'(?:^|_)({PREFIXES.lower()})_?((?:api|a)?\d+[a-z]?(?:_\d\d(?=_|$))*)(?=_|$)')
+# The checks in scripts/ that test the app itself and run in CI. Not check_docs.py or this file (they name IDs only as
+# examples), nor contract_negative_controls.py (it tests the tests).
+CHECK_SCRIPTS = ('perf.py', 'export_openapi.py', 'contract_coverage.py')
 
 # State models: initial statuses and allowed single-step changes, with where each comes from.
 BOOKING_EDIT = {('active', 'pending'), ('pending', 'active')}   # PATCH /bookings: a new time may need (or lose) approval
@@ -138,30 +148,35 @@ def api_measures():
     return {'operations': (ops_ok, ops), 'responses': (pairs_seen, pairs), 'missed_responses': missed_pairs}
 
 
+def ids_in(text, defined):
+    """Requirement IDs cited in a test file: as text (BR-10) or in a pytest name (test_br10_...)."""
+    found = set(REQ_ID.findall(text)) & defined
+    for name in TEST_NAME.findall(text):
+        for prefix, numbers in NAME_ID.findall(name):
+            for number in numbers.split('_'):
+                found |= {f'{prefix}-{number}'.upper(), f'{prefix}-{number.zfill(2)}'.upper()} & defined
+    return found
+
+
 def requirement_measures():
     rows = re.findall(r'^\| ([A-Z]+-[A-Z0-9]+[a-z]?) \|.*\| ([^|]*)\|\s*$', (APP / 'REQUIREMENTS.md').read_text(encoding='utf-8'), re.M)
     implemented = {rid for rid, status in rows if '✅' in status}
+    by_hand = {rid for rid, status in rows if '✅' in status and 'checked by hand' in status}
     defined = {rid for rid, _ in rows}
-
-    def ids(text):
-        found = set(REQ_ID.findall(text))
-        for prefix, rest in NAME_ID.findall(text):
-            for candidate in (f'{prefix}-{rest}'.upper(), f'{prefix}-{rest.zfill(2)}'.upper()):
-                if candidate in defined:
-                    found.add(candidate)
-        return found
     layers = {
         'pytest': sorted((APP / 'tests').glob('test_*.py')),
         'browser': sorted((APP / 'e2e' / 'tests').glob('*.spec.ts')),
         'BDD': sorted((APP / 'e2e' / 'features').glob('*.feature')) + sorted((APP / 'e2e' / 'steps').glob('*.ts')),
+        'scripts': [APP / 'scripts' / name for name in CHECK_SCRIPTS],
     }
-    cited = {name: {r for f in files for r in ids(f.read_text(encoding='utf-8'))} for name, files in layers.items()}
+    cited = {name: {r for f in files for r in ids_in(f.read_text(encoding='utf-8'), defined)} for name, files in layers.items()}
     anywhere = set().union(*cited.values())
     return {
         'implemented': len(implemented),
         'cited': (len(implemented & anywhere), len(implemented)),
-        'by_layer': {name: len(implemented & ids) for name, ids in cited.items()},
-        'not_cited': sorted(implemented - anywhere),
+        'by_layer': {name: len(implemented & found) for name, found in cited.items()},
+        'manual': sorted(by_hand - anywhere),
+        'not_cited': sorted(implemented - anywhere - by_hand),
     }
 
 
@@ -183,8 +198,8 @@ def build():
     row('Transition coverage (0-switch)', f'allowed single status changes in the {len(MODELS)} models', t_cov)
     row('API operation coverage', 'documented operations, success status returned', api['operations'])
     row('API response coverage', 'documented (operation, status code) pairs received', api['responses'])
-    row('Requirement citation coverage', 'implemented (✅) requirements cited in an automated test file or test name', req['cited'],
-        'trace, not proof')
+    row('Requirement citation coverage', 'implemented (✅) requirements cited in an automated test or check', req['cited'],
+        f"trace, not proof; {len(req['manual'])} more checked by hand")
 
     md = ['## Coverage report (pytest run)', '',
           'Each line names what is counted and over what. None of these is "the" coverage; see '
@@ -199,15 +214,16 @@ def build():
         md.append(f"| {entity} | {v['states'][0]}/{v['states'][1]} | {v['transitions'][0]}/{v['transitions'][1]} | {missed} | {extra} | {v['source']} |")
     md += ['', f"Requirement citations by layer (of {req['implemented']} implemented): "
            + ', '.join(f'{k} {n}' for k, n in req['by_layer'].items()) + '.',
-           f"Implemented requirements cited by no automated test ({len(req['not_cited'])}): " + (', '.join(req['not_cited']) or 'none') + '.',
+           f"Checked by hand only, as REQUIREMENTS.md records ({len(req['manual'])}): " + (', '.join(req['manual']) or 'none') + '.',
+           f"Implemented requirements with neither ({len(req['not_cited'])}): " + (', '.join(req['not_cited']) or 'none') + '.',
            f"Functions never entered ({len(code['missed_functions'])}): " + (', '.join(code['missed_functions'][:15]) or 'none')
            + (' …' if len(code['missed_functions']) > 15 else '') + '.',
            f"Documented responses never received: {len(api['missed_responses'])} (full list in coverage-report.json).",
-           '', 'Not measured here: planted-defect detection (weekly, negative-controls.yml), browser JavaScript coverage, '
+           '', 'Not measured here: planted-defect detection (an audit run on demand, negative-controls.yml), browser JavaScript coverage, '
            'data, timing, platform and usability coverage, and missing code (faults of omission).']
     data = {'measures': [{'measure': m, 'population': p, 'covered': c, 'total': t, 'percent': round(v, 2)} for m, p, c, t, v, _ in rows],
             'state_models': {e: {k: v for k, v in d.items()} for e, d in states.items()},
-            'requirements_not_cited': req['not_cited'], 'functions_never_entered': code['missed_functions'],
+            'requirements_checked_by_hand': req['manual'], 'requirements_not_cited': req['not_cited'], 'functions_never_entered': code['missed_functions'],
             'responses_never_received': api['missed_responses']}
     return '\n'.join(md) + '\n', data, pct(*code['statement'])
 
@@ -216,6 +232,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('--min-statement', type=float, default=None, help='fail when statement coverage is below this percentage')
     args = parser.parse_args()
+    # Piped or saved output on Windows defaults to a code page without ✅ and →; printing would crash with exit code 1,
+    # which reads as a failed gate.
+    sys.stdout.reconfigure(encoding='utf-8')
     if not (REPORTS / 'coverage.json').exists():
         print(f'no {REPORTS / "coverage.json"}: run pytest with --cov=booking --cov-report=json:../reports/coverage.json first')
         return 1

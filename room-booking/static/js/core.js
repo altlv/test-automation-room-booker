@@ -5,6 +5,13 @@ export const state = { user: null, csrf: null, config: null, rooms: [], building
 
 export const $ = (selector, root = document) => root.querySelector(selector);
 export const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
+// Sets innerHTML and then the positions written as data-style="left:10%". The security policy refuses style="..." in
+// markup, so an injected style does nothing (E-23); styles set from script are allowed.
+export function renderStyled(element, html) {
+  element.innerHTML = html;
+  element.querySelectorAll('[data-style]').forEach((e) => { e.style.cssText = e.dataset.style; });
+}
+
 export const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 // TEST-10: <html data-pending-requests="N"> counts requests in flight (API calls and translation files), so tests

@@ -16,6 +16,8 @@ ROOM_SQL = ('SELECT r.*, b.time_zone, b.opening_hours, b.name AS building_name F
 
 # ---------- rows and JSON ----------
 def building_row(connection, building_id):
+    if not isinstance(building_id, str):
+        raise validation('buildingId must be text', 'buildingId')
     row = connection.execute('SELECT * FROM buildings WHERE id = ?', (building_id,)).fetchone()
     if row is None:
         raise not_found('BUILDING_NOT_FOUND', 'Building not found')
@@ -35,6 +37,8 @@ def building_json(row):
 
 
 def room_row(connection, room_id, include_inactive=True):
+    if not isinstance(room_id, str):
+        raise validation('roomId must be text', 'roomId')
     row = connection.execute(ROOM_SQL + ' WHERE r.id = ?', (room_id,)).fetchone()
     if row is None or (not include_inactive and not row['active']):
         raise not_found('ROOM_NOT_FOUND', 'Room not found')

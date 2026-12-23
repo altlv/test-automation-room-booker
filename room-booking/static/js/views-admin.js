@@ -29,9 +29,9 @@ async function rooms() {
     <table class="list" data-testid="admin-room-list"><caption class="sr-only">${esc(t('admin.rooms'))}</caption>
     <thead><tr><th scope="col">${esc(t('room'))}</th><th scope="col">${esc(t('building'))}</th><th scope="col">${esc(t('seats'))}</th><th scope="col">${esc(t('admin.policies'))}</th><th scope="col">${esc(t('status'))}</th><th scope="col"><span class="sr-only">${esc(t('actions'))}</span></th></tr></thead>
     <tbody>${state.rooms.map((r) => `<tr data-testid="admin-room-row" data-room-id="${esc(r.id)}">
-      <td>${esc(r.name)} <span class="muted">${esc(r.id)}</span></td><td>${esc(r.buildingName)}, ${esc(t('floor'))} ${r.floor}</td><td>${r.capacity}</td>
-      <td class="muted">${esc(policyText(r.policies))}</td>
-      <td>${r.active ? `<span class="badge free">${esc(t('active'))}</span>` : `<span class="badge busy">${esc(t('inactive'))}</span>`}</td>
+      <td data-label="${esc(t('room'))}">${esc(r.name)} <span class="muted">${esc(r.id)}</span></td><td data-label="${esc(t('building'))}">${esc(r.buildingName)}, ${esc(t('floor'))} ${r.floor}</td><td data-label="${esc(t('seats'))}">${r.capacity}</td>
+      <td data-label="${esc(t('admin.policies'))}" class="muted">${esc(policyText(r.policies))}</td>
+      <td data-label="${esc(t('status'))}">${r.active ? `<span class="badge free">${esc(t('active'))}</span>` : `<span class="badge busy">${esc(t('inactive'))}</span>`}</td>
       <td class="actions-cell"><button type="button" data-edit="${esc(r.id)}" data-testid="edit-room">${esc(t('change'))}</button>
         <button type="button" data-maint="${esc(r.id)}" data-testid="add-maintenance">${esc(t('admin.maintenance'))}</button>
         ${r.active ? `<button type="button" class="danger" data-off="${esc(r.id)}" data-testid="deactivate-room">${esc(t('admin.deactivate'))}</button>`
@@ -113,8 +113,8 @@ async function closures() {
   body.innerHTML = `<p><button type="button" class="primary" id="new-closure" data-testid="new-closure">${esc(t('admin.newClosure'))}</button></p>
     <table class="list" data-testid="closure-list"><caption class="sr-only">${esc(t('admin.closures'))}</caption>
     <thead><tr><th scope="col">${esc(t('date'))}</th><th scope="col">${esc(t('building'))}</th><th scope="col">${esc(t('admin.name'))}</th><th scope="col">${esc(t('when'))}</th><th scope="col"><span class="sr-only">${esc(t('actions'))}</span></th></tr></thead>
-    <tbody>${data.closures.map((c) => `<tr data-testid="closure-row"><td>${esc(formatDay(c.date))} ${esc(c.date.slice(0, 4))}</td><td>${esc(buildingById(c.buildingId).name)}</td><td>${esc(c.name)}</td>
-      <td>${esc(c.wholeDay ? t('admin.wholeDay') : `${c.start}–${c.end}`)}</td>
+    <tbody>${data.closures.map((c) => `<tr data-testid="closure-row"><td data-label="${esc(t('date'))}">${esc(formatDay(c.date))} ${esc(c.date.slice(0, 4))}</td><td data-label="${esc(t('building'))}">${esc(buildingById(c.buildingId).name)}</td><td data-label="${esc(t('admin.name'))}">${esc(c.name)}</td>
+      <td data-label="${esc(t('when'))}">${esc(c.wholeDay ? t('admin.wholeDay') : `${c.start}–${c.end}`)}</td>
       <td><button type="button" class="danger" data-delete="${esc(c.id)}" data-testid="delete-closure">${esc(t('delete'))}</button></td></tr>`).join('')}</tbody></table>`;
   $('#new-closure').addEventListener('click', closureForm);
   body.querySelector('tbody').addEventListener('click', async (event) => {
@@ -153,9 +153,9 @@ async function users() {
   body.innerHTML = `<p><button type="button" class="primary" id="new-user" data-testid="new-user">${esc(t('admin.newUser'))}</button></p>
     <table class="list" data-testid="user-list"><caption class="sr-only">${esc(t('admin.users'))}</caption>
     <thead><tr><th scope="col">${esc(t('admin.username'))}</th><th scope="col">${esc(t('admin.name'))}</th><th scope="col">${esc(t('admin.role'))}</th><th scope="col">${esc(t('admin.delegates'))}</th><th scope="col">${esc(t('status'))}</th><th scope="col"><span class="sr-only">${esc(t('actions'))}</span></th></tr></thead>
-    <tbody>${data.users.map((u) => `<tr data-testid="user-row" data-user-id="${esc(u.id)}"><td>${esc(u.username)}</td><td>${esc(u.displayName)}</td><td>${esc(t(`role.${u.role}`))}</td>
-      <td>${esc(u.delegates.map((d) => d.displayName).join(', '))}</td>
-      <td>${u.active ? `<span class="badge free">${esc(t('active'))}</span>` : `<span class="badge busy">${esc(t('inactive'))}</span>`}</td>
+    <tbody>${data.users.map((u) => `<tr data-testid="user-row" data-user-id="${esc(u.id)}"><td data-label="${esc(t('admin.username'))}">${esc(u.username)}</td><td data-label="${esc(t('admin.name'))}">${esc(u.displayName)}</td><td data-label="${esc(t('admin.role'))}">${esc(t(`role.${u.role}`))}</td>
+      <td data-label="${esc(t('admin.delegates'))}">${esc(u.delegates.map((d) => d.displayName).join(', '))}</td>
+      <td data-label="${esc(t('status'))}">${u.active ? `<span class="badge free">${esc(t('active'))}</span>` : `<span class="badge busy">${esc(t('inactive'))}</span>`}</td>
       <td><button type="button" data-edit="${esc(u.id)}" data-testid="edit-user">${esc(t('change'))}</button></td></tr>`).join('')}</tbody></table>`;
   $('#new-user').addEventListener('click', () => userForm());
   body.querySelector('tbody').addEventListener('click', (event) => {

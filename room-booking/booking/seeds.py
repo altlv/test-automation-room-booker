@@ -28,10 +28,11 @@ def load_base(connection, settings):
     for d in seed['delegations']:
         connection.execute('INSERT INTO delegations VALUES (?, ?)', (d['principalId'], d['assistantId']))
     buildings = [b['id'] for b in seed['buildings']]
-    for h in seed['holidays']:                                     # CLOS-04
+    this_year = settings.clock.local(HQ_TZ).year
+    for year, h in ((y, h) for y in (this_year, this_year + 1) for h in seed['holidays']):      # CLOS-04
         for building_id in (buildings if h['buildingId'] == '*' else [h['buildingId']]):
             connection.execute('INSERT INTO closures VALUES (?,?,?,?,NULL,NULL,?,?)',
-                               (new_id(connection, 'CL', settings), building_id, h['name'], h['date'], 'system', now))
+                               (new_id(connection, 'CL', settings), building_id, h['name'], f"{year}-{h['monthDay']}", 'system', now))
     connection.executemany('INSERT INTO sessions VALUES (:id,:title,:capacity)', seed['sessions'])
 
 
@@ -56,7 +57,7 @@ def next_weekday(settings, offset=1):
 
 
 def _holiday(day):
-    return any(h['date'] == day.isoformat() for h in load_seed()['holidays'])
+    return any(h['monthDay'] == f'{day:%m-%d}' for h in load_seed()['holidays'])
 
 
 def empty(connection, settings):

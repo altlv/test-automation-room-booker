@@ -129,7 +129,8 @@ def test_api06_rate_limit_without_test_api(settings):
 def test_nfr06_security_headers(anon):
     response = anon.get('/')
     csp = response.headers['Content-Security-Policy']
-    assert "script-src 'self'" in csp and 'unsafe-inline' not in csp.split('script-src')[1].split(';')[0]
+    assert "script-src 'self'" in csp and "style-src 'self'" in csp
+    assert 'unsafe-inline' not in csp and 'unsafe-eval' not in csp          # E-23, found by the ZAP scan
     assert response.headers['X-Content-Type-Options'] == 'nosniff' and response.headers['Referrer-Policy'] == 'same-origin'
     assert anon.get('/docs').status_code == 200
 

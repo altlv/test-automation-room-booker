@@ -122,8 +122,8 @@ export function renderAudit(main, params) {
     if (cursor) q.set('cursor', cursor);
     try {
       const { data } = await api('GET', `/audit?${q}`);
-      $('#audit-rows').insertAdjacentHTML('beforeend', data.entries.map((e) => `<tr data-testid="audit-row"><td>${esc(formatStamp(e.at))}</td><td data-testid="audit-actor-name" title="${esc(e.actor)}">${esc(personName(e.actor))}</td>
-        <td>${esc(e.action)}</td><td>${esc(e.entity)} ${esc(e.entityId || '')}</td></tr>`).join(''));
+      $('#audit-rows').insertAdjacentHTML('beforeend', data.entries.map((e) => `<tr data-testid="audit-row"><td data-label="${esc(t('when'))}">${esc(formatStamp(e.at))}</td><td data-label="${esc(t('audit.actor'))}" data-testid="audit-actor-name" title="${esc(e.actor)}">${esc(personName(e.actor))}</td>
+        <td data-label="${esc(t('audit.action'))}">${esc(e.action)}</td><td data-label="${esc(t('audit.entity'))}">${esc(e.entity)} ${esc(e.entityId || '')}</td></tr>`).join(''));
       const more = $('#audit-more');
       more.hidden = !data.nextCursor;
       more.onclick = () => load(data.nextCursor);
@@ -208,8 +208,8 @@ export async function renderWorkshops(main) {
     <div id="lookup-result" data-testid="lookup-result"></div>`;
   const loadSessions = async () => {
     const { data } = await api('GET', '/sessions');
-    $('#session-rows').innerHTML = data.sessions.map((s) => `<tr data-testid="session-row" data-session-id="${esc(s.id)}"><td>${esc(s.id)}</td><td>${esc(s.title)}</td><td>${s.capacity}</td>
-      <td data-testid="session-active">${s.activeCount}</td><td data-testid="session-remaining">${s.remainingSeats}</td></tr>`).join('');
+    $('#session-rows').innerHTML = data.sessions.map((s) => `<tr data-testid="session-row" data-session-id="${esc(s.id)}"><td data-label="${esc(t('workshops.session'))}">${esc(s.id)}</td><td data-label="${esc(t('booking.title'))}">${esc(s.title)}</td><td data-label="${esc(t('workshops.capacity'))}">${s.capacity}</td>
+      <td data-label="${esc(t('workshops.reserved'))}" data-testid="session-active">${s.activeCount}</td><td data-label="${esc(t('workshops.remaining'))}" data-testid="session-remaining">${s.remainingSeats}</td></tr>`).join('');
     const select = $('#reserve-session');
     const current = select.value;
     select.innerHTML = data.sessions.map((s) => `<option value="${esc(s.id)}">${esc(`${s.id} – ${s.title}`)}</option>`).join('');

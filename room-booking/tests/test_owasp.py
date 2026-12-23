@@ -15,6 +15,7 @@ BOOKING_SRC = Path(__file__).resolve().parent.parent / 'booking'
 
 
 # ---------- API1 / A01: object-level authorization ----------
+# SEC-A01 (with SEC-API5 below), NFR-07 (checked on the server) and API-09 (404 for records the caller may not know of).
 def test_sec_api1_users_cannot_act_on_other_peoples_objects(ada, bo):
     created = ada.post('/bookings', json=booking()).json()
     assert_error(bo.patch(f"/bookings/{created['id']}", json={'title': 'x'}), 403, 'FORBIDDEN')
@@ -35,13 +36,13 @@ def test_sec_api1_private_details_never_reach_other_users(ada, bo):
     assert 'Secret salary talk' in ada.get('/bookings').text
 
 
-def test_sec_api1_ids_are_random_not_sequential(ada):
+def test_sec_api1_ids_are_random_not_sequential(ada):  # NFR-07: IDs are not guessable sequences
     ids = [ada.post('/bookings', json=booking(requestKey=f'r{i}', start=f'1{i}:00', end=f'1{i}:30')).json()['id'] for i in range(3)]
     assert len({i[3:] for i in ids}) == 3 and all(len(i) == 15 for i in ids)
     assert not all(int(ids[k][3:], 16) + 1 == int(ids[k + 1][3:], 16) for k in range(2))
 
 
-# ---------- API2 / A07: authentication ----------
+# ---------- SEC-API2 / SEC-A07: authentication ----------
 def test_sec_api2_password_change_ends_other_sessions_and_tokens(client, ada):
     first = client.post('/api/v1/auth/login', json={'username': 'ada', 'password': 'ada-demo-pass'})
     other = TestClient(client.app)
@@ -110,7 +111,7 @@ def test_sec_api4_list_sizes_and_ranges_are_bounded(ada, fran):
 
 
 # ---------- API5 / A01: function-level authorization ----------
-def test_sec_api5_admin_functions_refuse_everyone_else(ada, cy, aud):
+def test_sec_api5_admin_functions_refuse_everyone_else(ada, cy, aud):  # SEC-A01, NFR-07
     calls = [('post', '/rooms', {'buildingId': 'B-HQ', 'name': 'X', 'floor': 1, 'capacity': 2}), ('patch', '/rooms/R-ATLAS', {'capacity': 1}),
              ('post', '/rooms/R-ATLAS/deactivate', None), ('post', '/buildings/B-HQ/closures', {'name': 'x', 'date': '2027-01-05'}),
              ('post', '/rooms/R-ATLAS/maintenance', {'date': '2027-01-05', 'start': '09:00', 'end': '10:00', 'reason': 'x'}),
@@ -134,7 +135,7 @@ def test_sec_api6_booking_flow_cannot_be_hoarded(ada):
 
 
 # ---------- API7 / A10: SSRF ----------
-def test_sec_api7_the_server_makes_no_outbound_requests():
+def test_sec_api7_the_server_makes_no_outbound_requests():  # SEC-A10: with no outbound request there is no SSRF
     """No server-side fetch exists to abuse: no HTTP client or socket is imported by the app package."""
     banned = {'urllib.request', 'http.client', 'httpx', 'requests', 'aiohttp', 'socket', 'smtplib', 'ftplib'}
     for path in BOOKING_SRC.glob('*.py'):
@@ -144,7 +145,7 @@ def test_sec_api7_the_server_makes_no_outbound_requests():
         assert not names & banned, f'{path.name} imports {names & banned}'
 
 
-# ---------- API8 / A05: misconfiguration ----------
+# ---------- SEC-API8 / SEC-A05: misconfiguration ----------
 def test_sec_api8_dns_rebinding_host_is_refused(client, ada):
     response = client.get('/api/v1/health', headers={'Host': 'attacker.example:8765'})
     assert response.status_code == 403 and response.json()['error']['code'] == 'HOST_FORBIDDEN'

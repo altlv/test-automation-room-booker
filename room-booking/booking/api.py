@@ -35,7 +35,7 @@ from .workshops import WorkshopService
 STATIC = BASE / 'static'
 COOKIE = 'rb_session'
 SAFE_METHODS = {'GET', 'HEAD', 'OPTIONS'}
-CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
+CSP = ("default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
        "connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
 DOCS_CSP = ("default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' "
             "https://cdn.jsdelivr.net; img-src 'self' data: https://fastapi.tiangolo.com; frame-ancestors 'none'; base-uri 'none'")
@@ -624,7 +624,7 @@ def create_app(settings=None):
                 data = reports.right_sizing(connection, date_from, date_to, building_id)
                 rows = data['rows']
         if fmt == 'csv':
-            return csv_response(reports.to_csv(rows), f'{kind}-{data["from"]}-{data["to"]}.csv')
+            return csv_response(reports.to_csv(kind, rows), f'{kind}-{data["from"]}-{data["to"]}.csv')
         if fmt not in (None, 'json'):
             raise validation('format must be json or csv', 'format')
         return data

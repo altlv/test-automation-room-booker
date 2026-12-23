@@ -28,8 +28,8 @@ relevant parts of the OWASP Top 10. Among other things:
 How each item is met and which test proves it: the OWASP mapping in
 [room-booking/REQUIREMENTS.md](room-booking/REQUIREMENTS.md) and the security tests in
 [room-booking/tests/test_owasp.py](room-booking/tests/test_owasp.py) and
-[room-booking/e2e/tests/security.spec.ts](room-booking/e2e/tests/security.spec.ts). What isn't tested (for
-example a dynamic scan such as OWASP ZAP) is listed in [room-booking/TEST-STRATEGY.md](room-booking/TEST-STRATEGY.md).
+[room-booking/e2e/tests/security.spec.ts](room-booking/e2e/tests/security.spec.ts). OWASP ZAP attacks the running
+app every night ([room-booking/scripts/zap_scan.py](room-booking/scripts/zap_scan.py)). What isn't tested is listed in [room-booking/TEST-STRATEGY.md](room-booking/TEST-STRATEGY.md).
 
 ## Reporting a problem
 

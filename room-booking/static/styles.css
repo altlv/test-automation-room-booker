@@ -46,6 +46,7 @@ fieldset.checklist legend { font-size:14px; padding:0 4px; }
 table.list { width:100%; border-collapse:collapse; background:var(--card); border:1px solid var(--line); border-radius:8px; }
 table.list th, table.list td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--line); vertical-align:top; }
 table.list th { font-size:12px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); }
+#feed-url { overflow-wrap:anywhere; }   /* E-17: the address is one long word */
 .actions-cell { white-space:nowrap; } .actions-cell > * { margin:2px 2px 2px 0; }
 .badge { display:inline-block; padding:1px 8px; border-radius:10px; font-size:12px; background:#eceef3; color:var(--ink); }
 .badge.free, .badge.active, .badge.checked_in, .badge.claimed { background:#dff2e5; color:var(--ok); }
@@ -105,6 +106,7 @@ textarea { width:100%; max-width:70ch; font:inherit; }
   table.list thead { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); }
   table.list tr { border-bottom:1px solid var(--line); padding:6px 0; }
   table.list td { border:0; padding:4px 10px; }
+  .actions-cell { white-space:normal; }   /* E-17: a row of actions wraps instead of widening the page */
   table.list td[data-label]::before { content:attr(data-label); display:block; font-size:11px; text-transform:uppercase; color:var(--muted); }
   .filters > label { flex:1 1 140px; }
   .week { grid-template-columns:1fr; }

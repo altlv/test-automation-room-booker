@@ -39,8 +39,6 @@ def _not_found():
 
 def _names(connection, ids):
     ids = [i for i in dict.fromkeys(ids) if i]
-    if not ids:
-        return {}
     return {r['id']: r['display_name'] for r in connection.execute(
         f"SELECT id, display_name FROM users WHERE id IN ({','.join('?' * len(ids))})", ids)}
 

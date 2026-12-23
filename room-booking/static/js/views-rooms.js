@@ -1,5 +1,5 @@
 // Find a room (SRCH), day view (CAL-01/02) and week view (CAL-03).
-import { $, dateInput, dateLabel, readDate, $$, OFFICE_TZ, addDays, api, buildingById, can, esc, formatDay, nextWorkday, roomById, showError, state, t, timeOptions, toMinutes, toTime, toast, weekday } from './core.js';
+import { $, dateInput, dateLabel, readDate, $$, OFFICE_TZ, addDays, api, buildingById, can, esc, formatDay, nextWorkday, renderStyled, roomById, showError, state, t, timeOptions, toMinutes, toTime, toast, weekday } from './core.js';
 import { openBookingDialog } from './booking-dialog.js';
 
 const EQUIPMENT = ['projector', 'screen', 'whiteboard', 'video', 'phone'];
@@ -38,15 +38,15 @@ export function renderFind(main) {
       <label>${esc(t('to'))}<select name="end" data-testid="search-end">${timeOptions('07:15', '20:00').map((v) => `<option ${v === slotEnd ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
       <label>${esc(t('people'))}<input type="number" name="minCapacity" min="1" value="1" data-testid="search-people"></label>
       <fieldset data-testid="search-equipment"><legend>${esc(t('equipment'))}</legend>
-        ${EQUIPMENT.map((e) => `<label class="check"><input type="checkbox" name="equipment" value="${e}"> ${esc(t(`eq.${e}`))}</label>`).join('')}</fieldset>
+        ${EQUIPMENT.map((e) => `<label class="check"><input type="checkbox" name="equipment" value="${e}" data-testid="search-equipment-${e}"> ${esc(t(`eq.${e}`))}</label>`).join('')}</fieldset>
       <fieldset data-testid="search-accessibility"><legend>${esc(t('accessibility'))}</legend>
-        ${ACCESS.map((e) => `<label class="check"><input type="checkbox" name="accessibility" value="${e}"> ${esc(t(`acc.${e}`))}</label>`).join('')}</fieldset>
+        ${ACCESS.map((e) => `<label class="check"><input type="checkbox" name="accessibility" value="${e}" data-testid="search-accessibility-${e}"> ${esc(t(`acc.${e}`))}</label>`).join('')}</fieldset>
       <button type="submit" class="primary" data-testid="search-submit">${esc(t('search'))}</button>
     </form>
     <p class="error" role="alert" id="search-error" data-testid="search-error"></p>
     <div id="results" aria-live="polite"></div>
     <details class="panel" id="find-time" data-testid="find-time">
-      <summary>${esc(t('findTime.heading'))}</summary>
+      <summary data-testid="find-time-toggle">${esc(t('findTime.heading'))}</summary>
       <form id="find-time-form" class="filters" novalidate>
         <label>${dateLabel('dateFrom')}${dateInput({ name: 'from', value: date, required: true, testid: 'ft-from' })}</label>
         <label>${dateLabel('dateTo')}${dateInput({ name: 'to', value: addDays(date, 4), required: true, testid: 'ft-to' })}</label>
@@ -183,24 +183,24 @@ async function loadDay(buildingId, date) {
     const span = close - open;
     const pct = (m) => ((m - open) / span) * 100;
     let hours = '';
-    for (let m = open; m <= close; m += 60) hours += `<span style="left:${pct(m)}%">${toTime(m).slice(0, 2)}</span>`;
+    for (let m = open; m <= close; m += 60) hours += `<span data-style="left:${pct(m)}%">${toTime(m).slice(0, 2)}</span>`;
     const closure = data.rooms[0] && data.rooms[0].closures.find((c) => !c.start);
-    container.innerHTML = `<div class="sched-row sched-head"><span>${esc(formatDay(date))} · ${esc(b.timeZone)}</span><div class="hours" aria-hidden="true">${hours}</div></div>` +
+    renderStyled(container, `<div class="sched-row sched-head"><span>${esc(formatDay(date))} · ${esc(b.timeZone)}</span><div class="hours" aria-hidden="true">${hours}</div></div>` +
       (!spans.length || closure ? `<p class="muted" data-testid="schedule-closed">${esc(closure ? t('schedule.closedFor', { name: closure.name }) : t('schedule.closed'))}</p>` : '') +
       data.rooms.map((day) => `
         <div class="sched-row" data-testid="schedule-row" data-room-id="${esc(day.room.id)}">
           <span>${esc(day.room.name)} <span class="muted">(${day.room.capacity})</span></span>
           <div class="track" role="group" aria-label="${esc(t('schedule.trackLabel', { room: day.room.name }))}">
             ${day.free.map((f) => can('write') ? `<button type="button" class="gap" data-room="${esc(day.room.id)}" data-start="${esc(f.start)}" data-end="${esc(f.end)}"
-              style="left:${pct(toMinutes(f.start))}%;width:${pct(toMinutes(f.end)) - pct(toMinutes(f.start))}%" data-testid="schedule-free"
+              data-style="left:${pct(toMinutes(f.start))}%;width:${pct(toMinutes(f.end)) - pct(toMinutes(f.start))}%" data-testid="schedule-free"
               aria-label="${esc(t('schedule.freeLabel', { room: day.room.name, start: f.start, end: f.end }))}"></button>` : '').join('')}
             ${day.bookings.map((bk) => `<div class="block ${esc(bk.status)}" data-testid="schedule-block" data-booking-id="${esc(bk.id)}"
-              style="left:${pct(toMinutes(bk.start))}%;width:${pct(toMinutes(bk.end)) - pct(toMinutes(bk.start))}%"
+              data-style="left:${pct(toMinutes(bk.start))}%;width:${pct(toMinutes(bk.end)) - pct(toMinutes(bk.start))}%"
               title="${esc(`${bk.start}–${bk.end} ${bk.title || t('private')} (${bk.organizerAlias})`)}">${esc(bk.start)} ${esc(bk.title || t('private'))}</div>`).join('')}
-            ${day.maintenance.map((m) => `<div class="block maintenance" data-testid="schedule-maintenance" style="left:${pct(toMinutes(m.start))}%;width:${pct(toMinutes(m.end)) - pct(toMinutes(m.start))}%"
+            ${day.maintenance.map((m) => `<div class="block maintenance" data-testid="schedule-maintenance" data-style="left:${pct(toMinutes(m.start))}%;width:${pct(toMinutes(m.end)) - pct(toMinutes(m.start))}%"
               title="${esc(m.reason)}">${esc(t('maintenance'))}</div>`).join('')}
           </div>
-        </div>`).join('');
+        </div>`).join(''));
     container.onclick = (event) => {
       const gap = event.target.closest('.gap');
       if (!gap) return;
@@ -208,7 +208,8 @@ async function loadDay(buildingId, date) {
       const rect = gap.getBoundingClientRect();
       const gapStart = toMinutes(gap.dataset.start);
       const gapEnd = toMinutes(gap.dataset.end);
-      const at = event.clientX && rect.width ? gapStart + ((event.clientX - rect.left) / rect.width) * (gapEnd - gapStart) : gapStart;
+      // event.detail is 0 for a click made with the keyboard; WebKit gives those the middle of the area as clientX (E-18).
+      const at = event.detail && rect.width ? gapStart + ((event.clientX - rect.left) / rect.width) * (gapEnd - gapStart) : gapStart;
       let start = Math.max(gapStart, Math.round(at / 30) * 30);
       if (start + 30 > gapEnd) start = Math.max(gapStart, gapEnd - 30);
       openBookingDialog({ roomId: gap.dataset.room, date, start: toTime(start), end: toTime(Math.min(start + 60, gapEnd)), onDone: () => loadDay(buildingId, date) });

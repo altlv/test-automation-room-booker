@@ -1,4 +1,4 @@
-"""Write the published API contract, docs/openapi.json, from the app (API-11).
+"""Write the published API contract, docs/openapi.json, from the app (API-02, API-11).
 
     python scripts/export_openapi.py          # write it
     python scripts/export_openapi.py --check  # exit 1 if the file is out of date
