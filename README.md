@@ -17,6 +17,12 @@ and support messages, and agent tools (WebMCP). All data is fictional and nothin
 
 ## Quick start
 
+**Without installing anything:** [open it in GitHub Codespaces](https://codespaces.new/altlv/test-automation-room-booker).
+It installs everything, starts the app with the tour's demo data and opens it in a browser tab. It needs a GitHub account
+and uses that account's Codespaces allowance. Leave port 8765 private, as it is by default: see [SECURITY.md](SECURITY.md).
+
+**On your machine:**
+
 ```sh
 git clone https://github.com/altlv/test-automation-room-booker.git
 cd test-automation-room-booker
@@ -54,11 +60,11 @@ every response, is published as [room-booking/docs/openapi.json](room-booking/do
 
 ```sh
 cd room-booking
-../.venv/bin/python -m pytest -n auto         # 367 API, contract, rule, security, process, tour and tooling tests, in parallel   (Windows: ..\.venv\Scripts\python)
+../.venv/bin/python -m pytest -n auto         # 383 API, contract, rule, security, process, tour and tooling tests, in parallel   (Windows: ..\.venv\Scripts\python)
 cd e2e
 npm ci && npx playwright install chromium     # once
-npm test                                      # 178 browser tests and 43 BDD scenarios, in Chromium
-npx playwright install firefox webkit && npm run test:cross-browser   # the 178 browser tests in Firefox and WebKit
+npm test                                      # 183 browser tests and 45 BDD scenarios, in Chromium
+npx playwright install firefox webkit && npm run test:cross-browser   # the 183 browser tests in Firefox and WebKit
 node scripts/negative-controls.mjs            # audit, on demand: plants 44 defects one at a time and checks the tests catch each
 ```
 
@@ -70,6 +76,7 @@ can run in any order.
 | You want to… | Read |
 | --- | --- |
 | Click through the product as each role, in 20–30 minutes | [room-booking/TOUR.md](room-booking/TOUR.md) |
+| Practise: thirteen exercises with solutions, by hand, API, browser and BDD | [room-booking/EXERCISES.md](room-booking/EXERCISES.md) |
 | Write your own automated tests against it | [room-booking/TESTING-GUIDE.md](room-booking/TESTING-GUIDE.md) |
 | See what the product does, every setting and the test hooks | [room-booking/README.md](room-booking/README.md) |
 | Understand how it is built (UML diagrams) | [room-booking/ARCHITECTURE.md](room-booking/ARCHITECTURE.md) |
@@ -85,6 +92,7 @@ can run in any order.
 room-booking/          the app (booking/, static/), its tests (tests/, e2e/) and its documentation
 tools/                 the hackathon verifier (verify.py, snapshot.py, adapter.example.json), see tools/README.md
 docs/                  the hackathon's starter PRD and API contract the app still implements
+.devcontainer/         the one-click start for GitHub Codespaces
 .github/               CI on Ubuntu, Windows and macOS; Dependabot
 ```
 

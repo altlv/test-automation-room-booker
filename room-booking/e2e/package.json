@@ -13,6 +13,7 @@
     "diagrams": "node scripts/render-diagrams.mjs",
     "tour-screenshots": "node scripts/tour-screenshots.mjs",
     "lint": "eslint .",
+    "practice": "node scripts/practice.mjs",
     "test:cross-browser": "playwright test --project firefox --project webkit"
   },
   "engines": {

@@ -2,6 +2,28 @@
 
 Recorded runs only.
 
+## 2026-12-24: exercises with solutions, and the Codespaces start
+
+Branch `exercises-codespaces`, commit `2a38cee`. Local: Windows 11, Python 3.14.7, Node 24.19, Playwright 1.66.1.
+
+| Command | Where | Result |
+|---|---|---|
+| `pytest -n 8` | local; CI on Ubuntu, Windows and macOS (Python 3.11) and Ubuntu (Python 3.14) | 383 passed in each |
+| `npx playwright test --project e2e --project bdd` | local; CI on Ubuntu and Windows | 228 passed in each |
+| The same on macOS | CI, second try (the first never got a machine) | 228 passed |
+| `npm run test:cross-browser` | CI | 366 passed |
+| Burn-in: `npx playwright test exercise-solutions --project e2e --repeat-each 10` | local | 50 passed |
+| Dev container: build, start the app, run the exercise solutions in it | CI | passed; not yet tried in a real codespace |
+| ZAP scan, load check, dependency audit, container build | CI | passed |
+
+CI runs: [gate](https://github.com/altlv/test-automation-room-booker/actions/runs/51574064831), [nightly](https://github.com/altlv/test-automation-room-booker/actions/runs/51574060531). Each solution with a planted defect was run
+with that defect on and failed: `overlap-not-checked` (5, 10, 12), `no-show-never-released` (6),
+`support-others-can-read` (7), `approval-skipped` (8). Exercises 4 and 11 were broken by hand, as they describe.
+
+The three workflows on `main` after the merge of 2026-12-23 (`db6fe53`) also passed: [gate](https://github.com/altlv/test-automation-room-booker/actions/runs/51336984837),
+[nightly](https://github.com/altlv/test-automation-room-booker/actions/runs/51337012109) (macOS browser tests on the second try) and the planted-defect audit
+([run](https://github.com/altlv/test-automation-room-booker/actions/runs/51337017329)), which caught all 44 defects and all 4 contract defects.
+
 ## 2026-12-23: burn-in before merging to main
 
 Environment: Windows 11, Python 3.14.7, Node 24.19, Playwright 1.66.1 (Chromium). `coverage-gaps` never had a pull

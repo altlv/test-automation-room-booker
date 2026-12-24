@@ -191,3 +191,34 @@ jobs:
           for i in $(seq 1 30); do curl -sf http://127.0.0.1:8765/api/v1/health && break; sleep 1; done
           curl -sf http://127.0.0.1:8765/api/v1/health | grep '"database":"ok"'
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8765/api/v1/test/reset)" = "404"
+
+  devcontainer:
+    # The one-click start (GitHub Codespaces): the container must build, the app must answer, also under a codespace's
+    # address, and both kinds of test must run in it.
+    name: Dev container (Codespaces)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      DC: npx --yes @devcontainers/cli@0.93.0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build it and run its setup
+        run: $DC up --workspace-folder . --skip-post-attach
+      - name: The app starts and answers
+        run: |
+          $DC exec --workspace-folder . env CODESPACE_NAME=demo bash -c '
+            set -e
+            (bash .devcontainer/start-app.sh > /tmp/app.log 2>&1 &)
+            for i in $(seq 1 30); do curl -sf http://127.0.0.1:8765/api/v1/health > /dev/null && break; sleep 1; done
+            cat /tmp/app.log
+            curl -sf http://127.0.0.1:8765/api/v1/health | grep "\"database\":\"ok\""
+            curl -sf -o /dev/null -H "Host: demo-8765.app.github.dev" http://127.0.0.1:8765/
+            test "$(curl -s -o /dev/null -w "%{http_code}" -H "Host: someone-else.example" http://127.0.0.1:8765/)" = 403'
+      - name: The exercise solutions pass in it
+        run: |
+          $DC exec --workspace-folder . bash -c '
+            set -e
+            cd room-booking && ../.venv/bin/python -m pytest -q tests/test_exercise_solutions.py
+            cd e2e && npx playwright test exercise-solutions --project e2e --project bdd'

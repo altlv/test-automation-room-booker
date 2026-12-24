@@ -1,0 +1,21 @@
+// One click from "clone" to a running app and working tests: GitHub Codespaces, or "Reopen in Container" in VS Code.
+{
+  "name": "Room Booking test automation demo",
+  "image": "mcr.microsoft.com/devcontainers/python:3.11-bookworm",
+  "features": { "ghcr.io/devcontainers/features/node:1": { "version": "24" } },
+  "postCreateCommand": "bash .devcontainer/setup.sh",
+  "postAttachCommand": "bash .devcontainer/start-app.sh",
+  "forwardPorts": [8765],
+  "portsAttributes": {
+    // Opens in a browser tab: the app refuses to be shown inside another page (frame-ancestors 'none').
+    "8765": { "label": "Room Booking", "onAutoForward": "openBrowser" }
+  },
+  "otherPortsAttributes": { "onAutoForward": "ignore" },
+  "customizations": {
+    "vscode": {
+      "extensions": ["ms-python.python", "ms-playwright.playwright", "alexkrechik.cucumberautocomplete"],
+      "settings": { "python.defaultInterpreterPath": "${containerWorkspaceFolder}/.venv/bin/python" }
+    },
+    "codespaces": { "openFiles": ["room-booking/EXERCISES.md"] }
+  }
+}

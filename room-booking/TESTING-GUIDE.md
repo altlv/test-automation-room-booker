@@ -216,7 +216,7 @@ Reuse an existing step before writing a new one, and keep people and rooms named
   depends on a job should run it itself through the test API instead of waiting for it.
 - **Burn in new and changed tests.** Before trusting a test, run it many times: `npx playwright test
   tests/floors.spec.ts --repeat-each 20`. In a pull request, CI does this for you: every changed spec runs 10 times
-  on Linux and Windows.
+  on Linux.
 
 ## 7. Proving a test can fail
 
@@ -244,7 +244,7 @@ works in a throwaway checkout, split over 4 parallel jobs, commits nothing and u
 or heading, names a test or spec that does not exist, cites an undefined requirement ID, or states a planted-defect
 total that does not match the script. It runs on every push.
 
-To add a defect, add an entry to `DEFECTS`: the file, the exact text to find (`from`, which must occur once), what
+To add a defect, add an entry to `DEFECTS` in `e2e/scripts/defects.mjs`: the file, the exact text to find (`from`, which must occur once), what
 to replace it with (`to`) and a sentence saying what breaks (`what`). Don't edit app files while it runs.
 
 The API contract has its own, pytest-side script: `python scripts/contract_negative_controls.py` plants four response
@@ -286,7 +286,7 @@ Pull requests also get the burn-in job: each changed spec 10 times. A final **Ga
 them pass; it is the one check to require before merging. Everything that can fail for reasons outside the code
 runs nightly instead ([.github/workflows/nightly.yml](../.github/workflows/nightly.yml)): pytest and the browser
 suites on Windows and macOS, pytest on a newer Python, the browser tests in Firefox and WebKit, the dependency
-audit, the OWASP ZAP scan, the load check and the container build. Each browser job uploads `e2e/reports/` as an artifact named
+audit, the OWASP ZAP scan, the load check, the container build and the dev container. Each browser job uploads `e2e/reports/` as an artifact named
 `room-booking-e2e-<os>`.
 
 ### The OWASP ZAP scan
@@ -302,21 +302,8 @@ runs it too). To accept an alert after checking it against the code, add its exa
 the reason to `ACCEPTED`; the same rule still fails the scan anywhere else. `--self-check` scans a target with two planted weaknesses and passes only when
 ZAP finds both; the on-demand audit runs it.
 
-## 9. Practice ideas
+## 9. Practice
 
-Real gaps and untested corners of the app, good for trying the approaches above:
-
-1. **Reopening from a stale view.** Replies and closes now refuse a stale view (SUP-10), but reopen takes no
-   `If-Match`. Write the test where two admins reopen and close the same request at once, then decide whether
-   reopen needs the same rule.
-2. **The waitlist in the browser.** pytest covers offers and their 30-minute expiry (`tests/test_time_based.py`), but
-   only the accessibility scan opens the Waitlist page. Join the waitlist as Bo, cancel the booking as Ada, and
-   claim the offer through the page.
-3. **Recurring bookings in the browser.** The booking dialog's **Repeat** options have API tests but no browser
-   test. Book four weekly meetings where one date is taken, once with each conflict choice.
-4. **Phones.** The browser tests run at desktop size, plus one accessibility scan at phone width. Add a project
-   with `devices['Pixel 7']` or `devices['iPhone 15']` to `playwright.config.ts` and see what breaks. (Adding Firefox
-   and WebKit this way found E-13, a click on one room booking another, on the first run.)
-5. **Exploratory charter.** "Explore booking on behalf of someone else, to find out who can see and change what."
-   Record findings the way [EXPLORATORY.md](EXPLORATORY.md) does.
-6. **Plant your own defect** in the booking rules and see whether pytest or the browser suite catches it.
+[EXERCISES.md](EXERCISES.md) has thirteen exercises, from finding a bug by hand to browser tests, with worked
+[solutions](SOLUTIONS.md). They use the same defect list as section 7: `npm run practice` (in `e2e/`) switches one defect
+on in your own copy, so you can check that your test notices it.

@@ -16,6 +16,9 @@ it were a real product (see below), but it is not meant to hold real data or be 
 - **No real data.** Don't put real names, bookings or messages in it. There is no real identity provider, email or
   calendar integration.
 
+- **In GitHub Codespaces, keep port 8765 private.** The one-click start turns the test API on, because the exercises need
+  it. The port is private to you unless you change its visibility; don't.
+
 ## What is hardened anyway
 
 The app is a practice target for security testing too, so it follows the OWASP API Security Top 10 and the

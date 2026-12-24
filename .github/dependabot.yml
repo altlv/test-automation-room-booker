@@ -17,3 +17,7 @@ updates:
       # supports TypeScript below 6.1 only. Remove this once typescript-eslint supports 7.
       - dependency-name: typescript
         update-types: ['version-update:semver-major']
+  - package-ecosystem: devcontainers
+    directory: /
+    schedule:
+      interval: weekly
