@@ -116,12 +116,14 @@ export function renderAudit(main, params) {
     try { values.from = readDate(f.from); values.to = readDate(f.to); } catch (error) { showError('#audit-error', error); return; }
     location.hash = `#/audit?${new URLSearchParams(filters.filter((n) => values[n]).map((n) => [n, values[n]]))}`;
   });
+  const list = $('#audit-rows');
   const load = async (cursor) => {
     const q = new URLSearchParams(query);
     q.set('limit', '50');
     if (cursor) q.set('cursor', cursor);
     try {
       const { data } = await api('GET', `/audit?${q}`);
+      if (!list.isConnected) return;                  // a late answer to a filter no longer in use (E-30)
       $('#audit-rows').insertAdjacentHTML('beforeend', data.entries.map((e) => `<tr data-testid="audit-row"><td data-label="${esc(t('when'))}">${esc(formatStamp(e.at))}</td><td data-label="${esc(t('audit.actor'))}" data-testid="audit-actor-name" title="${esc(e.actor)}">${esc(personName(e.actor))}</td>
         <td data-label="${esc(t('audit.action'))}">${esc(e.action)}</td><td data-label="${esc(t('audit.entity'))}">${esc(e.entity)} ${esc(e.entityId || '')}</td></tr>`).join(''));
       const more = $('#audit-more');

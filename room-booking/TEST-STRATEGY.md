@@ -8,19 +8,36 @@ recorded runs are in [e2e/RESULTS.md](e2e/RESULTS.md).
 
 | Layer | Where | Tool | Count | Cheapest place to catch |
 |---|---|---|---:|---|
-| API and rules | `tests/test_bookings.py`, `test_rooms.py`, `test_auth.py`, `test_time_based.py`, `test_workshops.py`, `test_platform.py`, `test_support.py`, `test_explore_fixes.py`, `test_tour.py`, `test_coverage_gaps.py`, `test_malformed_input.py`, `test_scripts.py` | pytest + FastAPI TestClient | 383 pytest cases in all (including parametrised ones; 57 from the coverage report, 32 for support, 4 for the exploratory fixes, 8 that keep TOUR.md true), run in random order and in parallel | Every booking rule (BR-*), roles and permissions, time-based rules with a moved clock, the hackathon workshop API |
+| API and rules | `tests/test_bookings.py`, `test_rooms.py`, `test_auth.py`, `test_time_based.py`, `test_workshops.py`, `test_platform.py`, `test_support.py`, `test_explore_fixes.py`, `test_tour.py`, `test_coverage_gaps.py`, `test_malformed_input.py`, `test_scripts.py`, `test_requirements.py` | pytest + FastAPI TestClient | 414 pytest cases in all (including parametrised ones; 31 from the requirement checks, 57 from the coverage report, 32 for support, 4 for the exploratory fixes, 8 that keep TOUR.md true), run in random order and in parallel | Every booking rule (BR-*), roles and permissions, time-based rules with a moved clock, the hackathon workshop API |
 | OWASP, server side | `tests/test_owasp.py` | pytest | 33 | Headers, CSRF, Host allow-list, mass assignment, limits, injection, error hygiene, rate limits (SEC-*) |
 | API contract | `tests/test_contract.py`, the `api_contract` hook in `tests/conftest.py`, `docs/openapi.json` | pytest + jsonschema | 22, plus every response of every other pytest test | A response that changes shape: a missing, renamed or extra field, a wrong type or format, an undocumented status, an error without the Error body (API-11) |
 | Process | `tests/test_process.py` | pytest, real `run.py` | 7 | Restart keeps data; two servers share nothing; reset only touches the marked fixture; the kit verifier passes |
-| Browser | `e2e/tests/*.spec.ts` | Playwright, Chromium | 183 | The floor view, the day view and My bookings, a 360 px phone, the removed filter, WebMCP tools (page and server side), help and support (both sides), the exploratory fixes, accessibility, browser-enforced security |
+| Browser | `e2e/tests/*.spec.ts` | Playwright, Chromium | 221 | The floor view, the day view and My bookings, a 360 px phone, the removed filter, WebMCP tools (page and server side), help and support (both sides), the exploratory fixes, accessibility, browser-enforced security |
 | BDD acceptance | `e2e/features/*.feature` | playwright-bdd | 45 scenarios (9 for support) | That the business rules hold end to end, in words a product owner can review |
 | Dynamic security scan | `scripts/zap_scan.py`, nightly | OWASP ZAP in Docker | 73 operations | What a generic attacker's tool finds in the running app: injection, missing headers, a weak content policy (E-23). Not business rules or who may do what; pytest covers those |
 | Load | `scripts/perf.py` | stdlib | 1 | NFR-03 latency with 5 000 bookings |
-| Cross-browser | the same `e2e/tests/*.spec.ts` | Playwright, Firefox and WebKit | 183 each | What only another engine does differently: E-13, clicks landing on the wrong room in WebKit, and E-18, a keyboard click treated as a mouse click |
+| Cross-browser | the same `e2e/tests/*.spec.ts` | Playwright, Firefox and WebKit | 221 each | What only another engine does differently: E-13, clicks landing on the wrong room in WebKit, and E-18, a keyboard click treated as a mouse click |
 | Planted defects | `e2e/scripts/negative-controls.mjs`, an audit run on demand, not in normal CI | Node | 44 defects | That the browser and BDD tests go red when the code is wrong |
 | Doc check | `scripts/check_docs.py`, every push | Python | 14 docs | That links, test names, requirement IDs and stated totals in the docs match the code |
 | Test code lint | `e2e/eslint.config.mjs` | ESLint, eslint-plugin-playwright | all specs and steps | Sleeps, `networkidle`, missing `await`, one-shot page reads: the habits that make browser tests flaky |
 | Burn-in | `.github/workflows/room-booking.yml` (`burn-in`) | Playwright `--repeat-each 10` | changed specs in a pull request, on Linux | A new or changed test that passes only most of the time |
+
+## What makes a test meaningful here
+
+Two questions, answered separately, because neither answers the other:
+
+1. **Is what it expects right?** The expected result comes from [REQUIREMENTS.md](REQUIREMENTS.md) (or, for shapes and
+   status codes, the published API contract), never from what the app returned. The test names the requirement. Where
+   none is written, the rule is written down first and marked for the owner to confirm (REQUIREMENTS.md, open question
+   6), or left untested and listed (question 7). `tests/test_requirements.py`, `e2e/tests/roles.spec.ts`,
+   `attendee-pages.spec.ts` and `facilitator-pages.spec.ts` were written this way on 2026-12-26 and found five places
+   where the app broke its own requirements (EXPLORATORY.md, E-26 to E-30), which 611 passing tests had not.
+2. **Would it notice if the app stopped doing that?** Random small bugs are put into a copy of the app and the tests
+   run against each: `scripts/mutation_test.py` for `booking/`, `e2e/scripts/mutation-test.mjs` for the page. Both are
+   audits run by hand, never in CI. Results, with their error margins, are in [e2e/RESULTS.md](e2e/RESULTS.md).
+
+Neither shows that the requirements themselves are complete or what people need; exploratory sessions and the owner's
+review are for that.
 
 ## Risks and where they are covered
 

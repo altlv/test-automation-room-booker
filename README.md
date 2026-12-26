@@ -60,11 +60,11 @@ every response, is published as [room-booking/docs/openapi.json](room-booking/do
 
 ```sh
 cd room-booking
-../.venv/bin/python -m pytest -n auto         # 383 API, contract, rule, security, process, tour and tooling tests, in parallel   (Windows: ..\.venv\Scripts\python)
+../.venv/bin/python -m pytest -n auto         # 414 API, contract, rule, security, process, tour and tooling tests, in parallel   (Windows: ..\.venv\Scripts\python)
 cd e2e
 npm ci && npx playwright install chromium     # once
-npm test                                      # 183 browser tests and 45 BDD scenarios, in Chromium
-npx playwright install firefox webkit && npm run test:cross-browser   # the 183 browser tests in Firefox and WebKit
+npm test                                      # 221 browser tests and 45 BDD scenarios, in Chromium
+npx playwright install firefox webkit && npm run test:cross-browser   # the 221 browser tests in Firefox and WebKit
 node scripts/negative-controls.mjs            # audit, on demand: plants 44 defects one at a time and checks the tests catch each
 ```
 

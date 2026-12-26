@@ -4,7 +4,8 @@ import { bookingWhen, openCancelDialog, openEditDialog, openHistoryDialog } from
 
 // ---------- my bookings ----------
 export function renderBookings(main, params) {
-  const view = params.get('view') || 'upcoming';
+  const only = params.get('id');                       // NOTIF-06: opened from a notification, shows just that booking
+  const view = only ? 'one' : params.get('view') || 'upcoming';
   main.innerHTML = `
     <h2>${esc(t('bookings.heading'))}</h2>
     <div class="segmented" role="group" aria-label="${esc(t('bookings.which'))}">
@@ -16,20 +17,41 @@ export function renderBookings(main, params) {
       <tbody id="booking-rows"></tbody></table>
     <p id="bookings-empty" class="muted" data-testid="bookings-empty" hidden>${esc(t('bookings.none'))}</p>
     <p><button type="button" id="more" data-testid="bookings-more" hidden>${esc(t('more'))}</button></p>`;
-  load(view);
+  if (only) loadOne(only); else load(view);
+}
+
+async function loadOne(id) {
+  showError('#bookings-error');
+  const list = $('#booking-rows');
+  try {
+    const { data } = await api('GET', `/bookings/${encodeURIComponent(id)}`);
+    if (!list.isConnected) return;
+    list.innerHTML = row(data);
+    list.onclick = (event) => act(event, 'one', () => loadOne(id));
+  } catch (error) { showError('#bookings-error', error); }
+}
+
+/** CAL-04: over once its end has passed in the building's own time zone, or once it was released as a no-show. */
+function isOver(b, now) {
+  const local = new Intl.DateTimeFormat('sv-SE', { dateStyle: 'short', timeStyle: 'short', timeZone: b.timeZone }).format(now);
+  return b.status === 'released' || `${b.date} ${b.end}` <= local;
 }
 
 async function load(view, cursor = null) {
-  const today = state.config.today;
   const params = new URLSearchParams({ mine: 'true', limit: '25' });
-  if (view === 'upcoming') { params.set('from', today); params.set('status', 'pending,active,checked_in'); }
-  if (view === 'past') params.set('to', today);
   if (cursor) params.set('cursor', cursor);
   showError('#bookings-error');
+  const list = $('#booking-rows');
   try {
+    // The API filters by day; which of today's bookings are over depends on the time, so ask for the current one.
+    const { data: { now, today } } = await api('GET', '/config');
+    if (view === 'upcoming') { params.set('from', today); params.set('status', 'pending,active,checked_in'); }
+    if (view === 'past') params.set('to', today);
     const { data } = await api('GET', `/bookings?${params}`);
-    const rows = data.bookings.map(row).join('');
-    $('#booking-rows').insertAdjacentHTML('beforeend', rows);
+    if (!list.isConnected) return;                    // the person has moved on: a late answer belongs to no page (E-30)
+    const shown = view === 'all' ? data.bookings : data.bookings.filter((b) => isOver(b, new Date(now)) === (view === 'past'));
+    $('#booking-rows').insertAdjacentHTML('beforeend', shown.map(row).join(''));
+    if (!shown.length && data.nextCursor) { await load(view, data.nextCursor); return; }
     $('#bookings-empty').hidden = !!$('#booking-rows').children.length;
     const more = $('#more');
     more.hidden = !data.nextCursor;
@@ -66,10 +88,10 @@ function row(b) {
     <td class="actions-cell">${actions.join(' ')}</td></tr>`;
 }
 
-async function act(event, view) {
+async function act(event, view, refresh = null) {
   const button = event.target.closest('button');
   if (!button) return;
-  const reload = () => { if (view === 'all') { location.reload(); return; } $('#booking-rows').innerHTML = ''; load(view); };
+  const reload = refresh || (() => { if (view === 'all') { location.reload(); return; } $('#booking-rows').innerHTML = ''; load(view); });
   const { edit, cancel, checkin, end, history } = button.dataset;
   try {
     if (edit) await openEditDialog(edit, reload);
@@ -134,14 +156,17 @@ export function renderAllBookings(main, params) {
     q.set('status', REMOVED);
     q.set('limit', '1');
     const { data } = await api('GET', `/bookings?${q}`);
+    if (!list.isConnected) return;
     $('#all-hidden').hidden = data.total === 0;
     $('#all-hidden').textContent = t(data.total === 1 ? 'all.hiddenRemoved.one' : 'all.hiddenRemoved', { n: data.total });
   };
+  const list = $('#booking-rows');
   const load = async (cursor) => {
     const q = new URLSearchParams(query);
     if (cursor) q.set('cursor', cursor);
     try {
       const { data } = await api('GET', `/bookings?${q}`);
+      if (!list.isConnected) return;                  // E-30
       $('#booking-rows').insertAdjacentHTML('beforeend', data.bookings.map(row).join(''));
       $('#all-total').textContent = t('all.total', { n: data.total });
       $('#bookings-empty').hidden = data.total > 0;
@@ -223,7 +248,8 @@ function noteLink(n) {
     const route = n.type === 'SUPPORT_NEW' ? 'support' : 'help';
     return `<br><a href="#/${route}?id=${encodeURIComponent(n.supportRequestId)}" data-testid="notification-link">${esc(t('notifications.openRequest'))}</a>`;
   }
-  if (n.bookingId) return `<br><a href="#/bookings?view=all" data-testid="notification-link">${esc(t('notifications.openBooking'))}</a>`;
+  if (n.bookingId) return `<br><a href="#/bookings?id=${encodeURIComponent(n.bookingId)}" data-testid="notification-link">${esc(t('notifications.openBooking'))}</a>`;
+  if (n.type === 'WAITLIST_OFFER') return `<br><a href="#/waitlist" data-testid="notification-link">${esc(t('notifications.openWaitlist'))}</a>`;
   return '';
 }
 

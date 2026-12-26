@@ -2,8 +2,10 @@
 
 While an offer is open, other people can still book the slot directly: the offer is a head start, not a hold."""
 from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 
 from . import audit
+from .config import DEFAULT_TZ
 from .db import new_id
 from .errors import conflict, forbidden, not_found, rule, unknown_fields, validation
 from .notifications import notify
@@ -17,6 +19,11 @@ def entry_json(row, room_name=None):
     return {'id': row['id'], 'roomId': row['room_id'], 'roomName': room_name, 'userId': row['user_id'], 'date': row['date'],
             'start': to_text(row['start_min']), 'end': to_text(row['end_min']), 'status': row['status'], 'position': row['seq'],
             'offeredUntil': row['offered_until'], 'bookingId': row['booking_id'], 'createdAt': row['created_at']}
+
+
+def office_time(iso):
+    """VIEW-10: times people read are office time, like the header clock, never UTC."""
+    return datetime.fromisoformat(iso).astimezone(ZoneInfo(DEFAULT_TZ)).strftime('%H:%M')
 
 
 def offer_free_slots(connection, settings, room_id, day):
@@ -36,8 +43,8 @@ def offer_free_slots(connection, settings, room_id, day):
         until = iso_utc(now + timedelta(minutes=OFFER_MINUTES))
         connection.execute("UPDATE waitlist SET status = 'offered', offered_until = ? WHERE id = ?", (until, entry['id']))
         notify(connection, settings, [entry['user_id']], 'WAITLIST_OFFER', None, f"{room['name']} is free",
-               f"{room['name']} on {day} {to_text(entry['start_min'])}-{to_text(entry['end_min'])} is free. Claim it before {until} "
-               f"(waitlist entry {entry['id']}).", mandatory=True)
+               f"{room['name']} on {day} {to_text(entry['start_min'])}-{to_text(entry['end_min'])} is free. Claim it in your waitlist "
+               f"before {office_time(until)}.", mandatory=True)                       # VIEW-10, NOTIF-06
         offered.append(entry['id'])
     return offered
 

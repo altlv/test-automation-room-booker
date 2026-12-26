@@ -247,6 +247,19 @@ total that does not match the script. It runs on every push.
 To add a defect, add an entry to `DEFECTS` in `e2e/scripts/defects.mjs`: the file, the exact text to find (`from`, which must occur once), what
 to replace it with (`to`) and a sentence saying what breaks (`what`). Don't edit app files while it runs.
 
+The defects above are chosen by hand, so they show that known risks are covered, not how good the tests are overall.
+For that, two scripts pick small bugs **at random** and report the share the tests notice, with a 95 % interval. They
+work on temporary copies and are also started by hand only. Use a new `--seed` after adding tests: the old seed would
+only show that you wrote tests for that list.
+
+```sh
+cd room-booking
+python scripts/mutation_test.py --sample 240 --seed 3        # booking/, with pytest: about 20 minutes on 12 cores
+cd e2e && node scripts/mutation-test.mjs --sample=60 --seed=3   # static/js, with the browser and BDD tests: up to 2 hours
+```
+
+A bug no test notices is either a gap or a change that makes no difference; that takes a person to judge.
+
 The API contract has its own, pytest-side script: `python scripts/contract_negative_controls.py` plants four response
 defects (a private booking's attendees leaking, a renamed room field, errors without the request ID, a timestamp
 without its zone) and expects each to fail through the contract check, not by luck elsewhere. It is part of the
