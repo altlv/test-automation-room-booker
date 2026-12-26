@@ -51,8 +51,12 @@ def test_br10_overlap_is_rejected(ada, bo, start, end):
 
 @pytest.mark.parametrize('start,end', [('09:00', '10:00'), ('11:00', '12:00')])
 def test_br10_back_to_back_is_allowed(ada, bo, start, end):
-    ada.post('/bookings', json=booking())
-    assert bo.post('/bookings', json=booking(requestKey='K2', start=start, end=end)).status_code == 201
+    first = ada.post('/bookings', json=booking())
+    assert first.status_code == 201, first.text                # without it, the slot next to it proves nothing
+    second = bo.post('/bookings', json=booking(requestKey='K2', start=start, end=end))
+    assert second.status_code == 201, second.text
+    assert {(b['id'], b['start'], b['status']) for b in all_bookings(ada)} == {
+        (first.json()['id'], '10:00', 'active'), (second.json()['id'], start, 'active')}
 
 
 def test_br04_capacity_boundary(ada):  # Boreal seats 8

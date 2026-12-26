@@ -265,8 +265,9 @@ def test_auth06_deactivation_keeps_started_bookings_and_a_reactivated_user_can_s
     set_clock(client, '2027-01-04T10:05')
     result = fran.patch('/users/U-BO', json={'active': False}).json()
     assert result['cancelledBookings'] == [future['id']]
-    assert ada.get(f"/bookings/{started['id']}").status_code in (200, 404)        # not cancelled; may be hidden from ada
-    assert fran.get(f"/bookings/{started['id']}").json()['status'] == 'active'
+    for colleague in (ada, fran):          # the meeting goes on, and everyone can still see whose it is
+        seen = colleague.get(f"/bookings/{started['id']}").json()
+        assert (seen['status'], seen['organizerId']) == ('active', 'U-BO')
     assert fran.patch('/users/U-BO', json={'active': True}).json()['active'] is True
     assert fran.patch('/users/U-BO', json={'active': True}).json()['cancelledBookings'] == []     # already active: no change
     client.cookies.clear()
