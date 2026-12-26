@@ -172,7 +172,9 @@ class Store:
             for table in TABLES:
                 connection.execute(f'DROP TABLE IF EXISTS {table}')
         with self.read() as connection:
-            connection.executescript(SCHEMA)
+            # In one transaction: otherwise every table and index is its own write to disk, which took so long on a slow
+            # Windows machine that a reset ran into the hackathon verifier's 20-second limit.
+            connection.executescript(f'BEGIN IMMEDIATE;\n{SCHEMA}\nCOMMIT;')
         with self.write() as connection:
             connection.execute("INSERT INTO meta VALUES ('schema_version', ?)", (SCHEMA_VERSION,))
             load_base(connection, self.settings)
