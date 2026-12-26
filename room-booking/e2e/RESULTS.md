@@ -2,6 +2,26 @@
 
 Recorded runs only.
 
+## 2026-12-26: nightly failure on Windows, and the fix
+
+The scheduled nightly run on `main` (`bce8058`) failed: [run](https://github.com/altlv/test-automation-room-booker/actions/runs/51917750531). On Windows, 382 pytest cases
+passed and `test_hackathon_verifier_passes` failed, because two database resets took longer than the verifier's 20
+seconds. A reset wrote to disk separately for each of 26 tables and indexes; it now does so once. (The scheduled run of
+2026-12-25 was red only because GitHub had no free macOS machine: [run](https://github.com/altlv/test-automation-room-booker/actions/runs/51752470559).)
+
+After the fix, branch `fix-slow-reset`, commit `b46cdfb`:
+
+| Command | Where | Result |
+|---|---|---|
+| `pytest -n auto` | CI, Windows, Python 3.11 | 383 passed in 4:00 (2026-12-26 before the fix: 10:06) |
+| `pytest -n auto` | CI, Ubuntu (Python 3.11 and 3.14) and macOS | 383 passed in each |
+| `pytest -n 8` | local, Windows 11, Python 3.14.7 | 383 passed in 60 s (before: 82 s) |
+| `npx playwright test --project e2e --project bdd` | local; CI on Ubuntu, Windows and macOS | 228 passed in each; Windows CI took 2.9 minutes (8.7 on 2026-12-24) |
+| `npm run test:cross-browser` | CI | 366 passed |
+| ZAP scan, dev container, load check, dependency audit, container build | CI | passed |
+
+CI runs: [gate](https://github.com/altlv/test-automation-room-booker/actions/runs/51939877764), [nightly](https://github.com/altlv/test-automation-room-booker/actions/runs/51939874761).
+
 ## 2026-12-24: exercises with solutions, and the Codespaces start
 
 Branch `exercises-codespaces`, commit `2a38cee`. Local: Windows 11, Python 3.14.7, Node 24.19, Playwright 1.66.1.
