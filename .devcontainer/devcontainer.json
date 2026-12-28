@@ -2,7 +2,7 @@
 {
   "name": "Room Booking test automation demo",
   "image": "mcr.microsoft.com/devcontainers/python:3.11-bookworm",
-  "features": { "ghcr.io/devcontainers/features/node:1": { "version": "24" } },
+  "features": { "ghcr.io/devcontainers/features/node:2": { "version": "24" } },
   "postCreateCommand": "bash .devcontainer/setup.sh",
   "postAttachCommand": "bash .devcontainer/start-app.sh",
   "forwardPorts": [8765],
