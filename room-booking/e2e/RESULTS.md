@@ -6,7 +6,8 @@ Older entries are in [RESULTS-ARCHIVE.md](RESULTS-ARCHIVE.md), word for word. Wh
 
 ## Current state
 
-As of 2026-12-28, version `fdb56f2` on `main`. No test failed.
+As of 2026-12-28, version `9728927` (three dependency updates). The one commit after it that touches more than this page,
+`1e10236`, changes documents, a comment and the doc check; the main checks passed on it too. No test failed.
 
 | Check | Where | Result |
 |---|---|---|
@@ -17,7 +18,7 @@ As of 2026-12-28, version `fdb56f2` on `main`. No test failed.
 | OWASP ZAP scan, load check, dependency audit, container, dev container | CI, Ubuntu | passed |
 | Burn-in of changed specs | CI | skipped: it runs on pull requests only |
 
-Runs: [main checks](https://github.com/altlv/test-automation-room-booker/actions/runs/52259362779), [nightly set](https://github.com/altlv/test-automation-room-booker/actions/runs/52260444021).
+Runs: [main checks](https://github.com/altlv/test-automation-room-booker/actions/runs/52287467063), [nightly set](https://github.com/altlv/test-automation-room-booker/actions/runs/52287462545), [main checks on `1e10236`](https://github.com/altlv/test-automation-room-booker/actions/runs/52288619276).
 
 Not part of every run, so their last result belongs to an older version:
 
@@ -30,7 +31,7 @@ Not part of every run, so their last result belongs to an older version:
 
 What is not tested at all is listed in [TEST-STRATEGY.md](../TEST-STRATEGY.md#not-tested).
 
-Known and open: pytest takes about 10 minutes on Windows in CI (10:08 in this run) and under 3 on Ubuntu. The cause has not
+Known and open: pytest takes about 10 minutes on Windows in CI (9:31 in this run) and under 3 on Ubuntu. The cause has not
 been looked into.
 
 ## Failures worth knowing
@@ -56,6 +57,23 @@ What went wrong in the tests or in CI, and what changed because of it. The dated
 | 2026-12-20 | WCAG 2.5.3 Label in Name: a floor tile's accessible name ("Ember, 20 seats, Free") did not contain its visible text ("Ember 20"), so voice-control users could miss it | axe, `a11y.spec.ts` | The label now starts with the visible text: "Ember 20 seats, Free" |
 | 2026-12-20 | WCAG 2.5.8 Target Size: the notification checkboxes in Settings were smaller than 24 px with too little space around them | axe, `a11y.spec.ts` | Checkboxes are 24 px |
 | 2026-12-20 | With `prefers-reduced-motion: reduce`, the floor view kept its 3D transform; VIEW-08 requires the flat layout. The earlier hand check missed it | floors › reduced motion and small screens get the flat layout | `static/styles.css`: reduced motion now gets the same flat rules as small screens |
+
+## 2026-12-28: three dependency updates, and the docs compared with the code
+
+FastAPI 0.168.4, typescript-eslint 8.77.0 and version 2 of the dev container's Node feature, applied together. Local: Windows 11,
+Python 3.14.7, Node 24.19, Playwright 1.66.1.
+
+| Command | Where | Result |
+|---|---|---|
+| `pytest -n 5`, with the browser tests running beside it | local | 947 passed, 1 failed: `test_hackathon_verifier_passes` checks that the app folder does not change, and the browser tests write into it |
+| `pytest -n 8`, on its own | local | 948 passed in 104 s |
+| `npx playwright test --project e2e --project bdd` | local | 430 passed |
+| `npm run lint`, `tsc`, `export_openapi.py --check` | local | clean |
+
+The comparison found 13 stale statements that a script can find (database version, code files missing from the architecture page,
+ranges of rule numbers); `check_docs.py` now looks for these on every push, and reports all 13 when run on the documents from before.
+Other stale statements (opening hours, number of roles, the accepted coverage gaps) were found by reading, and only reading would
+find them again.
 
 ## 2026-12-28: the gaps of the third sample closed, and kinds of event in the audit log (AUD-05)
 
