@@ -23,7 +23,8 @@ from pathlib import Path
 APP = Path(__file__).resolve().parent.parent          # room-booking/
 REPO = APP.parent
 DOCS = [APP / name for name in ('README.md', 'REQUIREMENTS.md', 'TEST-STRATEGY.md', 'EXPLORATORY.md', 'TOUR.md',
-                                'TESTING-GUIDE.md', 'EXERCISES.md', 'SOLUTIONS.md', 'ARCHITECTURE.md', 'FEATURE-MAP.md', 'FEEDBACK.md', 'e2e/RESULTS.md')] + \
+                                'TESTING-GUIDE.md', 'EXERCISES.md', 'SOLUTIONS.md', 'ARCHITECTURE.md', 'FEATURE-MAP.md', 'FEEDBACK.md', 'e2e/RESULTS.md',
+                                'e2e/RESULTS-ARCHIVE.md')] + \
        [REPO / name for name in ('README.md', 'SECURITY.md', 'tools/README.md', 'docs/README.md')]
 
 REQ_PREFIXES = 'CONF|SUP|VIEW|NOTIF|NFR|API|SEC|CHK|BR|AUTH|SRCH|CAL|ROOM|REC|CLOS|AUD|RPT|WS|AGENT|TEST'

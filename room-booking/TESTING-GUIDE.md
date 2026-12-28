@@ -196,7 +196,7 @@ Reuse an existing step before writing a new one, and keep people and rooms named
 - **Never read the page once and assert on the result.** `expect(await locator.evaluateAll(…)).toEqual(…)` reads
   whatever is on the page at that instant. That is how the first CI run failed: on Windows, a floor-view test read
   the floor list right after the address changed and got `[]`, because the new building's floors hadn't arrived
-  (see [e2e/RESULTS.md](e2e/RESULTS.md)). It passed on every other machine.
+  (see [e2e/RESULTS-ARCHIVE.md](e2e/RESULTS-ARCHIVE.md)). It passed on every other machine.
 - **Checks that something did *not* happen** (an injected script didn't run, a draft is gone) are the exception: a
   retrying check would pass at once and prove nothing. Wait for the page to settle (`await settled(page)`), then
   read once, with a comment that says so.
@@ -223,7 +223,7 @@ Reuse an existing step before writing a new one, and keep people and rooms named
 A test that never fails proves nothing. `e2e/scripts/negative-controls.mjs` plants one defect at a time in the app
 (a one-line change to a real file), runs the Chromium browser tests and BDD scenarios, records which tests failed,
 and restores the file, also when the run is interrupted. A defect that no test catches is a gap; each gap found so
-far got a new test (see [e2e/RESULTS.md](e2e/RESULTS.md)).
+far got a new test (see [e2e/RESULTS-ARCHIVE.md](e2e/RESULTS-ARCHIVE.md)).
 
 Before any defect, it runs the suite on the unchanged code: if anything fails there, a "caught" would mean nothing,
 so it stops with exit 2. It exits 1 when a defect gets through.

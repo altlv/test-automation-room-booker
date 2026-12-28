@@ -85,7 +85,7 @@ can run in any order.
 | Read the findings of hands-on exploratory sessions | [room-booking/EXPLORATORY.md](room-booking/EXPLORATORY.md) |
 | Think a feature through before building it: what it needs, and what it sets off | [room-booking/FEATURE-MAP.md](room-booking/FEATURE-MAP.md) |
 | See what the product owner asked for, and what is still open | [room-booking/FEEDBACK.md](room-booking/FEEDBACK.md) |
-| See recorded test runs and planted-bug results | [room-booking/e2e/RESULTS.md](room-booking/e2e/RESULTS.md) |
+| See the current test results, and the failures behind them | [room-booking/e2e/RESULTS.md](room-booking/e2e/RESULTS.md) |
 | Know what is safe to do with it, and how to report a problem | [SECURITY.md](SECURITY.md) |
 
 ## Repository structure
@@ -143,7 +143,7 @@ Inside `room-booking/e2e/`, the Playwright project:
 | [`support/`](room-booking/e2e/support) | Fixtures: an app of its own per test, sign-in, an API client |
 | [`scripts/`](room-booking/e2e/scripts) | Audits on demand, tour pictures, diagrams |
 | [`playwright.config.ts`](room-booking/e2e/playwright.config.ts) | Browsers, reports, no retries |
-| [`RESULTS.md`](room-booking/e2e/RESULTS.md) | Recorded test runs, good and bad |
+| [`RESULTS.md`](room-booking/e2e/RESULTS.md) | Current results and recorded test runs, good and bad; older ones in [`RESULTS-ARCHIVE.md`](room-booking/e2e/RESULTS-ARCHIVE.md) |
 | reports/ | Reports, traces and screenshots of failed tests; created by a run, not in the repository |
 
 **Principles**
