@@ -1,8 +1,9 @@
 """Buildings, rooms, schedules, search and suggestions (ROOM, SRCH, CAL-01/03)."""
-from datetime import timedelta
+from datetime import date as date_type, timedelta
 import json
 
-from .errors import AppError, conflict, not_found, unknown_fields, validation
+from .errors import AppError, conflict, not_found, rule, unknown_fields, validation
+from .matching import find
 from .timeutil import local_dt, parse_date, parse_time, to_text
 
 EQUIPMENT = ['projector', 'screen', 'whiteboard', 'video', 'phone']
@@ -10,8 +11,9 @@ ACCESSIBILITY = ['step-free', 'hearing-loop', 'adjustable-table']
 BLOCKING = ('pending', 'active', 'checked_in')
 ROLES = ['employee', 'assistant', 'admin', 'auditor']
 DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']
-ROOM_SQL = ('SELECT r.*, b.time_zone, b.opening_hours, b.name AS building_name FROM rooms r '
-            'JOIN buildings b ON b.id = r.building_id')
+ROOM_SQL = ('SELECT r.*, b.time_zone, b.opening_hours, b.name AS building_name, f.name AS floor_name FROM rooms r '
+            'JOIN buildings b ON b.id = r.building_id JOIN floors f ON f.building_id = r.building_id AND f.id = r.floor')
+NOTES_MAX = 500
 
 
 # ---------- rows and JSON ----------
@@ -45,8 +47,13 @@ def room_row(connection, room_id, include_inactive=True):
     return row
 
 
+def longest(row, settings):
+    """The longest booking a room takes: its own limit, but never more than the general one (ROOM-07, CONF-01)."""
+    return min(row['max_duration_min'] or settings.max_duration_minutes, settings.max_duration_minutes)
+
+
 def room_policies(row, settings):
-    return {'maxDurationMinutes': row['max_duration_min'] or settings.max_duration_minutes,
+    return {'maxDurationMinutes': longest(row, settings),
             'requiresApproval': bool(row['requires_approval']),
             'allowedRoles': json.loads(row['allowed_roles']) if row['allowed_roles'] else None,
             'bufferMinutes': row['buffer_min'], 'checkInRequired': bool(row['check_in_required'])}
@@ -54,12 +61,33 @@ def room_policies(row, settings):
 
 def room_json(row, settings):
     return {'id': row['id'], 'buildingId': row['building_id'], 'buildingName': row['building_name'], 'timeZone': row['time_zone'],
-            'name': row['name'], 'floor': row['floor'], 'capacity': row['capacity'],
+            'name': row['name'], 'floor': row['floor'], 'floorName': row['floor_name'], 'capacity': row['capacity'],
+            'sizeM2': row['size_m2'], 'notes': row['notes'],
             'equipment': json.loads(row['equipment']), 'accessibility': json.loads(row['accessibility']),
-            'policies': room_policies(row, settings), 'active': bool(row['active'])}
+            'policies': room_policies(row, settings), 'active': bool(row['active']),
+            'activeFrom': row['active_from'], 'activeTo': row['active_to'], 'bookable': bool(row['bookable'])}
 
 
 # ---------- availability primitives ----------
+def within_dates(room, day):
+    """ROOM-10: whether a date is inside the room's dates; both ends count, and an empty end is open."""
+    return (room['active_from'] or '') <= day.isoformat() <= (room['active_to'] or '9999')
+
+
+def room_closed(room, day):
+    """Why the room takes no new bookings on a date, whatever the time; None when it does (ROOM-05, ROOM-10, ROOM-11)."""
+    if not room['active']:
+        return 'inactive'
+    if not within_dates(room, day):
+        return 'outside-dates'
+    return None if room['bookable'] else 'not-bookable'
+
+
+def dates_text(room):
+    """The room's dates as people read them, e.g. "from 01/02/2027 to 30/06/2027"."""
+    return ' '.join(f"{word} {date_type.fromisoformat(room[key]):%d/%m/%Y}" for word, key in (('from', 'active_from'), ('to', 'active_to')) if room[key])
+
+
 def closure_on(connection, building_id, day, start=None, end=None):
     for row in connection.execute('SELECT * FROM closures WHERE building_id = ? AND date = ? ORDER BY start_min', (building_id, day)):
         if row['start_min'] is None or start is None or (row['start_min'] < end and row['end_min'] > start):
@@ -83,8 +111,16 @@ def clash(connection, room, day, start, end, ignore_id=None):
     return None
 
 
+# Every reason slot_problem can give. tests/test_preconditions.py tries each one against every way of getting a booking,
+# and fails when a reason is added here without a row there.
+REASONS = ('inactive', 'outside-dates', 'not-bookable', 'closed-day', 'outside-opening-hours', 'closure', 'past', 'maintenance', 'booked')
+
+
 def slot_problem(connection, room, day, start, end, now_local, ignore_id=None):
     """Why a room cannot be used for a slot (None when it can), without format or attendee checks."""
+    closed = room_closed(room, day)
+    if closed:
+        return closed
     hours = opening(room, day)
     if hours is None:
         return 'closed-day'
@@ -94,9 +130,8 @@ def slot_problem(connection, room, day, start, end, now_local, ignore_id=None):
         return 'closure'
     if local_dt(day, start) <= now_local:
         return 'past'
-    if clash(connection, room, day.isoformat(), start, end, ignore_id):
-        return 'booked'
-    return None
+    found = clash(connection, room, day.isoformat(), start, end, ignore_id)
+    return None if found is None else 'maintenance' if found['conflictType'] == 'maintenance' else 'booked'
 
 
 def _minutes(text):
@@ -116,9 +151,9 @@ class RoomService:
         with self.store.read() as connection:
             return building_json(building_row(connection, building_id))
 
-    def update_building(self, actor, building_id, changes):
+    def update_building(self, actor, building_id, changes, cancel_outside=False):
         from .audit import record
-        actor.require_admin()
+        actor.require('settings')
         allowed = {'name', 'address', 'openingHours'}
         if not changes or set(changes) - allowed:
             raise validation(f"Give one or more of: {', '.join(sorted(allowed))}")
@@ -130,10 +165,21 @@ class RoomService:
             if not isinstance(name, str) or not name.strip() or not isinstance(address, str) or not address.strip():
                 raise validation('name and address must not be blank')
             hours = self._parse_hours(changes['openingHours']) if 'openingHours' in changes else json.loads(row['opening_hours'])
+            outside = []                                                                          # CONF-02: listed first, never silently
+            for room in connection.execute(ROOM_SQL + ' WHERE r.building_id = ? ORDER BY r.name', (building_id,)).fetchall() if 'openingHours' in changes else ():
+                for b in self._upcoming(connection, room):
+                    span = opening({'opening_hours': json.dumps(hours)}, date_type.fromisoformat(b['date']))
+                    if span is None or b['start_min'] < span[0] or b['end_min'] > span[1]:
+                        outside.append(b)
+            if outside and not cancel_outside:
+                raise conflict('BOOKINGS_OUTSIDE_HOURS',
+                               f"{len(outside)} future booking(s) fall outside these hours; repeat with cancelOutside=true to cancel them",
+                               [{'bookingId': b['id'], 'date': b['date'], 'start': to_text(b['start_min']), 'end': to_text(b['end_min'])} for b in outside])
             connection.execute('UPDATE buildings SET name = ?, address = ?, opening_hours = ? WHERE id = ?',
                                (name.strip(), address.strip(), json.dumps(hours), building_id))
             after = building_json(building_row(connection, building_id))
-            record(connection, self.settings, actor, 'BUILDING_UPDATED', 'building', building_id, before, after)
+            cancelled = self._cancel_all(connection, actor, outside, 'HOURS_CHANGED', f"{after['name']} has new opening hours")
+            record(connection, self.settings, actor, 'BUILDING_UPDATED', 'building', building_id, before, after | ({'cancelledBookings': cancelled} if cancelled else {}))
             return after
 
     @staticmethod
@@ -156,7 +202,7 @@ class RoomService:
     # ---------- rooms ----------
     def get_room(self, actor, room_id):
         with self.store.read() as connection:
-            return room_json(room_row(connection, room_id, include_inactive=actor.can_read_all), self.settings)
+            return room_json(room_row(connection, room_id, include_inactive=actor.can_read_all or actor.may('rooms')), self.settings)
 
     @staticmethod
     def _split(value, known, field):
@@ -168,7 +214,7 @@ class RoomService:
 
     def _filtered_rooms(self, connection, actor, building_id=None, floor=None, min_capacity=None, equipment=None,
                         accessibility=None, include_inactive=False, room_ids=None):
-        if include_inactive and not actor.can_read_all:
+        if include_inactive and not actor.is_auditor and not actor.may('rooms'):
             raise AppError(403, 'FORBIDDEN', 'Only facility admins and auditors can list inactive rooms')
         wanted_eq = self._split(equipment, EQUIPMENT, 'equipment')
         wanted_acc = self._split(accessibility, ACCESSIBILITY, 'accessibility')
@@ -190,7 +236,7 @@ class RoomService:
         return result, wanted_eq
 
     def list_rooms(self, actor, building_id=None, floor=None, min_capacity=None, equipment=None, accessibility=None,
-                   date=None, start=None, end=None, only_available=False, include_inactive=False):
+                   date=None, start=None, end=None, only_available=False, include_inactive=False, q=None):
         window = None
         if any(v is not None for v in (date, start, end)):
             if None in (date, start, end):
@@ -201,30 +247,32 @@ class RoomService:
         with self.store.read() as connection:
             rows, wanted_eq = self._filtered_rooms(connection, actor, building_id, floor, min_capacity, equipment,
                                                    accessibility, include_inactive)
+            similar, named = False, None
+            if q is not None:                                                                     # SRCH-08
+                rows, similar = find([(r, f"{r['name']} {r['id']} {r['building_name']} {r['floor_name']}") for r in rows], q)
+                named = {r['id'] for r in rows}
             rooms = []
             for row in rows:
                 room = room_json(row, self.settings)
                 if window:
                     problem = slot_problem(connection, row, *window, self.settings.clock.local(row['time_zone']))
-                    if problem is None and not row['active']:
-                        problem = 'inactive'
                     room['available'] = problem is None
                     room['unavailableReason'] = problem
                     if only_available and problem:
                         continue
                 rooms.append(room)
-            result = {'rooms': rooms}
+            result = {'rooms': rooms, 'similar': similar}
             if window:
-                result['suggestions'] = [] if any(r['available'] for r in rooms) else self._suggest(
-                    connection, actor, window, building_id, floor, min_capacity, wanted_eq, accessibility)
+                result['suggestions'] = [] if any(r['available'] for r in rooms) or named == set() else self._suggest(
+                    connection, actor, window, building_id, floor, min_capacity, wanted_eq, accessibility, named)
             return result
 
-    def _suggest(self, connection, actor, window, building_id, floor, min_capacity, wanted_eq, accessibility):
+    def _suggest(self, connection, actor, window, building_id, floor, min_capacity, wanted_eq, accessibility, named=None):
         """SRCH-04: nearest free slot of the same length in matching rooms, then rooms missing one feature."""
         day, start, end = window
         length = end - start
         found = []
-        rows, _ = self._filtered_rooms(connection, actor, building_id, floor, min_capacity, ','.join(wanted_eq), accessibility)
+        rows, _ = self._filtered_rooms(connection, actor, building_id, floor, min_capacity, ','.join(wanted_eq), accessibility, room_ids=named)
         for row in rows:
             hours = opening(row, day)
             if hours is None:
@@ -242,7 +290,7 @@ class RoomService:
         found.sort(key=lambda item: item[0])     # stable: best fit stays first among equal distances
         result = [item[1] for item in found[:3]]
         if len(result) < 3 and wanted_eq:
-            others, _ = self._filtered_rooms(connection, actor, building_id, floor, min_capacity, None, accessibility)
+            others, _ = self._filtered_rooms(connection, actor, building_id, floor, min_capacity, None, accessibility, room_ids=named)
             for row in others:
                 missing = wanted_eq - set(json.loads(row['equipment']))
                 if len(missing) == 1 and slot_problem(connection, row, day, start, end, self.settings.clock.local(row['time_zone'])) is None:
@@ -270,7 +318,7 @@ class RoomService:
                 found = []
                 for row in rows:
                     hours = opening(row, day)
-                    if hours is None or (row['max_duration_min'] and duration > row['max_duration_min']):
+                    if hours is None or duration > longest(row, self.settings):
                         continue
                     now_local = self.settings.clock.local(row['time_zone'])
                     for start in range(hours[0], hours[1] - duration + 1, 15):
@@ -288,7 +336,7 @@ class RoomService:
             with self.store.read() as connection:
                 return self.schedule(actor, room_id, date, connection)
         day = parse_date(date)
-        row = room_row(connection, room_id, include_inactive=actor.can_read_all)
+        row = room_row(connection, room_id, include_inactive=actor.can_read_all or actor.may('rooms'))
         hours = opening(row, day)
         bookings = [booking_json(connection, b, actor, self.settings) for b in connection.execute(
             f"SELECT * FROM bookings WHERE room_id = ? AND date = ? AND status IN {BLOCKING} ORDER BY start_min", (room_id, day.isoformat()))]
@@ -300,7 +348,8 @@ class RoomService:
                      'end': to_text(c['end_min']) if c['end_min'] is not None else None}
                     for c in connection.execute('SELECT * FROM closures WHERE building_id = ? AND date = ?', (row['building_id'], day.isoformat()))]
         free = []
-        if hours and not any(c['start'] is None for c in closures):
+        closed = room_closed(row, day)
+        if hours and not closed and not any(c['start'] is None for c in closures):
             busy = sorted([(_minutes(b['start']), _minutes(b['end']) + (row['buffer_min'] or 0)) for b in bookings] +
                           [(_minutes(m['start']), _minutes(m['end'])) for m in blocks] +
                           [(_minutes(c['start']), _minutes(c['end'])) for c in closures])
@@ -313,7 +362,7 @@ class RoomService:
                 free.append({'start': to_text(cursor), 'end': to_text(hours[1])})
         return {'room': room_json(row, self.settings), 'date': day.isoformat(),
                 'openingHours': {'open': to_text(hours[0]), 'close': to_text(hours[1])} if hours else None,
-                'bookings': bookings, 'maintenance': blocks, 'closures': closures, 'free': free}
+                'unavailableReason': closed, 'bookings': bookings, 'maintenance': blocks, 'closures': closures, 'free': free}
 
     def building_schedule(self, actor, building_id, date):
         """All rooms of a building for one day in a single response (NFR-04)."""
@@ -347,6 +396,21 @@ class RoomService:
         capacity = pick('capacity')
         if type(capacity) is not int or not 1 <= capacity <= 500:
             raise validation('capacity must be a whole number from 1 to 500', 'capacity')
+        size = pick('sizeM2')
+        if size is not None and (type(size) is not int or not 1 <= size <= 5000):
+            raise validation('sizeM2 must be a whole number from 1 to 5000, or null', 'sizeM2')
+        notes = pick('notes', '')
+        if not isinstance(notes, str) or len(notes.strip()) > NOTES_MAX:
+            raise validation(f'notes must be text of at most {NOTES_MAX} characters', 'notes')
+        span = {}
+        for field in ('activeFrom', 'activeTo'):                                                  # ROOM-10
+            value = pick(field)
+            span[field] = None if value is None else parse_date(value, field).isoformat()
+        if span['activeFrom'] and span['activeTo'] and span['activeFrom'] > span['activeTo']:
+            raise validation('activeTo must not be before activeFrom', 'activeTo')
+        bookable = pick('bookable', True)                                                         # ROOM-11
+        if not isinstance(bookable, bool):
+            raise validation('bookable must be true or false', 'bookable')
         equipment, accessibility = pick('equipment', []), pick('accessibility', [])
         for field, value, known in (('equipment', equipment, EQUIPMENT), ('accessibility', accessibility, ACCESSIBILITY)):
             if not isinstance(value, list) or any(v not in known for v in value):
@@ -360,8 +424,8 @@ class RoomService:
         if unknown:
             raise validation('Unknown policy. Known: allowedRoles, bufferMinutes, checkInRequired, maxDurationMinutes, requiresApproval', 'policies')
         max_duration = policies.get('maxDurationMinutes')
-        if max_duration is not None and (type(max_duration) is not int or max_duration < 15 or max_duration % 15 or max_duration > 8 * 60):
-            raise validation('policies.maxDurationMinutes must be 15 to 480 in 15-minute steps', 'policies')
+        if max_duration is not None and (type(max_duration) is not int or max_duration < 15 or max_duration % 15 or max_duration > self.settings.max_duration_minutes):
+            raise validation(f'policies.maxDurationMinutes must be 15 to {self.settings.max_duration_minutes} in 15-minute steps', 'policies')
         roles = policies.get('allowedRoles')
         if roles is not None and (not isinstance(roles, list) or not roles or any(r not in ROLES for r in roles)):
             raise validation(f"policies.allowedRoles must be a non-empty list drawn from: {', '.join(ROLES)}", 'policies')
@@ -371,39 +435,50 @@ class RoomService:
         for flag in ('requiresApproval', 'checkInRequired'):
             if flag in policies and not isinstance(policies[flag], bool):
                 raise validation(f'policies.{flag} must be true or false', 'policies')
-        return {'name': name.strip(), 'floor': floor, 'capacity': capacity, 'equipment': list(dict.fromkeys(equipment)),
+        return {'name': name.strip(), 'floor': floor, 'capacity': capacity, 'size_m2': size, 'notes': notes.strip(), 'equipment': list(dict.fromkeys(equipment)),
                 'accessibility': list(dict.fromkeys(accessibility)),
                 'max_duration_min': None if max_duration in (None, self.settings.max_duration_minutes) else max_duration,
                 'requires_approval': int(policies.get('requiresApproval', False)), 'allowed_roles': json.dumps(roles) if roles else None,
-                'buffer_min': buffer, 'check_in_required': int(policies.get('checkInRequired', True))}
+                'buffer_min': buffer, 'check_in_required': int(policies.get('checkInRequired', True)),
+                'active_from': span['activeFrom'], 'active_to': span['activeTo'], 'bookable': int(bookable)}
+
+    @staticmethod
+    def _require_floor(connection, building_id, floor):
+        """ROOM-09: a room is on one of its building's floors, and not on a removed one."""
+        if connection.execute('SELECT 1 FROM floors WHERE building_id = ? AND id = ? AND active = 1', (building_id, floor)).fetchone() is None:
+            raise rule('UNKNOWN_FLOOR', f'This building has no floor {floor}; add the floor first', [{'field': 'floor'}])
 
     def create_room(self, actor, payload):
         from .audit import record
         from .db import new_id
-        actor.require_admin()
-        unknown = set(payload) - {'id', 'buildingId', 'name', 'floor', 'capacity', 'equipment', 'accessibility', 'policies'}
+        actor.require('rooms')
+        unknown = set(payload) - {'id', 'buildingId', 'name', 'floor', 'capacity', 'sizeM2', 'notes', 'equipment', 'accessibility', 'policies',
+                                  'activeFrom', 'activeTo', 'bookable'}
         if unknown:
             raise unknown_fields(unknown)
         values = self._room_values(payload)
         with self.store.write() as connection:
             building_row(connection, payload.get('buildingId') or '')
+            self._require_floor(connection, payload['buildingId'], values['floor'])
             room_id = payload.get('id') or new_id(connection, 'R', self.settings)
             if not isinstance(room_id, str) or not room_id.startswith('R-') or len(room_id) > 24:
                 raise validation('id must start with "R-" and be at most 24 characters', 'id')
             if connection.execute('SELECT 1 FROM rooms WHERE id = ?', (room_id,)).fetchone():
                 raise conflict('ROOM_EXISTS', 'A room with this ID already exists')
-            connection.execute('INSERT INTO rooms VALUES (?,?,?,?,?,?,?,?,?,?,?,?,1)',
+            connection.execute('INSERT INTO rooms VALUES (?,?,?,?,?,?,?,?,?,?,?,?,1,?,?,?,?,?)',
                                (room_id, payload['buildingId'], values['name'], values['floor'], values['capacity'],
                                 json.dumps(values['equipment']), json.dumps(values['accessibility']), values['max_duration_min'],
-                                values['requires_approval'], values['allowed_roles'], values['buffer_min'], values['check_in_required']))
+                                values['requires_approval'], values['allowed_roles'], values['buffer_min'], values['check_in_required'],
+                                values['size_m2'], values['notes'], values['active_from'], values['active_to'], values['bookable']))
             room = room_json(room_row(connection, room_id), self.settings)
             record(connection, self.settings, actor, 'ROOM_CREATED', 'room', room_id, None, room)
             return room
 
-    def update_room(self, actor, room_id, payload, confirm=False):
+    def update_room(self, actor, room_id, payload, confirm=False, cancel_outside=False):
         from .audit import record
-        actor.require_admin()
-        unknown = set(payload) - {'name', 'floor', 'capacity', 'equipment', 'accessibility', 'policies'}
+        from .waitlist import settle_waitlist
+        actor.require('rooms')
+        unknown = set(payload) - {'name', 'floor', 'capacity', 'sizeM2', 'notes', 'equipment', 'accessibility', 'policies', 'activeFrom', 'activeTo', 'bookable'}
         if unknown:
             raise unknown_fields(unknown)
         if not payload:
@@ -416,6 +491,8 @@ class RoomService:
             if row['max_duration_min'] is None:
                 current['policies'].pop('maxDurationMinutes')
             values = self._room_values(payload, current)
+            if values['floor'] != row['floor']:
+                self._require_floor(connection, row['building_id'], values['floor'])
             if values['capacity'] < row['capacity']:
                 now_local = self.settings.clock.local(row['time_zone'])
                 too_big = [r['id'] for r in connection.execute(
@@ -425,32 +502,53 @@ class RoomService:
                     raise conflict('CAPACITY_BELOW_BOOKINGS',
                                    f"{len(too_big)} future booking(s) have more attendees than {values['capacity']}; repeat with confirm=true to proceed",
                                    [{'bookingId': b} for b in too_big])
+            outside = [b for b in self._upcoming(connection, row)
+                       if not within_dates(values, date_type.fromisoformat(b['date']))]
+            if outside and not cancel_outside:                                                   # ROOM-10: listed first, never silently
+                raise conflict('BOOKINGS_OUTSIDE_DATES',
+                               f"{len(outside)} future booking(s) fall outside these dates; repeat with cancelOutside=true to cancel them",
+                               [{'bookingId': b['id'], 'date': b['date'], 'start': to_text(b['start_min']), 'end': to_text(b['end_min'])} for b in outside])
             connection.execute('UPDATE rooms SET name=?, floor=?, capacity=?, equipment=?, accessibility=?, max_duration_min=?, '
-                               'requires_approval=?, allowed_roles=?, buffer_min=?, check_in_required=? WHERE id=?',
+                               'requires_approval=?, allowed_roles=?, buffer_min=?, check_in_required=?, size_m2=?, notes=?, '
+                               'active_from=?, active_to=?, bookable=? WHERE id=?',
                                (values['name'], values['floor'], values['capacity'], json.dumps(values['equipment']),
                                 json.dumps(values['accessibility']), values['max_duration_min'], values['requires_approval'],
-                                values['allowed_roles'], values['buffer_min'], values['check_in_required'], room_id))
-            after = room_json(room_row(connection, room_id), self.settings)
-            record(connection, self.settings, actor, 'ROOM_UPDATED', 'room', room_id, before, after)
+                                values['allowed_roles'], values['buffer_min'], values['check_in_required'],
+                                values['size_m2'], values['notes'], values['active_from'], values['active_to'], values['bookable'], room_id))
+            updated = room_row(connection, room_id)
+            after = room_json(updated, self.settings)
+            cancelled = self._cancel_all(connection, actor, outside, 'ROOM_DATES_CHANGED', f"Room {after['name']} can only be booked {dates_text(updated)}")
+            record(connection, self.settings, actor, 'ROOM_UPDATED', 'room', room_id, before, after | ({'cancelledBookings': cancelled} if cancelled else {}))
+            if any(before[k] != after[k] for k in ('activeFrom', 'activeTo', 'bookable')):
+                settle_waitlist(connection, self.settings, actor, updated)
             return after
+
+    def _upcoming(self, connection, room):
+        """Bookings of a room that have not started and still stand; a meeting under way is never touched."""
+        now_local = self.settings.clock.local(room['time_zone'])
+        return [b for b in connection.execute("SELECT * FROM bookings WHERE room_id = ? AND status IN ('pending','active') "
+                                              "ORDER BY date, start_min", (room['id'],)).fetchall()
+                if local_dt(b['date'], b['start_min']) > now_local]
+
+    def _cancel_all(self, connection, actor, bookings, reason, note):
+        from .bookings import system_cancel
+        for b in bookings:
+            system_cancel(connection, self.settings, actor, b, reason, note)
+        return [b['id'] for b in bookings]
 
     def set_active(self, actor, room_id, active):
         from .audit import record
-        from .bookings import system_cancel
-        actor.require_admin()
+        from .waitlist import settle_waitlist
+        actor.require('rooms')
         with self.store.write() as connection:
             row = room_row(connection, room_id)
             if bool(row['active']) == active:
                 return {'room': room_json(row, self.settings), 'cancelledBookings': []}
-            cancelled = []
-            if not active:
-                now_local = self.settings.clock.local(row['time_zone'])
-                for b in connection.execute("SELECT * FROM bookings WHERE room_id = ? AND status IN ('pending','active') "
-                                            "ORDER BY date, start_min", (room_id,)).fetchall():
-                    if local_dt(b['date'], b['start_min']) > now_local:
-                        system_cancel(connection, self.settings, actor, b, 'ROOM_DEACTIVATED', f"Room {row['name']} was taken out of service")
-                        cancelled.append(b['id'])
+            # The room changes first, so that the slots freed below are not offered to the waitlist.
             connection.execute('UPDATE rooms SET active = ? WHERE id = ?', (int(active), room_id))
+            cancelled = [] if active else self._cancel_all(connection, actor, self._upcoming(connection, row), 'ROOM_DEACTIVATED',
+                                                           f"Room {row['name']} was taken out of service")
             record(connection, self.settings, actor, 'ROOM_ACTIVATED' if active else 'ROOM_DEACTIVATED', 'room', room_id,
                    {'active': not active}, {'active': active, 'cancelledBookings': cancelled})
+            settle_waitlist(connection, self.settings, actor, room_row(connection, room_id))
             return {'room': room_json(room_row(connection, room_id), self.settings), 'cancelledBookings': cancelled}

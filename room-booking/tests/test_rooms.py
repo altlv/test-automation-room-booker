@@ -18,7 +18,8 @@ def test_room08_seeded_rooms_keep_ids_and_capacities(ada):
 def test_room02_buildings_have_time_zones_and_opening_hours(ada):
     buildings = {b['id']: b for b in ada.get('/buildings').json()['buildings']}
     assert {k: v['timeZone'] for k, v in buildings.items()} == {'B-HQ': 'Europe/Berlin', 'B-NORTH': 'Europe/Helsinki', 'B-WEST': 'Europe/London'}
-    assert buildings['B-WEST']['openingHours']['fri'] == ['07:00', '15:00'] and buildings['B-HQ']['openingHours']['sat'] is None
+    for b in buildings.values():                                                       # ROOM-07: 07:00-21:30 on open days
+        assert b['openingHours'] == dict.fromkeys(('mon', 'tue', 'wed', 'thu', 'fri'), ['07:00', '21:30']) | {'sat': None, 'sun': None}
 
 
 def test_srch05_best_fit_order(ada):
@@ -44,6 +45,7 @@ def test_srch02_availability_and_reasons(ada, fran):
     assert rooms['R-MILL']['available'] is True
     only = ids(ada, date=TUESDAY, start='10:30', end='11:30', onlyAvailable='true')
     assert 'R-BOREAL' not in only and 'R-CEDAR' in only
+    fran.patch('/buildings/B-NORTH', json={'openingHours': {'tue': ['08:00', '18:00']}})
     evening = {r['id']: r['unavailableReason'] for r in ada.get('/rooms', params={'date': TUESDAY, 'start': '18:00', 'end': '19:00'}).json()['rooms']}
     assert evening['R-FJORD'] == 'outside-opening-hours' and evening['R-CEDAR'] is None
 
@@ -85,7 +87,7 @@ def test_srch03_schedule_with_bookings_maintenance_and_gaps(ada, fran):
     day = ada.get('/rooms/R-BOREAL/schedule', params={'date': TUESDAY}).json()
     assert [(b['start'], b['end']) for b in day['bookings']] == [('09:00', '10:00'), ('10:00', '11:30')]
     assert [m['reason'] for m in day['maintenance']] == ['Screen repair']
-    assert day['free'] == [{'start': '07:00', 'end': '09:00'}, {'start': '11:30', 'end': '13:00'}, {'start': '14:00', 'end': '20:00'}]
+    assert day['free'] == [{'start': '07:00', 'end': '09:00'}, {'start': '11:30', 'end': '13:00'}, {'start': '14:00', 'end': '21:30'}]
     weekend = ada.get('/rooms/R-BOREAL/schedule', params={'date': SATURDAY}).json()
     assert weekend['openingHours'] is None and weekend['free'] == []
     assert_error(ada.get('/rooms/R-BOREAL/schedule', params={'date': 'tomorrow'}), 400, 'VALIDATION_ERROR')

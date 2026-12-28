@@ -867,8 +867,11 @@
                               "BOOKING_RELEASED",
                               "BOOKING_REMINDER",
                               "WAITLIST_OFFER",
+                              "WAITLIST_CHANGED",
                               "SUPPORT_NEW",
-                              "SUPPORT_REPLY"
+                              "SUPPORT_REPLY",
+                              "PERMISSIONS_CHANGED",
+                              "PASSWORD_RESET"
                             ]
                           },
                           "enabled": {
@@ -954,8 +957,11 @@
                               "BOOKING_RELEASED",
                               "BOOKING_REMINDER",
                               "WAITLIST_OFFER",
+                              "WAITLIST_CHANGED",
                               "SUPPORT_NEW",
-                              "SUPPORT_REPLY"
+                              "SUPPORT_REPLY",
+                              "PERMISSIONS_CHANGED",
+                              "PASSWORD_RESET"
                             ]
                           },
                           "enabled": {
@@ -1460,6 +1466,16 @@
               "type": "string",
               "title": "Building Id"
             }
+          },
+          {
+            "name": "cancelOutside",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Canceloutside"
+            }
           }
         ],
         "requestBody": {
@@ -1495,6 +1511,437 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Building"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (any 4xx or 5xx)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/settings": {
+      "get": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "The booking rules, their defaults and allowed values",
+        "operationId": "get_settings_api_v1_settings_get",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "rules": {
+                      "type": "object",
+                      "properties": {
+                        "maxDurationMinutes": {
+                          "type": "integer"
+                        },
+                        "horizonDays": {
+                          "type": "integer"
+                        },
+                        "approvalAbove": {
+                          "type": "integer"
+                        },
+                        "quotaActiveBookings": {
+                          "type": "integer"
+                        },
+                        "quotaDailyMinutes": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "approvalAbove",
+                        "horizonDays",
+                        "maxDurationMinutes",
+                        "quotaActiveBookings",
+                        "quotaDailyMinutes"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "defaults": {
+                      "type": "object",
+                      "properties": {
+                        "maxDurationMinutes": {
+                          "type": "integer"
+                        },
+                        "horizonDays": {
+                          "type": "integer"
+                        },
+                        "approvalAbove": {
+                          "type": "integer"
+                        },
+                        "quotaActiveBookings": {
+                          "type": "integer"
+                        },
+                        "quotaDailyMinutes": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "approvalAbove",
+                        "horizonDays",
+                        "maxDurationMinutes",
+                        "quotaActiveBookings",
+                        "quotaDailyMinutes"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "limits": {
+                      "type": "object",
+                      "properties": {
+                        "maxDurationMinutes": {
+                          "type": "object",
+                          "properties": {
+                            "min": {
+                              "type": "integer"
+                            },
+                            "max": {
+                              "type": "integer"
+                            },
+                            "step": {
+                              "type": "integer"
+                            }
+                          },
+                          "required": [
+                            "max",
+                            "min",
+                            "step"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "horizonDays": {
+                          "type": "object",
+                          "properties": {
+                            "min": {
+                              "type": "integer"
+                            },
+                            "max": {
+                              "type": "integer"
+                            },
+                            "step": {
+                              "type": "integer"
+                            }
+                          },
+                          "required": [
+                            "max",
+                            "min",
+                            "step"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "approvalAbove": {
+                          "type": "object",
+                          "properties": {
+                            "min": {
+                              "type": "integer"
+                            },
+                            "max": {
+                              "type": "integer"
+                            },
+                            "step": {
+                              "type": "integer"
+                            }
+                          },
+                          "required": [
+                            "max",
+                            "min",
+                            "step"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "quotaActiveBookings": {
+                          "type": "object",
+                          "properties": {
+                            "min": {
+                              "type": "integer"
+                            },
+                            "max": {
+                              "type": "integer"
+                            },
+                            "step": {
+                              "type": "integer"
+                            }
+                          },
+                          "required": [
+                            "max",
+                            "min",
+                            "step"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "quotaDailyMinutes": {
+                          "type": "object",
+                          "properties": {
+                            "min": {
+                              "type": "integer"
+                            },
+                            "max": {
+                              "type": "integer"
+                            },
+                            "step": {
+                              "type": "integer"
+                            }
+                          },
+                          "required": [
+                            "max",
+                            "min",
+                            "step"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "approvalAbove",
+                        "horizonDays",
+                        "maxDurationMinutes",
+                        "quotaActiveBookings",
+                        "quotaDailyMinutes"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "defaults",
+                    "limits",
+                    "rules"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (any 4xx or 5xx)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "Change booking rules while the app runs; null restores the default",
+        "operationId": "update_settings_api_v1_settings_patch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "type": "object",
+                "title": "Body",
+                "examples": [
+                  {
+                    "horizonDays": 90
+                  }
+                ]
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "rules": {
+                      "type": "object",
+                      "properties": {
+                        "maxDurationMinutes": {
+                          "type": "integer"
+                        },
+                        "horizonDays": {
+                          "type": "integer"
+                        },
+                        "approvalAbove": {
+                          "type": "integer"
+                        },
+                        "quotaActiveBookings": {
+                          "type": "integer"
+                        },
+                        "quotaDailyMinutes": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "approvalAbove",
+                        "horizonDays",
+                        "maxDurationMinutes",
+                        "quotaActiveBookings",
+                        "quotaDailyMinutes"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "defaults": {
+                      "type": "object",
+                      "properties": {
+                        "maxDurationMinutes": {
+                          "type": "integer"
+                        },
+                        "horizonDays": {
+                          "type": "integer"
+                        },
+                        "approvalAbove": {
+                          "type": "integer"
+                        },
+                        "quotaActiveBookings": {
+                          "type": "integer"
+                        },
+                        "quotaDailyMinutes": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "approvalAbove",
+                        "horizonDays",
+                        "maxDurationMinutes",
+                        "quotaActiveBookings",
+                        "quotaDailyMinutes"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "limits": {
+                      "type": "object",
+                      "properties": {
+                        "maxDurationMinutes": {
+                          "type": "object",
+                          "properties": {
+                            "min": {
+                              "type": "integer"
+                            },
+                            "max": {
+                              "type": "integer"
+                            },
+                            "step": {
+                              "type": "integer"
+                            }
+                          },
+                          "required": [
+                            "max",
+                            "min",
+                            "step"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "horizonDays": {
+                          "type": "object",
+                          "properties": {
+                            "min": {
+                              "type": "integer"
+                            },
+                            "max": {
+                              "type": "integer"
+                            },
+                            "step": {
+                              "type": "integer"
+                            }
+                          },
+                          "required": [
+                            "max",
+                            "min",
+                            "step"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "approvalAbove": {
+                          "type": "object",
+                          "properties": {
+                            "min": {
+                              "type": "integer"
+                            },
+                            "max": {
+                              "type": "integer"
+                            },
+                            "step": {
+                              "type": "integer"
+                            }
+                          },
+                          "required": [
+                            "max",
+                            "min",
+                            "step"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "quotaActiveBookings": {
+                          "type": "object",
+                          "properties": {
+                            "min": {
+                              "type": "integer"
+                            },
+                            "max": {
+                              "type": "integer"
+                            },
+                            "step": {
+                              "type": "integer"
+                            }
+                          },
+                          "required": [
+                            "max",
+                            "min",
+                            "step"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "quotaDailyMinutes": {
+                          "type": "object",
+                          "properties": {
+                            "min": {
+                              "type": "integer"
+                            },
+                            "max": {
+                              "type": "integer"
+                            },
+                            "step": {
+                              "type": "integer"
+                            }
+                          },
+                          "required": [
+                            "max",
+                            "min",
+                            "step"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "approvalAbove",
+                        "horizonDays",
+                        "maxDurationMinutes",
+                        "quotaActiveBookings",
+                        "quotaDailyMinutes"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "defaults",
+                    "limits",
+                    "rules"
+                  ],
+                  "additionalProperties": false
                 }
               }
             }
@@ -1807,6 +2254,205 @@
         }
       }
     },
+    "/api/v1/floors": {
+      "get": {
+        "tags": [
+          "floors"
+        ],
+        "summary": "List Floors",
+        "operationId": "list_floors_api_v1_floors_get",
+        "parameters": [
+          {
+            "name": "buildingId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Buildingid"
+            }
+          },
+          {
+            "name": "includeRemoved",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Includeremoved"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "floors": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Floor"
+                      }
+                    }
+                  },
+                  "required": [
+                    "floors"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (any 4xx or 5xx)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/buildings/{building_id}/floors": {
+      "post": {
+        "tags": [
+          "floors"
+        ],
+        "summary": "Create Floor",
+        "operationId": "create_floor_api_v1_buildings__building_id__floors_post",
+        "parameters": [
+          {
+            "name": "building_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Building Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true,
+                "examples": [
+                  {
+                    "id": 5,
+                    "name": "Library"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Floor"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (any 4xx or 5xx)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/buildings/{building_id}/floors/{floor_id}": {
+      "patch": {
+        "tags": [
+          "floors"
+        ],
+        "summary": "Rename, remove (active: false) or restore (active: true)",
+        "operationId": "update_floor_api_v1_buildings__building_id__floors__floor_id__patch",
+        "parameters": [
+          {
+            "name": "building_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Building Id"
+            }
+          },
+          {
+            "name": "floor_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Floor Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true,
+                "examples": [
+                  {
+                    "name": "Library and quiet zone"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Floor"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (any 4xx or 5xx)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/rooms": {
       "get": {
         "tags": [
@@ -1967,6 +2613,25 @@
               "default": false,
               "title": "Includeinactive"
             }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 80
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Part of a name or title; small typing mistakes are forgiven when nothing matches exactly (SRCH-08)",
+              "title": "Q"
+            },
+            "description": "Part of a name or title; small typing mistakes are forgiven when nothing matches exactly (SRCH-08)"
           }
         ],
         "responses": {
@@ -1982,6 +2647,9 @@
                       "items": {
                         "$ref": "#/components/schemas/Room"
                       }
+                    },
+                    "similar": {
+                      "type": "boolean"
                     },
                     "suggestions": {
                       "type": "array",
@@ -2030,7 +2698,8 @@
                     }
                   },
                   "required": [
-                    "rooms"
+                    "rooms",
+                    "similar"
                   ],
                   "additionalProperties": false
                 }
@@ -2069,6 +2738,11 @@
                     "name": "Harbour",
                     "floor": 4,
                     "capacity": 6,
+                    "sizeM2": 20,
+                    "notes": "Quiet side of the building",
+                    "activeFrom": "2027-02-01",
+                    "activeTo": "2027-12-31",
+                    "bookable": true,
                     "equipment": [
                       "screen"
                     ],
@@ -2170,6 +2844,16 @@
               "default": false,
               "title": "Confirm"
             }
+          },
+          {
+            "name": "cancelOutside",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Canceloutside"
+            }
           }
         ],
         "requestBody": {
@@ -2182,6 +2866,8 @@
                 "examples": [
                   {
                     "capacity": 6,
+                    "activeFrom": "2027-02-01",
+                    "bookable": true,
                     "policies": {
                       "bufferMinutes": 10
                     }
@@ -3007,6 +3693,25 @@
               ],
               "title": "Cursor"
             }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 80
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Part of a name or title; small typing mistakes are forgiven when nothing matches exactly (SRCH-08)",
+              "title": "Q"
+            },
+            "description": "Part of a name or title; small typing mistakes are forgiven when nothing matches exactly (SRCH-08)"
           }
         ],
         "responses": {
@@ -3035,12 +3740,20 @@
                     },
                     "total": {
                       "type": "integer"
+                    },
+                    "unfilteredTotal": {
+                      "type": "integer"
+                    },
+                    "similar": {
+                      "type": "boolean"
                     }
                   },
                   "required": [
                     "bookings",
                     "nextCursor",
-                    "total"
+                    "similar",
+                    "total",
+                    "unfilteredTotal"
                   ],
                   "additionalProperties": false
                 }
@@ -3471,7 +4184,7 @@
         "tags": [
           "check-in"
         ],
-        "summary": "End a checked-in meeting early",
+        "summary": "End a meeting that has started sooner than booked",
         "operationId": "end_early_api_v1_bookings__booking_id__end_post",
         "parameters": [
           {
@@ -4049,6 +4762,150 @@
       }
     },
     "/api/v1/waitlist": {
+      "get": {
+        "tags": [
+          "waitlist"
+        ],
+        "summary": "Everyone's entries, for facility admins and auditors (BR-25)",
+        "operationId": "list_waitlist_api_v1_waitlist_get",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Comma-separated statuses",
+              "title": "Status"
+            },
+            "description": "Comma-separated statuses"
+          },
+          {
+            "name": "buildingId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Buildingid"
+            }
+          },
+          {
+            "name": "contact",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Contact"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "entries": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/WaitlistEntry"
+                      }
+                    },
+                    "nextCursor": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "total": {
+                      "type": "integer"
+                    },
+                    "unfilteredTotal": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "entries",
+                    "nextCursor",
+                    "total",
+                    "unfilteredTotal"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (any 4xx or 5xx)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
       "post": {
         "tags": [
           "waitlist"
@@ -4056,12 +4913,12 @@
         "summary": "Join Waitlist",
         "operationId": "join_waitlist_api_v1_waitlist_post",
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "additionalProperties": true,
                 "type": "object",
-                "title": "Body",
+                "additionalProperties": true,
                 "examples": [
                   {
                     "roomId": "R-CEDAR",
@@ -4069,11 +4926,11 @@
                     "start": "10:00",
                     "end": "11:00"
                   }
-                ]
+                ],
+                "title": "Body"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "201": {
@@ -4086,6 +4943,105 @@
               }
             }
           },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WaitlistEntry"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (any 4xx or 5xx)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/waitlist/{entry_id}": {
+      "patch": {
+        "tags": [
+          "waitlist"
+        ],
+        "summary": "Change the date, time or contact person of a waiting entry (admins)",
+        "operationId": "update_waitlist_api_v1_waitlist__entry_id__patch",
+        "parameters": [
+          {
+            "name": "entry_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Entry Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true,
+                "examples": [
+                  {
+                    "userId": "U-ADA"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WaitlistEntry"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (any 4xx or 5xx)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "waitlist"
+        ],
+        "summary": "Leave Waitlist",
+        "operationId": "leave_waitlist_api_v1_waitlist__entry_id__delete",
+        "parameters": [
+          {
+            "name": "entry_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Entry Id"
+            }
+          }
+        ],
+        "responses": {
           "200": {
             "description": "Success",
             "content": {
@@ -4153,48 +5109,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Booking"
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "Error (any 4xx or 5xx)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/waitlist/{entry_id}": {
-      "delete": {
-        "tags": [
-          "waitlist"
-        ],
-        "summary": "Leave Waitlist",
-        "operationId": "leave_waitlist_api_v1_waitlist__entry_id__delete",
-        "parameters": [
-          {
-            "name": "entry_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Entry Id"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WaitlistEntry"
                 }
               }
             }
@@ -4476,13 +5390,17 @@
                     },
                     "hiddenClosed": {
                       "type": "integer"
+                    },
+                    "unfilteredTotal": {
+                      "type": "integer"
                     }
                   },
                   "required": [
                     "hiddenClosed",
                     "nextCursor",
                     "requests",
-                    "total"
+                    "total",
+                    "unfilteredTotal"
                   ],
                   "additionalProperties": false
                 }
@@ -5383,6 +6301,24 @@
             }
           },
           {
+            "name": "category",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Comma-separated categories, see /audit/event-types",
+              "title": "Category"
+            },
+            "description": "Comma-separated categories, see /audit/event-types"
+          },
+          {
             "name": "action",
             "in": "query",
             "required": false,
@@ -5473,12 +6409,16 @@
                     },
                     "total": {
                       "type": "integer"
+                    },
+                    "unfilteredTotal": {
+                      "type": "integer"
                     }
                   },
                   "required": [
                     "entries",
                     "nextCursor",
-                    "total"
+                    "total",
+                    "unfilteredTotal"
                   ],
                   "additionalProperties": false
                 }
@@ -5486,6 +6426,118 @@
               "text/csv": {
                 "schema": {
                   "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (any 4xx or 5xx)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/audit/event-types": {
+      "get": {
+        "tags": [
+          "audit"
+        ],
+        "summary": "The categories of events, and the actions in each (AUD-05)",
+        "operationId": "audit_event_types_api_v1_audit_event_types_get",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "categories": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "enum": [
+                              "bookings",
+                              "waitlist",
+                              "rooms",
+                              "accounts",
+                              "security",
+                              "support",
+                              "configuration",
+                              "system"
+                            ]
+                          },
+                          "actions": {
+                            "type": "array",
+                            "items": {
+                              "enum": [
+                                "BOOKING_APPROVED",
+                                "BOOKING_CANCELLED",
+                                "BOOKING_CHECKED_IN",
+                                "BOOKING_CREATED",
+                                "BOOKING_ENDED_EARLY",
+                                "BOOKING_REJECTED",
+                                "BOOKING_RELEASED",
+                                "BOOKING_UPDATED",
+                                "BUILDING_UPDATED",
+                                "CLOSURE_CREATED",
+                                "CLOSURE_DELETED",
+                                "CONFIGURATION_CHANGED",
+                                "DATA_ANONYMIZED",
+                                "FEED_TOKEN_REGENERATED",
+                                "FLOOR_CREATED",
+                                "FLOOR_REMOVED",
+                                "FLOOR_RESTORED",
+                                "FLOOR_UPDATED",
+                                "LOGIN",
+                                "LOGIN_FAILED",
+                                "MAINTENANCE_ADDED",
+                                "MAINTENANCE_REMOVED",
+                                "PASSWORD_CHANGED",
+                                "ROOM_ACTIVATED",
+                                "ROOM_CREATED",
+                                "ROOM_DEACTIVATED",
+                                "ROOM_UPDATED",
+                                "SERIES_CREATED",
+                                "SUPPORT_CLOSED",
+                                "SUPPORT_CREATED",
+                                "SUPPORT_REOPENED",
+                                "SUPPORT_REPLIED",
+                                "TEST_SESSION",
+                                "TOKEN_CREATED",
+                                "TOKEN_REVOKED",
+                                "USER_CREATED",
+                                "USER_UPDATED",
+                                "WAITLIST_CLAIMED",
+                                "WAITLIST_CLOSED",
+                                "WAITLIST_JOINED",
+                                "WAITLIST_LEFT",
+                                "WAITLIST_OFFER_WITHDRAWN",
+                                "WAITLIST_UPDATED"
+                              ]
+                            }
+                          }
+                        },
+                        "required": [
+                          "actions",
+                          "id"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "categories"
+                  ],
+                  "additionalProperties": false
                 }
               }
             }
@@ -6221,6 +7273,45 @@
             "items": {
               "$ref": "#/components/schemas/UserRef"
             }
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "floors",
+                "rooms",
+                "closures",
+                "waitlist",
+                "bookings",
+                "approvals",
+                "support",
+                "reports",
+                "audit",
+                "settings"
+              ]
+            }
+          },
+          "lastSignInAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\+00:00$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lockedUntil": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\+00:00$"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -6429,6 +7520,38 @@
         ],
         "additionalProperties": false
       },
+      "Floor": {
+        "type": "object",
+        "properties": {
+          "buildingId": {
+            "type": "string"
+          },
+          "buildingName": {
+            "type": "string"
+          },
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "roomCount": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "active",
+          "buildingId",
+          "buildingName",
+          "id",
+          "name",
+          "roomCount"
+        ],
+        "additionalProperties": false
+      },
       "Room": {
         "type": "object",
         "properties": {
@@ -6450,8 +7573,24 @@
           "floor": {
             "type": "integer"
           },
+          "floorName": {
+            "type": "string"
+          },
           "capacity": {
             "type": "integer"
+          },
+          "sizeM2": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "notes": {
+            "type": "string"
           },
           "equipment": {
             "type": "array",
@@ -6471,13 +7610,48 @@
           "active": {
             "type": "boolean"
           },
+          "activeFrom": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "activeTo": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "bookable": {
+            "type": "boolean"
+          },
           "available": {
             "type": "boolean"
           },
           "unavailableReason": {
             "anyOf": [
               {
-                "type": "string"
+                "enum": [
+                  "inactive",
+                  "outside-dates",
+                  "not-bookable",
+                  "closed-day",
+                  "outside-opening-hours",
+                  "closure",
+                  "past",
+                  "maintenance",
+                  "booked"
+                ]
               },
               {
                 "type": "null"
@@ -6488,14 +7662,20 @@
         "required": [
           "accessibility",
           "active",
+          "activeFrom",
+          "activeTo",
+          "bookable",
           "buildingId",
           "buildingName",
           "capacity",
           "equipment",
           "floor",
+          "floorName",
           "id",
           "name",
+          "notes",
           "policies",
+          "sizeM2",
           "timeZone"
         ],
         "additionalProperties": false
@@ -6529,6 +7709,15 @@
           },
           "createdBy": {
             "type": "string"
+          },
+          "createdByName": {
+            "type": "string"
+          },
+          "started": {
+            "type": "boolean"
+          },
+          "over": {
+            "type": "boolean"
           },
           "attendeeCount": {
             "type": "integer"
@@ -6708,6 +7897,7 @@
           "checkedInAt",
           "createdAt",
           "createdBy",
+          "createdByName",
           "date",
           "decidedAt",
           "decidedBy",
@@ -6715,12 +7905,14 @@
           "id",
           "organizerAlias",
           "organizerId",
+          "over",
           "private",
           "releasedAt",
           "roomId",
           "roomName",
           "seriesId",
           "start",
+          "started",
           "status",
           "timeZone",
           "updatedAt",
@@ -6895,6 +8087,20 @@
               }
             ]
           },
+          "unavailableReason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "inactive",
+                  "outside-dates",
+                  "not-bookable"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "bookings": {
             "type": "array",
             "items": {
@@ -7002,7 +8208,8 @@
           "free",
           "maintenance",
           "openingHours",
-          "room"
+          "room",
+          "unavailableReason"
         ],
         "additionalProperties": false
       },
@@ -7016,16 +8223,15 @@
             "type": "string"
           },
           "roomName": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ]
+            "type": "string"
+          },
+          "buildingId": {
+            "type": "string"
           },
           "userId": {
+            "type": "string"
+          },
+          "contactName": {
             "type": "string"
           },
           "date": {
@@ -7080,6 +8286,8 @@
         },
         "required": [
           "bookingId",
+          "buildingId",
+          "contactName",
           "createdAt",
           "date",
           "end",
@@ -7114,8 +8322,11 @@
               "BOOKING_RELEASED",
               "BOOKING_REMINDER",
               "WAITLIST_OFFER",
+              "WAITLIST_CHANGED",
               "SUPPORT_NEW",
-              "SUPPORT_REPLY"
+              "SUPPORT_REPLY",
+              "PERMISSIONS_CHANGED",
+              "PASSWORD_RESET"
             ]
           },
           "bookingId": {
@@ -7334,9 +8545,94 @@
           "actor": {
             "type": "string"
           },
+          "actorName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "via": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "requestId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "category": {
+            "enum": [
+              "bookings",
+              "waitlist",
+              "rooms",
+              "accounts",
+              "security",
+              "support",
+              "configuration",
+              "system"
+            ]
+          },
           "action": {
-            "type": "string",
-            "pattern": "^[A-Z][A-Z_]*$"
+            "enum": [
+              "BOOKING_APPROVED",
+              "BOOKING_CANCELLED",
+              "BOOKING_CHECKED_IN",
+              "BOOKING_CREATED",
+              "BOOKING_ENDED_EARLY",
+              "BOOKING_REJECTED",
+              "BOOKING_RELEASED",
+              "BOOKING_UPDATED",
+              "BUILDING_UPDATED",
+              "CLOSURE_CREATED",
+              "CLOSURE_DELETED",
+              "CONFIGURATION_CHANGED",
+              "DATA_ANONYMIZED",
+              "FEED_TOKEN_REGENERATED",
+              "FLOOR_CREATED",
+              "FLOOR_REMOVED",
+              "FLOOR_RESTORED",
+              "FLOOR_UPDATED",
+              "LOGIN",
+              "LOGIN_FAILED",
+              "MAINTENANCE_ADDED",
+              "MAINTENANCE_REMOVED",
+              "PASSWORD_CHANGED",
+              "ROOM_ACTIVATED",
+              "ROOM_CREATED",
+              "ROOM_DEACTIVATED",
+              "ROOM_UPDATED",
+              "SERIES_CREATED",
+              "SUPPORT_CLOSED",
+              "SUPPORT_CREATED",
+              "SUPPORT_REOPENED",
+              "SUPPORT_REPLIED",
+              "TEST_SESSION",
+              "TOKEN_CREATED",
+              "TOKEN_REVOKED",
+              "USER_CREATED",
+              "USER_UPDATED",
+              "WAITLIST_CLAIMED",
+              "WAITLIST_CLOSED",
+              "WAITLIST_JOINED",
+              "WAITLIST_LEFT",
+              "WAITLIST_OFFER_WITHDRAWN",
+              "WAITLIST_UPDATED"
+            ]
           },
           "entity": {
             "type": "string"
@@ -7375,12 +8671,16 @@
         "required": [
           "action",
           "actor",
+          "actorName",
           "after",
           "at",
           "before",
+          "category",
           "entity",
           "entityId",
-          "seq"
+          "requestId",
+          "seq",
+          "via"
         ],
         "additionalProperties": false
       },
@@ -7736,6 +9036,45 @@
             "items": {
               "$ref": "#/components/schemas/UserRef"
             }
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "floors",
+                "rooms",
+                "closures",
+                "waitlist",
+                "bookings",
+                "approvals",
+                "support",
+                "reports",
+                "audit",
+                "settings"
+              ]
+            }
+          },
+          "lastSignInAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\+00:00$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lockedUntil": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\+00:00$"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "cancelledBookings": {
             "type": "array",

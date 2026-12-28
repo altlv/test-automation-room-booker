@@ -85,11 +85,11 @@ Click **Book** on a room and fill in the dialog. These are the rules the tour ch
 | Dune (2 seats) for 3 people | Refused: "Dune holds 2 people, 3 requested" |
 | Boreal 10:00–11:00 as Ada, then Boreal 10:30–11:30 as Bo | Ada's is booked; Bo's is refused because the room is taken |
 | Boreal 11:00–12:00 as Bo, right after Ada's | Booked: back-to-back is fine, overlapping is not |
-| Any room from 19:30 to 20:30 | Refused: Harbour HQ closes at 20:00 |
+| Any room from 21:00 to 22:00 | Refused: rooms can be booked from 07:00 to 21:30 |
 | Saturday 9 January | Refused: no bookings at weekends |
 | Ember 16:00–17:00 | Refused: Ember keeps 15 minutes free after the 14:00–16:00 booking for cleaning |
 | Kiln (West Lab) for 3 hours | Refused: Kiln can be booked for 2 hours at most |
-| Ada books another hour after the Boreal booking | Refused: 4 hours a day per person, and Ada already has 3½ |
+| Ada books Boreal for the whole Wednesday, 07:00–21:30, then Dune that day 10:00–11:00 | The whole day is booked; the extra hour is refused, because one person can hold at most one whole day (14½ hours) |
 
 **Try:**
 - The time lists only offer quarter hours. A tester's question: what does the API do with 13:05? (It answers 400,
@@ -156,6 +156,10 @@ Closed requests are hidden until you tick **Show closed requests**:
   so she can't even tell that the request exists.
 - In **Admin → Closures**, close a building for a day that has bookings. They are cancelled and their organizers
   are told why (the app asks you to confirm first).
+- In **Admin → Floors**, try to remove the floor Ember is on. It is refused, and the message names the rooms to move first.
+- In **Admin → Waitlist**, put Bo on the list for a booked slot, then cancel that booking: Bo gets the offer.
+- In **Audit log**, choose an **Event type**, such as *Buildings and rooms*: only that kind is left, also in the CSV.
+  Open **Show** on any row: who did it, signed in how, in which request, and what changed.
 - **Reports**: room use, no-shows and room-size fit, each downloadable as CSV.
 
 ## 7. Watching the record (as Aud)
@@ -165,7 +169,8 @@ anything, and the API refuses Aud's writes too. Admin and the support inbox are 
 
 ![Audit log](docs/tour/10-audit-log.png)
 
-The **Audit log** records every change: who, what and when, with people's names, and can be downloaded as CSV. For
+The **Audit log** records every change: who, what and when, with people's names, and can be downloaded as CSV. Every
+entry belongs to one kind of event (bookings, sign-in and keys, booking rules, ...), which is the first filter. For
 support requests it records the topic and status, never the text of the messages. (In the picture, Fran approved the boardroom booking and answered Bo, and Ada
 cancelled her 1:1. The TEST_SESSION rows are the screenshot script signing in through the test API.)
 
@@ -205,9 +210,11 @@ decided. The notifications they send can be read with **GET /api/v1/test/outbox*
 | My bookings | `#/bookings` | ✔ | ✔ | ✔ | ✔ |
 | Waitlist | `#/waitlist` | ✔ | ✔ | ✔ | |
 | All bookings, Approvals, Reports, Audit log | `#/all`, `#/approvals`, `#/reports`, `#/audit` | | | ✔ | ✔ (read only) |
-| Admin (rooms, closures, users) | `#/admin` | | | ✔ | |
+| Admin (floors, rooms, closures, waitlist, users, configuration) | `#/admin` | | | ✔ | |
 | Support inbox | `#/support` | | | ✔ | |
 | Help and support, Workshop seats, Settings | `#/help`, `#/workshops`, `#/settings` | ✔ | ✔ | ✔ | ✔ |
 
-The pages and their requirements are listed in [REQUIREMENTS.md](REQUIREMENTS.md) (VIEW-01 to VIEW-14). Next: how to
+Fran can give Ada, Bo or Cy single permissions (Admin → Users → Change → May manage); each then also sees the page for it.
+
+The pages and their requirements are listed in [REQUIREMENTS.md](REQUIREMENTS.md) (VIEW-01 to VIEW-16). Next: how to
 automate all this, in [TESTING-GUIDE.md](TESTING-GUIDE.md).

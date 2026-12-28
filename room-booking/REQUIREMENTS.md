@@ -61,7 +61,7 @@ identity provider.
 | --- | --- | --- |
 | **Employee** | Anyone with an account | Search rooms; create, change, cancel and check in to **own** bookings; view others' bookings as busy blocks (title hidden if private) |
 | **Assistant** | Employee with delegation | Everything an employee can, also on behalf of the people who delegated to them |
-| **Facility admin** | Facilities team | Everything; manage buildings, rooms, closures and maintenance; cancel any booking; approve bookings; see reports and the audit log |
+| **Facility admin** | Facilities team | Everything, and can give others single permissions (AUTH-08); manage buildings, rooms, closures and maintenance; cancel any booking; approve bookings; see reports and the audit log |
 | **Auditor** | Compliance, read-only | Read all bookings, reports and the audit log; change nothing |
 | **System** | Scheduled jobs | Release no-shows, send reminders, apply closures |
 
@@ -88,19 +88,19 @@ a convenience; the server refuses every call a role may not make (SEC-API5), so 
 | Help and support (`#/help`) | ✔ own requests | ✔ own requests | ✔ own requests | SUP-01..04: write to the facility team, follow the replies |
 | **All bookings** (`#/all`) | — | ✔ change and cancel any | ✔ read-only | everyone's bookings, filtered by building, dates, organizer, status; removed bookings hidden unless asked |
 | **Approvals** (`#/approvals`) | — | ✔ approve, reject | ✔ read-only | BR-18 |
-| **Admin** (`#/admin`) | — | ✔ | — | rooms and policies, maintenance, closures, users and delegation (ROOM, CLOS, AUTH-06) |
+| **Admin** (`#/admin`) | — | ✔ | — | floors, rooms and policies, maintenance, closures, everyone's waitlist entries, users and delegation (ROOM, CLOS, BR-25, AUTH-06), configuration (CONF). Someone with a permission sees only their sections |
 | **Reports** (`#/reports`) | — | ✔ | ✔ | RPT-01..04 |
 | **Audit log** (`#/audit`) | — | ✔ | ✔ | AUD-03 |
 | **Support inbox** (`#/support`) | — | ✔ reply, close | — | SUP-05..08: every request, filtered by status and topic; closed ones hidden unless asked |
 
 | ID | Requirement | Pri | Status |
 | --- | --- | --- | --- |
-| VIEW-01 | The menu shows exactly the pages of the signed-in role in the table above; a route typed by hand that the role may not use falls back to Find a room. | M | ✅ (checked by hand in the browser as `ada` and `fran`, 19 Dec 2026) |
-| VIEW-02 | Attendee pages show only actions the user may take: Change and Cancel on own and delegators' bookings, Check in also for invited bookings, no Book buttons for auditors. | M | ✅ (checked by hand; the server-side refusals are tested under SEC-API1 and SEC-API5) |
-| VIEW-03 | Facilitators have an All bookings page with filters and paging; auditors see it without any action buttons. | M | ✅ (checked by hand as `fran`) |
+| VIEW-01 | The menu shows exactly the pages of the signed-in role in the table above, plus those a permission opens (AUTH-08); a route typed by hand that the role may not use falls back to Find a room. | M | ✅ (`e2e/tests/roles.spec.ts`: the menu of all five users against the table above, and every page a role may not open) |
+| VIEW-02 | Attendee pages show only actions the user may take: Change and Cancel on own and delegators' bookings, Check in also for invited bookings, no Book buttons for auditors. | M | ✅ (`e2e/tests/roles.spec.ts`; the server-side refusals are tested under SEC-API1 and SEC-API5) |
+| VIEW-03 | Facilitators have an All bookings page with filters and paging; auditors see it without any action buttons. | M | ✅ (`e2e/tests/roles.spec.ts`, `e2e/tests/facilitator-pages.spec.ts`) |
 | VIEW-03a | Removed bookings (cancelled, released, rejected) are kept (soft delete) and hidden on All bookings by default. A note says how many are hidden; "Show removed" (`data-testid=all-show-removed`, kept in the address as `removed=shown`) shows them. Choosing a status shows exactly that status. | M | ✅ (browser-automated: `e2e/tests/removed-filter.spec.ts`, 7 tests, every removed status made through the API) |
 | VIEW-08 | Floor view (`#/floors`): a building's floors stacked in CSS 3D, each room a tile coloured free, booked or not bookable for a chosen slot; a free tile opens the booking dialog. Tiles are buttons with full labels (`data-testid=floor-room`, `data-status`). "Flat view", screens under 640 px and reduced motion show the same buttons without 3D or animation. No library, no canvas. | S | ✅ (browser-automated: `e2e/tests/floors.spec.ts`, 10 tests. Its reduced-motion test found that reduced motion kept the 3D transform; fixed 2026-12-20) |
-| VIEW-04 | Every page an attendee can open works for a user who has never been given extra rights; nothing on it calls an admin-only endpoint. | M | ✅ (checked by hand: no 403 in the console as `ada`) |
+| VIEW-04 | Every page an attendee can open works for a user who has never been given extra rights; nothing on it calls an admin-only endpoint. | M | ✅ (`e2e/tests/roles.spec.ts`: every page of every role, no refused call) |
 | VIEW-09 | The menu never hides pages: at 1024 px and wider every item is visible without scrolling sideways (it wraps to a second line when needed). | S | ✅ (`e2e/tests/explore-fixes.spec.ts`; finding E-06) |
 | VIEW-10 | Every date-time shown to people (notifications, audit log, tokens, support messages) is in office time, the same as the header clock, whatever the browser's own time zone. | M | ✅ (`e2e/tests/explore-fixes.spec.ts` with the browser in Tokyo time; finding E-02) |
 | VIEW-11 | Signing out reloads the page, so nothing of the previous user (drafts, lists, the colleague directory) stays in memory or in the page. | M | ✅ (`e2e/tests/explore-fixes.spec.ts`; finding E-05) |
@@ -108,6 +108,8 @@ a convenience; the server refuses every call a role may not make (SEC-API5), so 
 | VIEW-13 | Check in is offered only while check-in is open (CHK-01); before that, the booking shows when it opens. The API reports `checkInOpen` and `checkInOpensAt` on each booking. | S | ✅ (pytest `test_chk_window_fields`, `e2e/tests/explore-fixes.spec.ts`; finding E-04) |
 | VIEW-14 | The audit log shows people by name, with the user ID kept in a tooltip. | C | ✅ (`e2e/tests/explore-fixes.spec.ts`; finding E-07) |
 | VIEW-15 | Every date field shows and accepts DD/MM/YYYY, whatever the browser's language, with the format in its label (German: TT/MM/JJJJ). While typing, only digits and `/` are kept and the slashes are filled in. A date in any other shape, a day that does not exist, or one before the first allowed day is refused on the page with a clear message, before any request. The API and the WebMCP tools still use ISO dates (YYYY-MM-DD). | S | ✅ (`e2e/tests/dates.spec.ts`, `features/dates.feature`; finding E-15) |
+| VIEW-16 | Every list a facility admin manages (floors, rooms, closures, waitlist, users, all bookings, approvals, support inbox, audit log) says how many entries are shown and how many exist: "Showing 9 of 9". With a filter: "Showing 2 of 9"; when more pages follow, also how many match. The numbers come from the data, and follow the filter. | M | ✅ (`e2e/tests/admin-panels.spec.ts`) |
+| VIEW-17 | From 900 px wide, the menu stands beside the page and stays in view while it scrolls, in groups: Booking, Managing (only for those who manage something) and You. Narrower, it is above the page. | S | ✅ (`e2e/tests/accounts.spec.ts`: 899, 900 and 1 280 px) |
 
 ---
 
@@ -122,7 +124,11 @@ a convenience; the server refuses every call a role may not make (SEC-API5), so 
 | AUTH-03 | Permissions follow the role table in 2.4 and the matrix below. | M | ✅ |
 | AUTH-04 | After 5 failed sign-ins in 15 minutes, the account is locked for 15 minutes. The response does not reveal whether the username exists. | S | ✅ |
 | AUTH-05 | Users can create and revoke personal API tokens for scripts and API tests. A token is shown once and stored only as a hash. | S | ✅ |
-| AUTH-06 | A facility admin can create, deactivate and reactivate accounts and set their role. A deactivated user cannot sign in; their future bookings are cancelled with notification. | S | ✅ |
+| AUTH-06 | A facility admin can create, deactivate and reactivate accounts and set their role. A deactivated user cannot sign in; their future bookings are cancelled with notification, and their waitlist entries are closed, so the next in line gets the offer. | S | ✅ |
+| AUTH-07 | **When somebody leaves:** deactivating an account ends for good what the person held. Their API keys are revoked and their calendar link stops; they are taken off other people's future meetings and those organizers are told (the number of people stays, it is the organizer's to change); nobody books for them any more, and they for nobody. Meetings under way stay as they are, and so do bookings they made for others. Reactivating the account brings none of it back. The audit entry lists what ended, never the keys themselves. | M | ✅ (pytest `tests/test_leavers.py`, `e2e/features/leavers.feature`) |
+| AUTH-08 | **Permissions for one person:** a facility admin may do everything, and can give an employee or assistant single permissions: floors, rooms and maintenance, closures, everyone's waitlist, everyone's bookings, approvals, the support inbox, reports, the audit log, configuration. Each opens exactly what the matrix below lists, in the pages and in the API. Accounts, roles and permissions themselves stay with facility admins, so nobody can give themselves more. Auditors only read and cannot be given any. A change holds at once, is in the audit log, and the person is told (`PERMISSIONS_CHANGED`, cannot be switched off). A new role as auditor or admin, or a deactivated account, ends what was granted. | M | ✅ (pytest `tests/test_permissions.py`, `e2e/tests/permissions.spec.ts`, `e2e/features/permissions.feature`) |
+| AUTH-09 | **Looking after accounts:** Admin → Users names the facility admins, and shows for each account its role, permissions, who may book for the person, the last sign-in and whether it is locked (AUTH-04). A facility admin can make someone an admin, end it, change every account and give a new password. A new password signs the person out everywhere, revokes their API keys, opens a locked account, and the person is told (`PASSWORD_RESET`). The page asks first before making or ending an admin, giving a password or deactivating. Nobody can end their own admin role or account, and there is always at least one admin, also when two admins remove each other at the same moment (`409 LAST_ADMIN`). An auditor cannot book for anyone. | M | ✅ (pytest `tests/test_accounts.py`, `e2e/tests/accounts.spec.ts`, `e2e/features/accounts.feature`) |
+| AUTH-10 | **Rights that change while the page is open:** the menu, the name line and the buttons follow without a reload, with the next thing the person does and within half a minute if they do nothing; the page says that it changed. Somebody on a page or Admin section that was taken away is led off it, and a dialog there closes; anywhere else a dialog stays, with what was typed. Somebody deactivated or given a new password is back at the sign-in page. For this every answer to a signed-in person carries a mark of their rights (`X-Access`); it decides nothing, the server checks every request. | M | ✅ (pytest `tests/test_permissions.py`, `e2e/tests/live-permissions.spec.ts`) |
 
 **Permission matrix**
 
@@ -131,11 +137,19 @@ a convenience; the server refuses every call a role may not make (SEC-API5), so 
 | Search rooms, see schedules | ✔ | ✔ | ✔ | ✔ |
 | Create a booking for self | ✔ | ✔ | ✔ | ✘ |
 | Create a booking for someone else | ✘ | for delegators | ✔ | ✘ |
-| Change or cancel a booking | own | own + delegators' | any | ✘ |
+| Change a booking | own | own + delegators' | any | ✘ |
+| Cancel a booking, or end it sooner | own + those they made | own, delegators' + those they made | any | ✘ |
 | See title of a private booking | own, or invited as attendee | own + delegators' | ✔ | ✔ |
-| Manage rooms, closures, users | ✘ | ✘ | ✔ | ✘ |
-| Approve bookings | ✘ | ✘ | ✔ | ✘ |
-| Reports, audit log | ✘ | ✘ | ✔ | ✔ |
+| Manage floors (`floors`) | with permission | with permission | ✔ | ✘ |
+| Manage rooms and maintenance (`rooms`) | with permission | with permission | ✔ | ✘ |
+| Manage closures (`closures`) | with permission | with permission | ✔ | ✘ |
+| Manage everyone's waitlist entries (`waitlist`), without booking for others | with permission | with permission | ✔ | reads |
+| See, change and cancel anyone's bookings, book for anyone, see private titles (`bookings`) | with permission | with permission | ✔ | reads |
+| Answer, close and reopen support requests (`support`) | with permission | with permission | ✔ | ✘ |
+| Change booking rules, buildings and opening hours (`settings`) | with permission | with permission | ✔ | reads |
+| Manage accounts, roles and permissions | ✘ | ✘ | ✔ | ✘ |
+| Approve or reject bookings, and see the private titles of those waiting (`approvals`) | with permission | with permission | ✔ | reads the list |
+| Reports (`reports`), audit log (`audit`) | with permission | with permission | ✔ | ✔ |
 
 **Acceptance criteria**
 
@@ -148,19 +162,36 @@ a convenience; the server refuses every call a role may not make (SEC-API5), so 
 
 | ID | Requirement | Pri | Status |
 | --- | --- | --- | --- |
-| ROOM-01 | The system holds rooms with ID, name, floor, capacity and equipment. | M | ✅ |
+| ROOM-01 | Facility admins manage rooms: create, read, change and take out of service. A room has an ID, building, name, floor (one of the building's floors), number of seats, size in whole square metres (optional), equipment and notes (optional, up to 500 characters). Everyone who can search sees floor, size and notes. | M | ✅ (pytest `tests/test_owner_rules.py`, `e2e/tests/admin-panels.spec.ts`) |
 | ROOM-02 | Rooms belong to a building. A building has a name, address and IANA time zone, and its own opening hours per weekday. | S | ✅ |
 | ROOM-03 | Rooms have accessibility attributes: step-free access, hearing loop, height-adjustable table. Search can filter on them. | S | ✅ |
 | ROOM-04 | A facility admin can create and edit rooms. Lowering capacity below the attendee count of existing future bookings is allowed only after a warning listing those bookings. | S | ✅ |
-| ROOM-05 | A facility admin can deactivate a room. A deactivated room is not offered in search; its future bookings are cancelled with notification and an audit entry. Deactivation can be undone; cancelled bookings stay cancelled. | S | ✅ |
+| ROOM-05 | A facility admin can deactivate a room. A deactivated room is not offered in search; its future bookings are cancelled with notification and an audit entry. Its waitlist entries are closed and the people told. Deactivation can be undone; cancelled bookings and closed entries stay so. | S | ✅ |
 | ROOM-06 | A facility admin can block a room for maintenance for a time range. The block behaves like a booking for overlap purposes, is shown as "Maintenance", and existing overlapping bookings are listed for the admin to cancel or keep. | S | ✅ |
-| ROOM-07 | Rooms can carry booking policies that override the defaults: maximum duration, requires approval, restricted to roles. | C | ✅ |
+| ROOM-07 | Rooms can be booked from 07:00 to 21:30 on open days, in 15-minute steps, from 15 minutes up to the whole day (14 h 30). A room can carry policies that override the defaults: a shorter maximum duration, requires approval, restricted to roles. A refusal for length states the limit that applies. An admin can still change a building's hours (ROOM-02). | C | ✅ (pytest `tests/test_owner_rules.py`) |
 | ROOM-08 | Seeded rooms (Atlas, Boreal, Cedar, Dune, Ember) keep their IDs, capacities and equipment in every version, so existing tests keep working. | M | ✅ |
+| ROOM-09 | Facility admins manage the floors of each building: a floor has a whole number (its ID within the building, −5 to 100) and a name of up to 40 characters. Create, read, rename, remove and restore. A floor that still has rooms, in service or not, cannot be removed; the refusal names the rooms. Removed floors are kept and hidden unless asked for, and no room can be put on one. | M | ✅ (pytest `tests/test_owner_rules.py`, `e2e/tests/admin-panels.spec.ts`) |
+| ROOM-10 | A room can have an **active from** and an **active to** date; both days count, and an empty date means no limit. Outside them nobody can book it (`422 ROOM_OUTSIDE_DATES`, naming the dates), and search, day view and week view say so. Dates that would leave future bookings outside are refused with those bookings listed; on confirmation (`cancelOutside=true`) they are cancelled with reason `ROOM_DATES_CHANGED` and the organizers are told. Waitlist entries outside the dates are closed and the people told. | M | ✅ (pytest `tests/test_room_availability.py`, `tests/test_preconditions.py`, `e2e/tests/room-availability.spec.ts`) |
+| ROOM-11 | A room has an **available for booking** switch. Off: the room stays visible, bookings already made stay and can be renamed or cancelled, but nothing new can be booked and nothing moved into it (`422 ROOM_NOT_BOOKABLE`); open waitlist offers are withdrawn and the people keep their place. On again: free slots are offered again. | M | ✅ (pytest `tests/test_room_availability.py`, `tests/test_preconditions.py`, `e2e/tests/room-availability.spec.ts`) |
 
 **Acceptance criteria**
 
 - ROOM-05: Given Cedar has 2 future active bookings, when `fran` deactivates Cedar, then both bookings become `cancelled` with reason `ROOM_DEACTIVATED`, each organizer gets a notification, and Cedar no longer appears in `GET /rooms` unless `includeInactive=true` is passed by an admin.
+- ROOM-09: Given `fran` adds floor 5 "Library" to Harbour HQ, then a room can be created on floor 5 and shows "Library". Removing floor 5 is refused with `409 FLOOR_IN_USE`, naming the room; once the room is moved to floor 1, floor 5 can be removed and is then only listed with `includeRemoved=true`.
+- ROOM-10: Given Cedar is active from 2027-01-05 to 2027-01-06, then it can be booked on both days and not on the 4th or 7th. Given a booking on the 7th, when `fran` sets active to the 6th, the answer is `409 BOOKINGS_OUTSIDE_DATES` naming it and nothing changes until she confirms.
+- ROOM-11: Given `ada` has Boreal on Tuesday, when `fran` switches Boreal off, then `ada` keeps the booking and `bo` cannot book Boreal on Wednesday.
+- ROOM-07: Given an empty day, when `ada` books Boreal 07:00–21:30, then it is booked; 21:15–21:45 is refused with `422 OUTSIDE_OPENING_HOURS` and 10:00–10:20 with `400 VALIDATION_ERROR`.
 - ROOM-06: Given a maintenance block on Boreal Tuesday 12:00–14:00, when anyone books Boreal 13:00–13:30, then the response is `409 BOOKING_CONFLICT` with `conflictType: "maintenance"`.
+
+### 3.2a Configuration — CONF
+
+The facility team changes how booking works without a developer or a restart. Security limits (sign-in attempts, session
+length, request rate) and technical switches stay environment settings of the operator.
+
+| ID | Requirement | Pri | Status |
+| --- | --- | --- | --- |
+| CONF-01 | On **Admin → Configuration** a person with the `settings` permission can change the longest booking (15 to 1 440 minutes, in steps of 15), how many days ahead can be booked (1 to 365), above how many people approval is needed (1 to 500), and the upcoming bookings (1 to 200) and booked minutes per day (15 to 1 440, at least the longest booking) of one person. Each shows its default and can be put back. A change is stored, survives a restart, holds at once for new and changed bookings, and is in the audit log with the values before and after. Bookings already made stay as they are. A room's own limit applies only where it is shorter. | M | ✅ (pytest `tests/test_configuration.py`, `e2e/tests/configuration.spec.ts`, `e2e/features/configuration.feature`) |
+| CONF-02 | The same page changes a building's name, address and opening hours per weekday. The pages offer the new hours at once. Hours that would leave future bookings outside are refused with those bookings listed (`409 BOOKINGS_OUTSIDE_HOURS`); on confirmation (`cancelOutside=true`) they are cancelled with reason `HOURS_CHANGED` and the organizers are told. | M | ✅ (pytest `tests/test_configuration.py`, `e2e/tests/configuration.spec.ts`) |
 
 ### 3.3 Search and availability — SRCH
 
@@ -173,6 +204,7 @@ a convenience; the server refuses every call a role may not make (SEC-API5), so 
 | SRCH-05 | Results are sorted by best fit: smallest room that fits first, then floor, then name. | S | ✅ |
 | SRCH-06 | Search can filter by building, floor and accessibility attributes. | S | ✅ |
 | SRCH-07 | "Find a time": given a set of rooms or a minimum capacity, a date range and a duration, list the first 10 free slots. | C | ✅ |
+| SRCH-08 | **Search by name or title:** Find a room (room, building or floor), My bookings and All bookings (title, room, organizer or booker) and every admin list can be searched by text, up to 80 characters, together with their other filters. Every word must be found; capitals and accents do not matter, and part of a word is enough. Only when nothing matches exactly are similar names shown, and the page says so: one wrong, missing, extra or swapped letter in a word of 4 to 7 letters, two from 8. Shorter words and words with a digit are never guessed. The title of a private booking is searched only for those who may read it (BR-17). | S | ✅ (pytest `tests/test_search.py`, `e2e/tests/search.spec.ts`, `e2e/features/search.feature`) |
 
 **Acceptance criteria**
 
@@ -191,7 +223,7 @@ and the error code each one expects; summary:
 | BR-03 | Organizer alias required, trimmed, at most 40 characters | M | ✅ (since v3 the alias is the user's display name, BR-14, so the rule applies where an admin sets that name) |
 | BR-04 | Attendee count from 1 to room capacity | M | ✅ |
 | BR-05 | Date and 15-minute time formats | M | ✅ |
-| BR-06 | Start before end; at most 4 hours | M | ✅ |
+| BR-06 | Start before end; at most the whole day (14 h 30), or less where the room says so (ROOM-07) | M | ✅ |
 | BR-07 | Within opening hours | M | ✅ |
 | BR-08 | Weekdays only | M | ✅ (becomes "building open days" with CLOS-01) |
 | BR-09 | Starts in the future; at most 60 days ahead | M | ✅ |
@@ -205,19 +237,24 @@ New rules:
 | ID | Rule | Pri | Status |
 | --- | --- | --- | --- |
 | BR-14 | The organizer is the signed-in user (or, for assistants and admins, a chosen user). `organizerAlias` is replaced by `organizerId`; the alias remains a read-only display name. | M | ✅ |
-| BR-15 | **Quota:** an employee can hold at most 10 active future bookings and at most 4 hours of bookings per day. Admin bookings are exempt. | S | ✅ |
+| BR-15 | **Quota:** an employee can hold at most 10 active future bookings and at most 14 h 30 of bookings per day, which is one whole day (was 4 hours until 2026-12-27, which would have made the whole-day booking of ROOM-07 impossible). Admin bookings are exempt. | S | ✅ |
 | BR-16 | **Attendees:** a booking can list up to 50 attendees by user ID. `attendeeCount` must be at least the number of listed attendees + 1 (organizer). Attendees are notified. | S | ✅ |
 | BR-17 | **Private bookings:** an organizer can mark a booking private (see AUTH-03). | S | ✅ |
 | BR-18 | **Approval:** bookings in rooms with the "requires approval" policy, or for more than 12 people, start as `pending`. A pending booking holds the slot. A facility admin approves (→ `active`) or rejects with a reason (→ `rejected`, slot freed). Pending bookings not decided 24 hours before start are rejected automatically. | S | ✅ |
 | BR-19 | **Optimistic concurrency:** every booking has a `version`. `PATCH` and `cancel` accept `If-Match`; a stale version returns `412 PRECONDITION_FAILED` and changes nothing. | S | ✅ |
 | BR-20 | **Cleaning buffer:** rooms may define a buffer (default 0, Ember 15 minutes) that must stay free after each booking. | C | ✅ |
-| BR-21 | **Cancellation reason:** cancelling accepts an optional reason (max 200 characters), stored and shown in history. System cancellations use fixed reasons: `NO_SHOW`, `ROOM_DEACTIVATED`, `CLOSURE`, `USER_DEACTIVATED`, `APPROVAL_REJECTED`, `MAINTENANCE`. User cancellations store `USER_CANCELLED` plus the optional text. | S | ✅ |
+| BR-21 | **Cancellation reason:** cancelling accepts an optional reason (max 200 characters), stored and shown in history. System cancellations use fixed reasons: `NO_SHOW`, `ROOM_DEACTIVATED`, `ROOM_DATES_CHANGED`, `HOURS_CHANGED`, `CLOSURE`, `USER_DEACTIVATED`, `APPROVAL_REJECTED`, `MAINTENANCE`. User cancellations store `USER_CANCELLED` plus the optional text. | S | ✅ |
 | BR-22 | **Waitlist:** a user can join the waitlist for a busy room and slot. When the slot frees, the first person in line is notified and has 30 minutes to claim it before the next person is offered it. The offer is a head start, not a hold: others can still book the slot directly. | C | ✅ |
 | BR-23 | **Booking status model:** `pending` → `active` → (`checked_in` \| `cancelled` \| `released`); `pending` → `rejected`. No other transitions are allowed. Only `pending`, `active` and `checked_in` block a slot. | M | ✅ |
+| BR-24 | **Original booker:** every booking names the person who made it ("Booked by"), wherever bookings are listed, and this never changes. It can differ from the organizer when an assistant or admin books for someone. The original booker can always cancel the booking before it starts and end it sooner once it has started (CHK-03), even if they no longer act for the organizer. Bookings they made are listed under their My bookings. | M | ✅ (pytest `tests/test_owner_rules.py`, `e2e/tests/admin-panels.spec.ts`) |
+| BR-25 | **Waitlist management:** a waitlist entry states the room, the wanted date and time, and the contact person who gets the offer. Facility admins see every entry, filtered by status, building and contact person; they can add one for someone, change its date, time and contact person while it is waiting, and remove it. The contact person is told of a change or removal made by someone else. Auditors can read the list through the API. | M | ✅ (pytest `tests/test_owner_rules.py`, `e2e/tests/admin-panels.spec.ts`) |
+| BR-26 | **Who can wait for what:** there is a waitlist for a slot only when the contact person (or the assistant asking for them) could book it if it were free, and it is taken by **someone else's booking**. Not for a room that is closed, switched off, outside its dates, under maintenance, longer than its limit or restricted to other roles (`422 SLOT_NOT_BOOKABLE` with the reason, or `403 ROOM_RESTRICTED`), nor for a slot the person already has (`409 ALREADY_YOURS`). An offer is made only for a slot that can be booked at that moment. | M | ✅ (pytest `tests/test_room_availability.py`, `tests/test_preconditions.py`, `e2e/tests/room-availability.spec.ts`) |
 
 **Acceptance criteria (new rules)**
 
-- BR-15: Given `ada` has bookings totalling 3h30 on Tuesday, when `ada` books another 45 minutes that day, then the response is `422 DAILY_QUOTA_EXCEEDED` and nothing is created. A 30-minute booking succeeds.
+- BR-24: Given `cy` booked Boreal for `ada` and `ada` then ends the delegation, when `cy` cancels the booking, then it is cancelled. `cy` still cannot change its time.
+- BR-25: Given `bo` waits for Boreal Tuesday 10:00–11:00, when `fran` changes the contact person to `ada` and the slot frees, then `ada` gets the offer and `bo` does not.
+- BR-15: Given `ada` has bookings totalling 14h on Tuesday, when `ada` books another 45 minutes that day, then the response is `422 DAILY_QUOTA_EXCEEDED` and nothing is created. A 30-minute booking succeeds.
 - BR-15: Given `ada` holds 10 active future bookings, when `ada` creates an 11th, then `422 BOOKING_LIMIT_REACHED`. After cancelling one, the create succeeds.
 - BR-18: Given a 14-person booking in Ember, then it is created with status `pending` and the slot is blocked for others. When `fran` rejects it with reason "Room reserved for training", the organizer is notified, the status is `rejected`, and the slot is free.
 - BR-19: Given two browser tabs show the same booking at version 3, when tab A saves a new time (version becomes 4) and tab B then saves, tab B gets `412 PRECONDITION_FAILED` and the UI says the booking was changed elsewhere and reloads it.
@@ -243,7 +280,7 @@ New rules:
 | --- | --- | --- | --- |
 | CHK-01 | The organizer or an attendee can check in from 10 minutes before start until 15 minutes after start. Status becomes `checked_in`. | S | ✅ |
 | CHK-02 | A booking not checked in 15 minutes after start is released automatically: status `released`, reason `NO_SHOW`, the remaining time becomes free, the organizer is notified. | S | ✅ |
-| CHK-03 | A user can end a checked-in meeting early; the rest of the slot becomes free. | C | ✅ |
+| CHK-03 | Once a booking has started, its organizer, original booker (BR-24), attendees, delegates and facility admins can end it sooner; the rest of the slot becomes free from the next quarter hour. Ending a meeting nobody checked in to counts as checking in, so it is not reported as a no-show. Before the start the answer is `409 BOOKING_NOT_STARTED`: cancel it instead. | C | ✅ |
 | CHK-04 | Rooms can opt out of check-in (for example the Dune phone booth). | C | ✅ |
 
 **Acceptance criteria**
@@ -258,8 +295,8 @@ New rules:
 | CAL-01 | Day view of all rooms on a timeline, with previous/next day navigation. | M | ✅ |
 | CAL-02 | Clicking or pressing Enter on a free area of the day view opens the booking dialog for that room and the nearest 30-minute slot. | S | ✅ |
 | CAL-03 | Week view for one room. | S | ✅ |
-| CAL-04 | "My bookings": upcoming and past bookings of the signed-in user, including those where they are an attendee. | M | ✅ |
-| CAL-05 | Each booking offers an `.ics` download; each user has a private iCalendar feed URL of their bookings that they can regenerate. | C | ✅ |
+| CAL-04 | "My bookings": upcoming and past bookings of the signed-in user, including those where they are an attendee. A booking is past once its end has passed in its building's time zone, or it was released. | M | ✅ |
+| CAL-05 | Each booking offers an `.ics` download; each user has a private iCalendar feed URL of their bookings that they can regenerate. The link works without signing in, so it holds only the bookings its owner organizes or is invited to, whatever else they may read or do for others: pending, confirmed and checked in, up to 30 days back. Cancelled, rejected and released ones leave it. | C | ✅ (pytest `tests/test_calendar_link.py`) |
 | CAL-06 | A booking's history shows every change (from AUD-01) to users allowed to see the booking. | S | ✅ |
 
 ### 3.8 Notifications — NOTIF
@@ -268,12 +305,12 @@ Notifications are written to an internal outbox. Nothing is ever sent outside th
 
 | ID | Requirement | Pri | Status |
 | --- | --- | --- | --- |
-| NOTIF-01 | Organizer and attendees receive a notification when a booking is created, changed, cancelled, approved, rejected or released. | S | ✅ |
+| NOTIF-01 | Organizer and attendees receive a notification when a booking is created, changed, cancelled, approved, rejected or released. Whoever may approve is told when a booking waits for approval. | S | ✅ (pytest `tests/test_who_is_told.py`: every event against exactly who is told) |
 | NOTIF-02 | A reminder goes to the organizer 15 minutes before start, with a check-in link. | C | ✅ |
 | NOTIF-03 | Users see their notifications in an in-app inbox with unread count, and can mark them read. | S | ✅ |
 | NOTIF-04 | Users can turn off each notification type except approval decisions and system cancellations. | C | ✅ |
 | NOTIF-05 | Each notification has type, recipient, booking ID, subject, body and created time, and is readable through the test API (TEST-05). | S | ✅ |
-| NOTIF-06 | A notification about a booking links to it in the app (My bookings, opening that booking); the body holds no raw paths or IDs a person would have to copy. | S | ✅ (pytest `test_notif02_notif06_reminder_15_minutes_before_without_a_raw_path`, `e2e/tests/explore-fixes.spec.ts`; finding E-03) |
+| NOTIF-06 | A notification about a booking links to it in the app (My bookings, opening that booking); the body holds no raw paths or IDs a person would have to copy. A waitlist offer links to the waitlist, where it is claimed. Facility admins manage the waitlist (BR-25). | S | ✅ (pytest `test_notif02_notif06_reminder_15_minutes_before_without_a_raw_path`, `e2e/tests/explore-fixes.spec.ts`, `e2e/tests/attendee-pages.spec.ts`; findings E-03, E-27, E-28, E-29) |
 
 **Acceptance criteria**
 
@@ -292,10 +329,11 @@ Notifications are written to an internal outbox. Nothing is ever sent outside th
 
 | ID | Requirement | Pri | Status |
 | --- | --- | --- | --- |
-| AUD-01 | Every change to bookings, rooms, closures, users and roles writes an audit entry: time, actor (user or `system`), action, entity, entity ID, before and after values. | S | ✅ |
+| AUD-01 | Every change to bookings, buildings, booking rules, floors, rooms, closures, waitlist entries, users, roles, permissions and API tokens (never the token itself) writes an audit entry that can be traced: when, who (ID and name, or `system`), how (`session`, or the ID of the API token used), the request ID, the action, the entity and its ID, and the values before and after. Issuing an API token records its ID, name, owner and the role it acts with. An admin setting someone's password is recorded, never the password. The audit page and its CSV show all of this. | S | ✅ (pytest `tests/test_owner_rules.py`, `e2e/tests/admin-panels.spec.ts`) |
 | AUD-02 | Audit entries cannot be changed or deleted through any API. Only a fixture reset (test environments) clears them. | S | ✅ |
 | AUD-03 | Facility admins and auditors can filter the audit log by date range, actor, entity and action, and export it as CSV. | S | ✅ |
 | AUD-04 | Rejected requests (4xx) do not create audit entries; sign-in failures do. | S | ✅ |
+| AUD-05 | **Kinds of event:** every audit entry belongs to exactly one category: `bookings`, `waitlist`, `rooms` (buildings, floors, rooms, maintenance, closures), `accounts` (accounts and permissions), `security` (signing in, passwords, API keys, calendar links), `support`, `configuration` (booking rules) or `system` (clean-up). It follows from the action, so entries of any age have one. The log and its CSV can be filtered by one or more categories together with the filters of AUD-03; an unknown one is `400 VALIDATION_ERROR`. `GET /audit/event-types` lists the categories and their actions. On the page, choosing a category leaves only its actions to choose from, and every entry, also in a booking's history (CAL-06), says in words what happened. | S | ✅ (pytest `tests/test_audit_events.py`, `e2e/tests/audit-events.spec.ts`, `e2e/features/audit-log.feature`) |
 
 ### 3.11 Reports — RPT
 
@@ -308,7 +346,7 @@ Notifications are written to an internal outbox. Nothing is ever sent outside th
 
 **Acceptance criteria**
 
-- RPT-01: Given Atlas is open 13 hours a day and has 6.5 booked hours on Monday and none on Tuesday, the report for Monday–Tuesday shows Atlas at 25.0 % booked utilization. Cancelled, rejected and released time does not count as booked; released time before release does.
+- RPT-01: Given Atlas is open 14.5 hours a day and has 7.25 booked hours on Monday and none on Tuesday, the report for Monday–Tuesday shows Atlas at 25.0 % booked utilization. Cancelled, rejected and released time does not count as booked; released time before release does.
 
 ### 3.12 Workshop seat desk — WS
 
@@ -347,8 +385,8 @@ admins. Nothing leaves the system: replies arrive as in-app notifications.
 | SUP-02 | The user sees their own requests, newest activity first, each with its status (`open`, `answered`, `closed`) and the full conversation. Someone else's request answers `404 SUPPORT_REQUEST_NOT_FOUND`, exactly like a missing one (API-09). | M | ✅ |
 | SUP-03 | The user can add a message to their own `open` or `answered` request (status becomes `open`) and can close it. A closed request takes no more messages: `409 SUPPORT_REQUEST_CLOSED`; the user starts a new one. | M | ✅ |
 | SUP-04 | A user can open at most 5 new requests in any hour: the 6th is `429 SUPPORT_LIMIT` with `Retry-After`. Replies are not limited this way (API-06 still applies). | S | ✅ |
-| SUP-05 | Facility admins see every request in the support inbox: open and answered by default, oldest waiting first; closed requests only when asked (`includeClosed=true`), as for removed bookings. Filters: status, topic. | M | ✅ |
-| SUP-06 | An admin reply sets the status to `answered` and notifies the requester (`SUPPORT_REPLY`, cannot be switched off). A new request or a user's follow-up notifies every active admin (`SUPPORT_NEW`). Notifications name the subject only, never the message text. | M | ✅ |
+| SUP-05 | Facility admins see every request in the support inbox: open and answered by default, oldest waiting first; closed requests only when asked (`includeClosed=true`), as for removed bookings; the page says how many the chosen filter hides, and how many are shown and exist (VIEW-16). Filters: status, topic. | M | ✅ |
+| SUP-06 | An admin reply sets the status to `answered` and notifies the requester (`SUPPORT_REPLY`, cannot be switched off). A new request or a user's follow-up notifies every active admin and everyone else with the `support` permission (`SUPPORT_NEW`). Notifications name the subject only, never the message text. | M | ✅ |
 | SUP-07 | An admin can close a request with an optional resolution note (up to 1 000 characters) and reopen a closed one. Messages are never edited or deleted. | S | ✅ |
 | SUP-08 | Every create, reply, close and reopen is in the audit log (`SUPPORT_*`) with the request ID, topic and status, but without the subject or message text. Auditors do not see support messages. | M | ✅ |
 | SUP-09 | Text is stored and returned exactly as written and shown as text, never as HTML. Unknown fields are `400 UNKNOWN_FIELD`; errors follow API-10 (no caller input repeated). | M | ✅ |
@@ -442,19 +480,19 @@ The product exists to be tested, so these are first-class requirements.
 | --- | --- | --- | --- | --- |
 | NFR-01 | Integrity | Under any number of concurrent requests in one server process, no room has overlapping blocking bookings and no workshop is oversold. Verified with at least 10 batches of 10 simultaneous requests. | M | ✅ |
 | NFR-02 | Durability | A successful response means the change is committed; it survives a process stop and restart. Starting never resets data. | M | ✅ |
-| NFR-03 | Performance | With 5 000 bookings and 20 rooms, `GET /rooms` with a time window and `POST /bookings` answer in under 200 ms at the 95th percentile at 20 requests per second on a developer laptop. | S | ✅ |
+| NFR-03 | Performance | With 5 000 bookings and 20 rooms, `GET /rooms` with a time window, `POST /bookings` and a misspelled search text on `GET /bookings` (SRCH-08) answer in under 200 ms at the 95th percentile at 20 requests per second on a developer laptop. | S | ✅ |
 | NFR-04 | Performance | The UI's first meaningful paint is under 1.5 s on a local server; no view issues more than 25 requests. | S | 🟡 (the day view makes one request; first paint was not measured) |
 | NFR-05 | Security | Passwords hashed with a slow algorithm (PBKDF2-SHA256, ≥ 600 000 iterations, or scrypt). Session cookies are `HttpOnly`, `SameSite=Lax`, and `Secure` when served over HTTPS. State-changing requests from the UI carry a CSRF token. | M | ✅ |
 | NFR-06 | Security (see also 4.1) | All user-supplied text is escaped in the UI; responses send `Content-Security-Policy` (no inline script), `X-Content-Type-Options: nosniff` and `Referrer-Policy: same-origin`. | M | ✅ |
 | NFR-07 | Security (see also 4.1) | Authorization is checked on the server for every request; hiding a button in the UI is never the only protection. IDs are not guessable sequences (except under TEST-09). | M | ✅ |
 | NFR-08 | Accessibility | WCAG 2.2 level AA: full keyboard operation, visible focus, labels on all inputs, errors announced via live regions, colour contrast ≥ 4.5:1, no information conveyed by colour alone, dialogs trap and restore focus. | M | 🟡 (automated: axe WCAG 2.2 A/AA on 23 page states, 3 roles, English and German, phone width, dialogs open, in `e2e/tests/a11y.spec.ts`; it found and fixed a label-in-name defect on the floor tiles (2.5.3) and small checkboxes in Settings (2.5.8). Keyboard, live regions and focus return checked by hand. Still open: a screen-reader session) |
 | NFR-09 | Usability | Responsive from 360 px wide; on narrow screens the day view scrolls horizontally and tables become cards. | S | ✅ |
-| NFR-10 | Compatibility | Current and previous major versions of Chrome, Edge, Firefox and Safari. Server runs on Windows, macOS and Linux with Python 3.11+. | M | 🟡 (server tests in CI on Windows, Ubuntu and macOS; UI checked in Chromium only) |
+| NFR-10 | Compatibility | Current and previous major versions of Chrome, Edge, Firefox and Safari. Server runs on Windows and Linux with Python 3.11+. The project is developed on Windows; macOS is not a supported platform and is tested only on demand (owner, 2026-12-27). | M | 🟡 (server tests in CI on Windows and Ubuntu; pages in Chromium on both, and in Firefox and WebKit on Ubuntu. Not tested: previous browser versions, Edge, and Safari itself) |
 | NFR-11 | Internationalization | UI available in English and German; dates and times formatted by locale; all user-visible text in resource files. | C | ✅ |
 | NFR-12 | Time zones | Each building has a time zone. Bookings are stored as local wall-clock time plus zone; "now" comparisons use that zone. Bookings across a daylight-saving change keep their wall-clock times. | S | ✅ |
 | NFR-13 | Privacy | Only fictional data. Bookings older than 12 months are anonymized (title and attendees removed) by a job. Deactivated users' names are replaced by "Former user" after 30 days. | C | ✅ |
 | NFR-14 | Observability | Structured JSON logs with request ID, user ID, method, path, status and duration; no passwords or tokens in logs. `/health` checks the database; `/metrics` exposes request counts and latencies. | S | ✅ |
-| NFR-15 | Maintainability | Domain rules covered by automated tests (line coverage ≥ 90 % for `booking/`); each requirement in this document is referenced by at least one test name or docstring. | S | 🟡 (statement coverage of `booking/` under pytest: 2 787 of 2 856 on 2026-12-22; 153 of 157 implemented requirements are cited by an automated test or check, VIEW-01 to VIEW-04 are checked by hand only) |
+| NFR-15 | Maintainability | Domain rules covered by automated tests (line coverage ≥ 90 % for `booking/`); each requirement in this document is referenced by at least one test name or docstring. | S | 🟡 (statement coverage of `booking/` under pytest: 2 787 of 2 856 on 2026-12-22; every implemented requirement is cited by an automated test or check since 2026-12-26) |
 | NFR-16 | Deployability | Runs with `python run.py` and also as a container image (`docker run -p 8765:8765`) with data on a mounted volume. | C | 🟡 (Dockerfile written; not built here because Docker is not installed on the development machine) |
 | NFR-17 | Reliability | Database errors return `503 STORAGE_UNAVAILABLE` and change nothing; the process keeps serving afterwards. | S | ✅ |
 | NFR-18 | Deployability | The page and its static files are sent with `Cache-Control: no-cache` (revalidated by ETag), so after an update nobody keeps running old scripts against the new API. | S | ✅ (pytest `test_nfr18_static_files_are_revalidated`; finding E-08) |
@@ -465,7 +503,8 @@ The product exists to be tested, so these are first-class requirements.
 
 ```
 Building(id, name, address, timeZone, openingHours[weekday → open, close])
-Room(id, buildingId, name, floor, capacity, equipment[], accessibility[], policies, active)
+Floor(buildingId, id [whole number], name, active)
+Room(id, buildingId, name, floor → Floor, capacity, sizeM2?, notes, equipment[], accessibility[], policies, active)
 User(id, username, displayName, role, active, passwordHash, delegates[])
 Booking(id, roomId, organizerId, createdBy, title, private, attendeeCount, attendees[],
         date, start, end, status, version, requestKey, seriesId?, cancelReason?,
@@ -478,7 +517,7 @@ Notification(id, recipientId, type, bookingId?, supportRequestId?, subject, body
 SupportRequest(id, requesterId, topic, subject, status, bookingId? | roomId?, requestKey, resolution?,
         createdAt, updatedAt, closedAt?, closedBy?, version)
 SupportMessage(id, requestId, authorId, fromAdmin, body, createdAt) — never edited or deleted
-AuditEntry(id, at, actor, action, entity, entityId, before, after)
+AuditEntry(id, at, actor, via, requestId, action, entity, entityId, before, after)
 ApiToken(id, userId, name, hash, createdAt, lastUsedAt?, revokedAt?)
 Session(id) / Reservation(id) — workshop seat desk, unchanged
 ```
@@ -491,7 +530,11 @@ Session(id) / Reservation(id) — workshop seat desk, unchanged
 | --- | --- |
 | v2.0 | Rooms, search, day view, booking rules BR-01–13, workshop desk, first test hooks |
 | v3.0 | Everything else in this document, except the 🟡 items above: accounts and roles, audit, check-in and no-shows, notifications, quotas, attendees, privacy, approval, optimistic locking, buffers, waitlist, recurring bookings, closures, maintenance, buildings and time zones, reports, ICS, versioned and paged API, test API, German UI, responsive layout |
-| **v3.1** (now) | Help and support messages (SUP); fixes from the 2026-12-20 exploratory sessions (VIEW-09..14, NOTIF-06); API-09 and API-10; day-first date fields (VIEW-15); the response contract (API-11) |
+| v3.1 | Help and support messages (SUP); fixes from the 2026-12-20 exploratory sessions (VIEW-09..14, NOTIF-06); API-09 and API-10; day-first date fields (VIEW-15); the response contract (API-11) |
+| v3.2 | The owner's decisions of 2026-12-27: managed floors (ROOM-09), room size and notes (ROOM-01), booking 07:00–21:30 up to a whole day (ROOM-07), original booker (BR-24), waitlist management (BR-25), traceable audit entries (AUD-01), counts on every admin list (VIEW-16) |
+| v3.3 | Rooms with active dates (ROOM-10) and an "available for booking" switch (ROOM-11); a waitlist only for what can be booked (BR-26); waitlist entries follow the room and the person (ROOM-05, AUTH-06); search by name or title (SRCH-08); what ends when somebody leaves (AUTH-07); the [feature map](FEATURE-MAP.md) and the [feedback register](FEEDBACK.md) |
+| v3.4 | Permissions for one person (AUTH-08); booking rules, buildings and opening hours changed in the app (CONF-01, CONF-02); looking after accounts and admins (AUTH-09); an open page follows a change of rights (AUTH-10); a side menu (VIEW-17); attendees are told of a rejection or release (NOTIF-01) |
+| **v3.5** (now) | Kinds of event in the audit log, as a filter and in words (AUD-05); what a calendar link holds, written down (CAL-05) |
 
 **Measured for NFR-03** (19 December 2026, Windows 11, AMD Ryzen laptop, Python 3.14.7, `scripts/perf.py --seconds 30 --rate 20`,
 5 000 bookings, 20 rooms): search p95 12.5 ms, create p95 10.9 ms, 600 requests, no 5xx. One laptop run; not a capacity statement.
@@ -503,3 +546,6 @@ Session(id) / Reservation(id) — workshop seat desk, unchanged
 3. Does rescheduling need new approval (BR-18)? **Implemented:** a new date or time sends an approved booking back to `pending`; a title change does not. Rooms cannot be changed on an existing booking.
 4. Should the workshop seat desk move under authentication? **Still open.** It stays open by default; `WORKSHOP_OPEN_API=0` closes it.
 5. API-08 said unknown fields on `PATCH /bookings/{id}` answer `UNKNOWN_FIELD`, but they answered `VALIDATION_ERROR` (EXPLORATORY.md E-10). **Decided (owner, 2026-12-20): `UNKNOWN_FIELD`**, with the field in `details`; `test_br13_invalid_reschedule_changes_nothing` and `test_sec_api3_no_mass_assignment` now pin it.
+6. Six rules were not written down until 2026-12-26: four the app already followed, and two (CAL-04, NOTIF-06) written while fixing the app. **Decided (owner, 2026-12-27):** ROOM-01, ROOM-07, SUP-05, AUD-01 and NOTIF-06 were extended (see v3.2 in section 8). When a booking counts as past (CAL-04) was not commented on and stands as written.
+7. Not written down and not tested: the length "Find a time" starts with (60 minutes), and that the day view opens on the building last searched. Are these requirements?
+8. When a person is deactivated: should their API keys, calendar link, invitations and delegations end? Found with the [feature map](FEATURE-MAP.md). **Decided (owner, 2026-12-27): yes, for good** (AUTH-07).

@@ -5,7 +5,7 @@ import io
 
 from .audit import safe_cell
 from .errors import validation
-from .rooms import ROOM_SQL, opening
+from .rooms import ROOM_SQL, opening, within_dates
 from .timeutil import local_dt, parse_date
 
 
@@ -34,7 +34,7 @@ def _rooms(connection, building_id, room_id):
 def _open_minutes(connection, room, first, last):
     total, day = 0, first
     while day <= last:
-        hours = opening(room, day)
+        hours = opening(room, day) if within_dates(room, day) else None                # ROOM-10: no open time outside the room's dates
         if hours:
             minutes = hours[1] - hours[0]
             for c in connection.execute('SELECT * FROM closures WHERE building_id = ? AND date = ?', (room['building_id'], day.isoformat())):

@@ -5,11 +5,12 @@
  * Every Then reads state back from the server or the page; none trusts the answer of the step it checks.
  */
 import { createBdd, test as bddBase } from 'playwright-bdd';
-import { mergeTests } from '@playwright/test';
-import { expect, test as base, TODAY, type ApiUser, type Booking, type ToolResult, type Username } from '../support/fixtures.ts';
+import { mergeTests, type Page } from '@playwright/test';
+import { expect, settled, test as base, TODAY, type ApiUser, type Booking, type ToolResult, type Username } from '../support/fixtures.ts';
 
 type Answer = { status: number; body: any };
 interface World {
+  leaver?: ApiUser;               // signed in before their account ended
   bookings: Record<string, Booking>;
   last?: Answer;
   first?: Answer;
@@ -489,4 +490,244 @@ Then('{word} is asked to write the date as DD\\/MM\\/YYYY', async ({ page }) => 
 });
 Then('no rooms were looked up for it', ({ world }) => {
   expect(world.lookups).toBe(0);
+});
+
+// ---------- the original booker (BR-24, CHK-03) ----------
+Given('{word} has booked {string} for {word} today from {word} to {word} as {string}', async ({ as, world }, who: string, r: string, organizer: string, start: string, end: string, title: string) => {
+  world.bookings[title] = await (await as(person(who))).book({ roomId: room(r), organizerId: `U-${person(organizer).toUpperCase()}`, start, end, title });
+});
+Given('Cy no longer books for Ada', async ({ as }) => {
+  const changed = await (await as('fran')).json('PATCH', '/users/U-ADA', { delegates: [] });
+  expect(changed.body.delegates).toEqual([]);
+});
+Then('{word} sees that {string} was booked by {string}', async ({ as, world }, who: string, title: string, name: string) => {
+  expect((await (await as(person(who))).get(booking(world, title).id)).createdByName).toBe(name);
+});
+When('{word} cancels {string}', async ({ as, world }, who: string, title: string) => {
+  world.last = await (await as(person(who))).json('POST', `/bookings/${booking(world, title).id}/cancel`, {});
+});
+When('{word} ends {string}', async ({ as, world }, who: string, title: string) => {
+  world.last = await (await as(person(who))).json('POST', `/bookings/${booking(world, title).id}/end`);
+});
+Then('{string} is still booked', async ({ as, world }, title: string) => {
+  expect(world.last?.status).toBe(403);
+  expect(await (await as('ada')).get(booking(world, title).id)).toMatchObject({ status: 'active', end: booking(world, title).end });
+});
+Then('{string} is free today from {word} to {word}', async ({ as }, r: string, start: string, end: string) => {
+  expect((await (await as('bo')).json('GET', `/rooms/${room(r)}/schedule?date=${TODAY}`)).body.free).toContainEqual({ start, end });
+});
+
+// ---------- the waitlist, managed by the facility team (BR-25) ----------
+const entries = async (fran: ApiUser, name?: string) => ((await fran.json('GET', '/waitlist')).body.entries as any[]).filter((e) => !name || e.userId === `U-${person(name).toUpperCase()}`);
+const told = async (user: ApiUser, type: string) => ((await user.json('GET', '/me/notifications')).body.notifications as any[]).filter((n) => n.type === type);
+
+Given('{word} waits for {string} today from {word} to {word}', async ({ as }, who: string, r: string, start: string, end: string) => {
+  expect((await (await as(person(who))).json('POST', '/waitlist', { roomId: room(r), date: TODAY, start, end })).status).toBe(201);
+});
+Then('the waitlist shows {string} on {word} from {word} to {word} for {string}', async ({ as }, r: string, date: string, start: string, end: string, name: string) => {
+  expect(await entries(await as('fran'))).toMatchObject([{ roomName: r, date, start, end, contactName: name, status: 'waiting' }]);
+});
+When('Fran makes {string} the contact person instead of {string}', async ({ as }, to: string, from: string) => {
+  const fran = await as('fran');
+  const [entry] = await entries(fran, from);
+  expect((await fran.json('PATCH', `/waitlist/${entry.id}`, { userId: `U-${person(to).toUpperCase()}` })).status).toBe(200);
+});
+When('Fran takes {string} off the waitlist', async ({ as }, who: string) => {
+  const fran = await as('fran');
+  const [entry] = await entries(fran, who);
+  expect((await fran.json('DELETE', `/waitlist/${entry.id}`)).status).toBe(200);
+});
+When('the booking of {string} is cancelled', async ({ as }, r: string) => {
+  const fran = await as('fran');
+  const [taken] = await fran.list({ roomId: room(r), date: TODAY, status: 'active' });
+  await fran.cancel(taken.id);
+});
+Then('{word} is offered {string}', async ({ as }, who: string, r: string) => {
+  expect((await told(await as(person(who)), 'WAITLIST_OFFER')).map((n) => n.subject)).toEqual([`${r} is free`]);
+});
+Then('{word} is not offered {string}', async ({ as }, who: string, r: string) => {
+  expect((await told(await as(person(who)), 'WAITLIST_OFFER')).map((n) => n.subject)).not.toContain(`${r} is free`);
+});
+Then('{word} is told about it', async ({ as }, who: string) => {
+  const [note] = await told(await as(person(who)), 'WAITLIST_CHANGED');
+  expect(note.body).toContain('Fran Duval took you off the waitlist for Cedar');
+});
+
+// ---------- floors and rooms (ROOM-01, ROOM-07, ROOM-09) ----------
+When('Fran adds floor {int} {string} to Harbour HQ', async ({ as }, id: number, name: string) => {
+  expect((await (await as('fran')).json('POST', '/buildings/B-HQ/floors', { id, name })).status).toBe(201);
+});
+When('Fran adds the room {string} on floor {int} with {int} seats and {int} square metres', async ({ as }, name: string, floor: number, capacity: number, sizeM2: number) => {
+  expect((await (await as('fran')).json('POST', '/rooms', { buildingId: 'B-HQ', name, floor, capacity, sizeM2 })).status).toBe(201);
+});
+Then('{word} finds {string} on {string}', async ({ page, signIn }, who: string, name: string, floor: string) => {
+  await signIn(person(who), '#/find');
+  await expect(page.getByTestId('room-row').filter({ hasText: name })).toContainText(floor);
+});
+When('Fran removes floor {int} of Harbour HQ', async ({ as, world }, id: number) => {
+  world.last = await (await as('fran')).json('PATCH', `/buildings/B-HQ/floors/${id}`, { active: false });
+});
+Then('this is refused because {string} is still on it', async ({ as, world }, name: string) => {
+  expect([world.last?.status, world.last?.body.error.code]).toEqual([409, 'FLOOR_IN_USE']);
+  expect(world.last?.body.error.message).toContain(name);
+  const floors = (await (await as('fran')).json('GET', '/floors?buildingId=B-HQ')).body.floors as { id: number }[];
+  expect(floors.map((f) => f.id)).toContain(3);
+});
+Then('{string} is booked for {word} from {word} to {word}', async ({ as, world }, title: string, who: string, start: string, end: string) => {
+  expect(world.last?.status).toBe(201);
+  expect(await (await as(person(who))).get(booking(world, title).id)).toMatchObject({ status: 'active', start, end });
+});
+
+// ---------- when a room can be booked (ROOM-05, ROOM-10, ROOM-11, BR-26) ----------
+Given('Fran opens {string} for booking from {word} to {word}', async ({ as }, r: string, activeFrom: string, activeTo: string) => {
+  expect((await (await as('fran')).json('PATCH', `/rooms/${room(r)}`, { activeFrom, activeTo })).status).toBe(200);
+});
+When('Fran switches off booking for {string}', async ({ as }, r: string) => {
+  expect((await (await as('fran')).json('PATCH', `/rooms/${room(r)}`, { bookable: false })).status).toBe(200);
+});
+When('Fran takes {string} out of service', async ({ as }, r: string) => {
+  expect((await (await as('fran')).json('POST', `/rooms/${room(r)}/deactivate`)).status).toBe(200);
+});
+When(/^(\w+) tries to book "([^"]+)" on (\d{4}-\d{2}-\d{2})$/, async ({ as, world }, who: string, r: string, date: string) => {
+  await book(await as(person(who)), world, r, date, '14:00', '15:00', 1, `${who} on ${date}`);
+});
+Then('the answer is {string}', async ({ as, world }, answer: string) => {
+  const { status, body } = world.last!;
+  expect(status === 201 ? 'booked' : body.error.code).toBe(answer);
+  const stored = (await (await as('ada')).list({ mine: 'true' })).map((b) => b.status);
+  expect(stored).toEqual(answer === 'booked' ? ['active'] : []);          // stored exactly when the answer says so
+});
+Then('{word} still has {string} today', async ({ as }, who: string, r: string) => {
+  expect((await (await as(person(who))).list({ mine: 'true' })).map((b) => [b.roomName, b.date, b.status])).toEqual([[r, TODAY, 'active']]);
+});
+Then('{word} is told that {string}', async ({ as }, who: string, text: string) => {
+  expect((await told(await as(person(who)), 'WAITLIST_CHANGED')).map((n) => n.body).join('\n')).toContain(text);
+});
+
+// ---------- finding things by name (SRCH-08) ----------
+Given('{word} has booked {string} today from {word} to {word} as {string}, privately', async ({ as }, who: string, r: string, start: string, end: string, title: string) => {
+  await (await as(person(who))).book({ roomId: room(r), start, end, title, private: true });
+});
+When('{word} searches for a room called {string}', async ({ as, world }, who: string, text: string) => {
+  world.last = await (await as(person(who))).json('GET', `/rooms?${new URLSearchParams({ q: text })}`);
+});
+When('{word} searches the bookings for {string}', async ({ as, world }, who: string, text: string) => {
+  world.last = await (await as(person(who))).json('GET', `/bookings?${new URLSearchParams({ q: text })}`);
+});
+Then(/^the search finds "([^"]*)" (exactly|as a similar one)$/, async ({ world }, found: string, how: string) => {
+  const { rooms, bookings, similar } = world.last!.body;
+  expect((rooms ?? bookings).map((x: { name?: string; title?: string }) => x.name ?? x.title)).toEqual(found ? [found] : []);
+  expect(similar).toBe(how === 'as a similar one');
+});
+
+// ---------- when somebody leaves (AUTH-06, AUTH-07) ----------
+When(/^Fran (de|re)activates "(\w+)"$/, async ({ as, world }, which: string, who: string) => {
+  world.leaver ??= await as(person(who));                           // signed in first, so there is an API key to end
+  expect((await (await as('fran')).json('PATCH', `/users/U-${person(who).toUpperCase()}`, { active: which === 're' })).status).toBe(200);
+});
+Then('the API key {string} had no longer works', async ({ world }, who: string) => {
+  expect(world.leaver!.username).toBe(person(who));
+  expect((await world.leaver!.json('GET', '/bookings')).status).toBe(401);
+});
+Given('Ada has a meeting tomorrow and invites {string}', async ({ as, world }, who: string) => {
+  world.bookings.invited = await (await as('ada')).book({ roomId: room('Cedar'), date: '2027-01-05', start: '10:00', end: '11:00', attendeeCount: 2, attendees: [`U-${person(who).toUpperCase()}`] });
+  expect((world.bookings.invited as { attendees?: unknown[] }).attendees).toHaveLength(1);
+});
+Then("nobody is invited to Ada's meeting any more", async ({ as, world }) => {
+  const now = (await (await as('ada')).json('GET', `/bookings/${booking(world, 'invited').id}`)).body;
+  expect([now.status, now.attendees]).toEqual(['active', []]);
+});
+Then('Ada is told that {string} is no longer invited', async ({ as }, name: string) => {
+  expect((await told(await as('ada'), 'BOOKING_CHANGED')).map((n) => n.body).join()).toContain(`${name} is no longer invited`);
+});
+Given('Cy books for Ada', async ({ as }) => {
+  expect((await (await as('fran')).json('GET', '/users')).body.users.find((u: { id: string }) => u.id === 'U-ADA').delegates.map((d: { id: string }) => d.id)).toEqual(['U-CY']);
+});
+Then('Cy can no longer book for Ada', async ({ as }) => {
+  const ada = (await (await as('fran')).json('GET', '/users')).body.users.find((u: { id: string }) => u.id === 'U-ADA');
+  expect(ada.delegates).toEqual([]);
+});
+
+// ---------- permissions (AUTH-08) and configuration (CONF-01, CONF-02) ----------
+const DEEDS: Record<string, ['GET' | 'POST' | 'PATCH' | 'DELETE', string, Record<string, unknown>?]> = {
+  'add a floor': ['POST', '/buildings/B-HQ/floors', { id: 9, name: 'Loft' }],
+  'add a room': ['POST', '/rooms', { id: 'R-NEW', buildingId: 'B-HQ', name: 'New', floor: 1, capacity: 4 }],
+  'close the building': ['POST', '/buildings/B-HQ/closures', { name: 'Move', date: '2027-01-06' }],
+  'change the rules': ['PATCH', '/settings', { horizonDays: 90 }],
+  'read the audit log': ['GET', '/audit'],
+  'see what needs approval': ['GET', '/bookings?status=pending'],
+  'give someone else rights': ['PATCH', '/users/U-CY', { permissions: ['rooms'] }],
+  'give themself more rights': ['PATCH', '/users/U-BO', { permissions: ['users', 'rooms'] }],
+};
+When('Fran lets Bo manage {string}', async ({ as }, list: string) => {
+  const permissions = list.split(', ').filter(Boolean);
+  const answer = await (await as('fran')).json('PATCH', '/users/U-BO', { permissions });
+  expect([answer.status, answer.body.permissions]).toEqual([200, permissions]);
+});
+Then(/^Bo may (?!not )(.+)$/, async ({ as }, deed: string) => {
+  expect([200, 201]).toContain((await (await as('bo')).json(...DEEDS[deed])).status);
+});
+Then(/^Bo may not (.+)$/, async ({ as }, deed: string) => {
+  const answer = await (await as('bo')).json(...DEEDS[deed]);
+  expect([answer.status, answer.body.error.code]).toEqual([403, 'FORBIDDEN']);
+});
+When('Fran sets {string} to {int}', async ({ as }, rule: string, value: number) => {
+  expect((await (await as('fran')).json('PATCH', '/settings', { [rule]: value })).body.rules[rule]).toBe(value);
+});
+When('Fran closes Harbour HQ at 17:00 every day', async ({ as, world }) => {
+  const openingHours = Object.fromEntries(['mon', 'tue', 'wed', 'thu', 'fri'].map((d) => [d, ['07:00', '17:00']]));
+  world.last = await (await as('fran')).json('PATCH', '/buildings/B-HQ', { openingHours });
+});
+Then('the team is told that {int} booking is in the way', async ({ world }, count: number) => {
+  expect([world.last!.status, world.last!.body.error.code, world.last!.body.error.details.length]).toEqual([409, 'BOOKINGS_OUTSIDE_HOURS', count]);
+});
+
+// ---------- accounts (AUTH-09) ----------
+When('Fran makes {string} a {string}', async ({ as }, who: string, role: string) => {
+  expect((await (await as('fran')).json('PATCH', `/users/U-${person(who).toUpperCase()}`, { role })).body.role).toBe(role);
+});
+Then('Fran cannot make themself an employee', async ({ as }) => {
+  const answer = await (await as('fran')).json('PATCH', '/users/U-FRAN', { role: 'employee' });
+  expect([answer.status, answer.body.error.code]).toEqual([409, 'CANNOT_DEMOTE_SELF']);
+});
+Given('Ada is signed in with an API key', async ({ as, world }) => {
+  world.leaver = await as('ada');
+  expect((await world.leaver.json('GET', '/bookings')).status).toBe(200);
+});
+When('Fran gives {string} the new password {string}', async ({ as }, who: string, password: string) => {
+  expect((await (await as('fran')).json('PATCH', `/users/U-${person(who).toUpperCase()}`, { password })).status).toBe(200);
+});
+Then('Ada can sign in with {string} but not with {string}', async ({ as }, good: string, bad: string) => {
+  const fran = await as('fran');
+  const attempt = async (password: string) => (await fran.json('POST', '/auth/login', { username: 'ada', password })).status;
+  expect([await attempt(good), await attempt(bad)]).toEqual([200, 401]);
+});
+
+// ---------- the audit log by kind of event (AUD-05) ----------
+When('somebody tries to sign in as Ada with a wrong password', async ({ page, app }) => {
+  expect((await page.request.post(`${app.baseURL}/api/v1/auth/login`, { data: { username: 'ada', password: 'not-this-one' } })).status()).toBe(401);
+});
+const lookUp = async (page: Page, kind: string, who = '') => {
+  await page.getByTestId('audit-category').selectOption({ label: kind });
+  await page.getByTestId('audit-actor').fill(who);
+  await page.getByTestId('audit-submit').click();
+  await expect(page).toHaveURL(/category=/);
+  await settled(page);
+};
+When('Aud looks up {string} in the audit log', async ({ page, signIn }, kind: string) => {
+  await signIn('aud', '#/audit');
+  await lookUp(page, kind);
+});
+When('Aud looks up {string} by {string} in the audit log', async ({ page, signIn }, kind: string, who: string) => {
+  await signIn('aud', '#/audit');
+  await lookUp(page, kind, who);
+});
+Then('Aud finds {string} and nothing of another kind', async ({ page }, event: string) => {
+  const kind = await page.getByTestId('audit-category').locator('option:checked').textContent();
+  await expect(page.getByTestId('audit-row').filter({ hasText: event })).toHaveCount(1);
+  await expect(page.getByTestId('audit-kind').filter({ hasNotText: `${kind} · ` })).toHaveCount(0);
+});
+Then('Aud finds nothing', async ({ page }) => {
+  await expect(page.getByTestId('audit-count')).toHaveText(/^Showing 0 of [1-9]/);
+  await expect(page.getByTestId('audit-row')).toHaveCount(0);
 });

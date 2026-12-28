@@ -56,7 +56,7 @@ test.describe('WebMCP: server rules behind the tools', { tag: '@webmcp' }, () =>
   const SERVER_RULES: [string, Record<string, unknown>, string][] = [
     ['more people than seats (Atlas has 4)', { roomId: 'R-ATLAS', attendeeCount: 5 }, 'CAPACITY_EXCEEDED'],
     ['a room only assistants and admins may book', { roomId: 'R-AURORA', start: '11:00', end: '12:00', attendeeCount: 4 }, 'ROOM_RESTRICTED'],
-    ['after opening hours', { start: '19:30', end: '20:30' }, 'OUTSIDE_OPENING_HOURS'],
+    ['after opening hours', { start: '21:00', end: '22:00' }, 'OUTSIDE_OPENING_HOURS'],
     ['a Saturday', { date: '2027-01-09' }, 'WEEKEND_NOT_BOOKABLE'],
     ['a slot that has already started', { start: '07:45', end: '08:30' }, 'BOOKING_IN_PAST'],
     ['times off the 15-minute grid', { start: '09:10', end: '10:00' }, 'VALIDATION_ERROR'],

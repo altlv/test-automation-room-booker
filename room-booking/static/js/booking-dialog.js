@@ -1,17 +1,17 @@
 // Create, change, cancel and inspect bookings through dialogs.
-import { $, api, buildingById, closeDialog, esc, formatDay, formatStamp, newKey, openForm, roomById, state, t, timeOptions, toast, weekday } from './core.js';
+import { $, api, buildingById, can, closeDialog, esc, formatDay, formatStamp, DAY_CLOSE, DAY_OPEN, newKey, openForm, roomById, state, t, timeOptions, toast, weekday } from './core.js';
 
 function hoursFor(roomId, date) {
   const room = roomById(roomId);
   const building = room && buildingById(room.buildingId);
   const names = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
   const span = building && building.openingHours[names[weekday(date)]];
-  return span || ['07:00', '20:00'];
+  return span || [DAY_OPEN, DAY_CLOSE];
 }
 
 function organizerOptions() {
   const me = [[state.user.id, `${state.user.displayName} (${t('me')})`]];
-  if (state.user.role === 'admin') return me.concat(state.directory.filter((u) => u.id !== state.user.id).map((u) => [u.id, u.displayName]));
+  if (can('bookings')) return me.concat(state.directory.filter((u) => u.id !== state.user.id).map((u) => [u.id, u.displayName]));
   return me.concat((state.user.delegators || []).map((u) => [u.id, u.displayName]));
 }
 
@@ -120,13 +120,15 @@ export function openCancelDialog(booking, onDone) {
 
 export async function openHistoryDialog(bookingId) {
   const { data } = await api('GET', `/bookings/${encodeURIComponent(bookingId)}/history`);
-  const rows = data.entries.map((e) => `<li data-testid="history-entry"><strong>${esc(e.action)}</strong> · ${esc(formatStamp(e.at))} · ${esc(e.actor)}
+  const rows = data.entries.map((e) => `<li data-testid="history-entry"><strong>${esc(t(`action.${e.action}`))}</strong> · ${esc(formatStamp(e.at))} · ${esc(e.actorName || e.actor)}
     ${e.after && e.before ? `<br><span class="muted">${esc(diff(e.before, e.after))}</span>` : ''}</li>`).join('');
   openForm({ title: t('history.title'), testid: 'history-dialog', fields: [], submitLabel: t('close'), wide: true,
     extra: `<ol class="history">${rows || `<li>${esc(t('history.empty'))}</li>`}</ol>`, onSubmit: async () => false });
 }
 
-function diff(before, after) {
+/** What changed, value by value; every value when something is new or gone. */
+export function diff(before, after) {
+  if (!before || !after) return Object.entries(after || before || {}).map(([k, v]) => `${k}: ${JSON.stringify(v)}`).join('; ');
   return Object.keys(after).filter((k) => JSON.stringify(before[k]) !== JSON.stringify(after[k]) && k !== 'version')
     .map((k) => `${k}: ${JSON.stringify(before[k])} → ${JSON.stringify(after[k])}`).join('; ');
 }

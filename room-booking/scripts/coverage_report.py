@@ -44,7 +44,7 @@ sys.path.insert(0, str(APP))
 
 from booking.bookings import TRANSITIONS  # noqa: E402  BR-23, the booking state model in the code
 
-PREFIXES = 'SUP|VIEW|NOTIF|NFR|API|SEC|CHK|BR|AUTH|SRCH|CAL|ROOM|REC|CLOS|AUD|RPT|WS|AGENT|TEST'
+PREFIXES = 'CONF|SUP|VIEW|NOTIF|NFR|API|SEC|CHK|BR|AUTH|SRCH|CAL|ROOM|REC|CLOS|AUD|RPT|WS|AGENT|TEST'
 REQ_ID = re.compile(rf'\b((?:{PREFIXES})-(?:API|[A-Z])?\d+[a-z]?)\b')
 # Pytest names carry IDs in lower case: test_room08_..., test_sec_api1_..., test_srch01_srch06_...; the numbers right
 # after an ID share its prefix: test_clos01_02_04_... is CLOS-01, CLOS-02 and CLOS-04.
@@ -63,10 +63,10 @@ MODELS = {
         'transitions': {(a, b) for a, targets in TRANSITIONS.items() for b in targets} | BOOKING_EDIT,
     },
     'waitlist': {
-        'source': 'booking/waitlist.py (offer, expire, leave, claim)',
+        'source': 'booking/waitlist.py (offer, expire, leave, claim, withdraw)',
         'initial': {'waiting'},
         'transitions': {('waiting', 'offered'), ('offered', 'claimed'), ('offered', 'expired'), ('waiting', 'left'),
-                        ('offered', 'left')},
+                        ('offered', 'left'), ('offered', 'waiting')},
     },
     'support': {
         'source': 'booking/support.py (reply, close, reopen; SUP-03)',

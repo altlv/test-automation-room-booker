@@ -60,11 +60,11 @@ every response, is published as [room-booking/docs/openapi.json](room-booking/do
 
 ```sh
 cd room-booking
-../.venv/bin/python -m pytest -n auto         # 383 API, contract, rule, security, process, tour and tooling tests, in parallel   (Windows: ..\.venv\Scripts\python)
+../.venv/bin/python -m pytest -n auto         # 948 API, contract, rule, security, process, tour and tooling tests, in parallel   (Windows: ..\.venv\Scripts\python)
 cd e2e
 npm ci && npx playwright install chromium     # once
-npm test                                      # 183 browser tests and 45 BDD scenarios, in Chromium
-npx playwright install firefox webkit && npm run test:cross-browser   # the 183 browser tests in Firefox and WebKit
+npm test                                      # 341 browser tests and 89 BDD scenarios, in Chromium
+npx playwright install firefox webkit && npm run test:cross-browser   # the 341 browser tests in Firefox and WebKit
 node scripts/negative-controls.mjs            # audit, on demand: plants 44 defects one at a time and checks the tests catch each
 ```
 
@@ -83,18 +83,78 @@ can run in any order.
 | Know every rule, with acceptance criteria and OWASP mapping | [room-booking/REQUIREMENTS.md](room-booking/REQUIREMENTS.md) |
 | See which test layer covers which risk, and what is not tested | [room-booking/TEST-STRATEGY.md](room-booking/TEST-STRATEGY.md) |
 | Read the findings of hands-on exploratory sessions | [room-booking/EXPLORATORY.md](room-booking/EXPLORATORY.md) |
+| Think a feature through before building it: what it needs, and what it sets off | [room-booking/FEATURE-MAP.md](room-booking/FEATURE-MAP.md) |
+| See what the product owner asked for, and what is still open | [room-booking/FEEDBACK.md](room-booking/FEEDBACK.md) |
 | See recorded test runs and planted-bug results | [room-booking/e2e/RESULTS.md](room-booking/e2e/RESULTS.md) |
 | Know what is safe to do with it, and how to report a problem | [SECURITY.md](SECURITY.md) |
 
-## Repository layout
+## Repository structure
 
-```
-room-booking/          the app (booking/, static/), its tests (tests/, e2e/) and its documentation
-tools/                 the hackathon verifier (verify.py, snapshot.py, adapter.example.json), see tools/README.md
-docs/                  the hackathon's starter PRD and API contract the app still implements
-.devcontainer/         the one-click start for GitHub Codespaces
-.github/               CI on Ubuntu, Windows and macOS; Dependabot
-```
+| Folder / file | Purpose |
+| --- | --- |
+| `room-booking/` | The app, its tests and its documentation: see the next table |
+| `docs/` | The hackathon's starter requirements and API contract, which the app still implements |
+| `tools/` | The hackathon's verifier, see [tools/README.md](tools/README.md) |
+| `.github/` | CI on Ubuntu and Windows: checks on every push, a nightly run (macOS only on demand), the planted-defect audit on demand; Dependabot |
+| `.devcontainer/` | The one-click start in GitHub Codespaces |
+| `SECURITY.md` | What is safe to do with this demo, and how to report a problem |
+| `LICENSE` | MIT |
+| `README.md` | This page |
+
+Inside `room-booking/`:
+
+| Folder / file | Purpose |
+| --- | --- |
+| **The app** | |
+| `room-booking/booking/` | The server, in Python (FastAPI): one file per subject, such as `rooms.py`, `bookings.py`, `waitlist.py` |
+| `room-booking/static/` | The pages: HTML, CSS and JavaScript without a build step; `static/i18n/` holds the English and German texts |
+| `room-booking/seed.json` | The demo data: buildings, floors, rooms, people |
+| `room-booking/run.py` | Starts the app, or resets its data |
+| `room-booking/Dockerfile` | The app as a container |
+| `room-booking/requirements.txt` | What the app needs to run |
+| **The tests** | |
+| `room-booking/tests/` | API, rule, contract and security tests (pytest); shared fixtures in `tests/conftest.py` |
+| `room-booking/e2e/` | Browser tests (Playwright, TypeScript) and BDD scenarios, laid out below |
+| `room-booking/scripts/` | Checks and audits: documentation, API contract, coverage, security scan, load, random-bug measurement |
+| `room-booking/pytest.ini` | pytest settings |
+| `room-booking/requirements-dev.txt` | What the tests need |
+| `room-booking/adapter.json` | How the hackathon's verifier starts the app |
+| **The documentation** | |
+| `room-booking/README.md` | What the product does, every setting and test hook |
+| `room-booking/REQUIREMENTS.md` | Every rule, numbered, with acceptance criteria |
+| `room-booking/FEATURE-MAP.md` | What must be true for a feature to work, and what happens down the chain |
+| `room-booking/FEEDBACK.md` | What the product owner asked for, and what proves it is done |
+| `room-booking/ARCHITECTURE.md` | How it is built, in UML diagrams |
+| `room-booking/TEST-STRATEGY.md` | Which layer covers which risk, and what is not tested |
+| `room-booking/TESTING-GUIDE.md` | How to write your own tests against the app |
+| `room-booking/EXERCISES.md` | Exercises to practise on |
+| `room-booking/SOLUTIONS.md` | Their solutions |
+| `room-booking/TOUR.md` | A guided tour of the product, by role |
+| `room-booking/EXPLORATORY.md` | Findings of hands-on sessions |
+| `room-booking/docs/` | The published API contract, diagrams and tour pictures |
+
+Inside `room-booking/e2e/`, the Playwright project:
+
+| Folder / file | Purpose |
+| --- | --- |
+| [`tests/`](room-booking/e2e/tests) | Browser tests, one file per subject |
+| [`features/`](room-booking/e2e/features) | BDD scenarios in plain language (Gherkin) |
+| [`steps/`](room-booking/e2e/steps) | The code behind the scenarios |
+| [`support/`](room-booking/e2e/support) | Fixtures: an app of its own per test, sign-in, an API client |
+| [`scripts/`](room-booking/e2e/scripts) | Audits on demand, tour pictures, diagrams |
+| [`playwright.config.ts`](room-booking/e2e/playwright.config.ts) | Browsers, reports, no retries |
+| [`RESULTS.md`](room-booking/e2e/RESULTS.md) | Recorded test runs, good and bad |
+| reports/ | Reports, traces and screenshots of failed tests; created by a run, not in the repository |
+
+**Principles**
+
+- Every test gets its own app and database, so tests share nothing and run in any order.
+- Expected results come from the written requirement, and the test names it.
+- After an action on a page, the test asks the server whether it really happened.
+- A new test is seen to fail on broken code before it counts.
+- No retries: a test that passes only sometimes is a defect.
+- Elements are found by role, label or `data-testid`, never by styling. There are no page-object classes: shared steps are
+  fixtures and small functions next to the tests that use them.
 
 ## Status
 

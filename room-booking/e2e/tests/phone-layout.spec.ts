@@ -5,7 +5,7 @@ import { expect, settled, test, TODAY, type Username } from '../support/fixtures
 const PAGES: [Username, string[]][] = [
   ['ada', ['#/find', `#/schedule?building=B-HQ&date=${TODAY}`, `#/week?room=R-CEDAR&date=${TODAY}`, '#/floors', '#/bookings?view=all',
     '#/waitlist', '#/notifications', '#/workshops', '#/help', '#/settings']],
-  ['fran', ['#/all?removed=shown', '#/approvals', '#/admin', '#/reports', '#/audit', '#/support']],
+  ['fran', ['#/all?removed=shown', '#/approvals', '#/admin', '#/admin?section=floors', '#/admin?section=waitlist', '#/admin?section=closures', '#/admin?section=users', '#/admin?section=settings', '#/reports', '#/audit', '#/support']],
 ];
 
 test.describe('NFR-09: a 360 px wide phone', () => {
@@ -20,7 +20,7 @@ test.describe('NFR-09: a 360 px wide phone', () => {
         await page.goto(`/${route}`);
         await expect(page.locator('main h2').first()).toBeVisible();
         await settled(page);
-        headings.add(await page.locator('main h2').first().innerText());
+        headings.add(`${await page.locator('main h2').first().innerText()} ${await page.locator('main .segmented [aria-current]').allInnerTexts()}`);
         widths[route] = await page.evaluate(() => document.documentElement.scrollWidth);
       }
       expect(headings.size, 'every route opened its own page').toBe(routes.length);
@@ -53,7 +53,7 @@ test.describe('NFR-09: a 360 px wide phone', () => {
   const TABLES: [Username, string, string][] = [
     ['ada', '#/find', 'room-results'], ['ada', '#/bookings', 'booking-list'], ['ada', '#/workshops', 'session-list'],
     ['ada', '#/help', 'support-table'], ['fran', '#/all', 'all-booking-list'], ['fran', '#/approvals', 'approval-list'],
-    ['fran', '#/admin?section=rooms', 'admin-room-list'], ['fran', '#/admin?section=closures', 'closure-list'],
+    ['fran', '#/admin?section=rooms', 'admin-room-list'], ['fran', '#/admin?section=floors', 'floor-list'], ['fran', '#/admin?section=closures', 'closure-list'],
     ['fran', '#/admin?section=users', 'user-list'], ['fran', '#/reports', 'report-table'], ['fran', '#/audit', 'audit-list'],
     ['fran', '#/support', 'support-table'],
   ];

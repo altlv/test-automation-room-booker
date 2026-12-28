@@ -1,6 +1,6 @@
 // Help and support (SUP): people write to the facility team (#/help); facility admins answer from an inbox (#/support).
 // Message text is always rendered with esc() and white-space: pre-wrap, never as HTML (SUP-09).
-import { $, api, confirmDialog, esc, formatStamp, newKey, openForm, showError, state, t, toast } from './core.js';
+import { $, api, confirmDialog, countText, esc, formatStamp, newKey, openForm, showError, state, t, toast } from './core.js';
 
 const TOPICS = ['BOOKING', 'ROOM', 'ACCOUNT', 'OTHER'];
 const topicLabel = (topic) => t(`support.topic.${topic}`);
@@ -157,6 +157,7 @@ export async function renderSupportInbox(main, params) {
         ${TOPICS.map((x) => `<option value="${x}">${esc(topicLabel(x))}</option>`).join('')}</select></label>
       <label class="check"><input type="checkbox" name="includeClosed" data-testid="support-show-closed"> ${esc(t('support.showClosed'))}</label>
     </form>
+    <p class="muted" data-testid="support-count" aria-live="polite"></p>
     <p class="muted" data-testid="support-hidden-count" aria-live="polite"></p>
     <p class="error" role="alert" id="sp-error"></p>
     <div id="sp-list" data-testid="support-inbox"></div>
@@ -169,6 +170,7 @@ export async function renderSupportInbox(main, params) {
     if (form.includeClosed.checked) query.set('includeClosed', 'true');
     const { data } = await api('GET', `/support/inbox?${query}`);
     $('#sp-list').innerHTML = tableHtml(data.requests, true, t('support.inboxEmpty'));
+    $('[data-testid="support-count"]', main).textContent = countText(data.requests.length, data.total, data.unfilteredTotal);
     $('[data-testid="support-hidden-count"]', main).textContent = data.hiddenClosed ? t('support.hiddenClosed', { n: data.hiddenClosed }) : '';
   };
   const open = (id) => showThread($('#sp-thread'), id, { admin: true, onChange: reload }).catch((e) => showError('#sp-error', e));

@@ -46,7 +46,7 @@ export const DEFECTS = [
     from: "status = 'pending' if needs_approval else 'active'", to: "status = 'active'" },
   // ---------- help and support (SUP), added 2026-12-20 ----------
   { id: 'support-others-can-read', file: 'booking/support.py', what: 'anyone signed in can open any support request (SUP-02)',
-    from: "if row is None or not (actor.is_admin or row['requester_id'] == actor.id):", to: 'if row is None:' },
+    from: "if row is None or not (actor.may('support') or row['requester_id'] == actor.id):", to: 'if row is None:' },
   { id: 'support-closed-accepts-messages', file: 'booking/support.py', what: 'a closed request still takes messages (SUP-03)',
     from: "if row['status'] == 'closed':                                                         # SUP-03", to: 'if False:' },
   { id: 'support-closed-shown-by-default', file: 'booking/support.py', what: 'the inbox lists closed requests by default (SUP-05)',
@@ -86,7 +86,7 @@ export const DEFECTS = [
   { id: 'admin-menu-overflows', file: 'static/styles.css', what: 'the menu scrolls sideways at 1024 px again (E-06)',
     from: '@media (min-width: 641px) { .nav { flex-wrap:wrap; overflow-x:visible; } }', to: '' },
   { id: 'audit-shows-ids', file: 'static/js/views-other.js', what: 'the audit log shows user IDs instead of names (E-07)',
-    from: '${esc(personName(e.actor))}', to: '${esc(e.actor)}' },
+    from: '${esc(e.actorName || personName(e.actor))}</td>', to: '${esc(e.actor)}</td>' },
   { id: 'date-shown-month-first', file: 'static/js/core.js', what: 'date fields show MM/DD/YYYY again (VIEW-15)',
     from: 'return m ? `${m[3]}/${m[2]}/${m[1]}` : \'\';', to: 'return m ? `${m[2]}/${m[3]}/${m[1]}` : \'\';' },
   { id: 'date-read-month-first', file: 'static/js/core.js', what: 'typed dates are read as month first (VIEW-15)',

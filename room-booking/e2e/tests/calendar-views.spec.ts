@@ -6,7 +6,7 @@ test.describe('CAL-02: booking from a free area of the day view', () => {
   test('a click opens the dialog for that room at the nearest half hour, and booking it fills the slot', async ({ page, signIn, as }) => {
     await signIn('ada', `#/schedule?building=B-HQ&date=${TUESDAY}`);
     const free = page.locator('[data-testid="schedule-row"][data-room-id="R-CEDAR"]').getByTestId('schedule-free');
-    await expect(free).toHaveCount(1);                                    // 07:00-20:00, nothing booked
+    await expect(free).toHaveCount(1);                                    // 07:00-21:30, nothing booked
     const box = (await free.boundingBox())!;
     const at = (minutes: number) => ({ x: (box.width * minutes) / (13 * 60), y: box.height / 2 });
     await free.click({ position: at(200) });                              // 10:20, nearest half hour 10:30

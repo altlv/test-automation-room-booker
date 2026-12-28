@@ -162,6 +162,7 @@ def prepare(client):
     ending = book(room='R-CEDAR', date='2027-01-04', start='08:15', end='08:30')
     call(fran, 'POST', f'/bookings/{ending}/check-in')
     ids['POST /bookings/{booking_id}/end', 'booking_id'] = ending
+    ids['*', 'floor_id'] = '4'                                   # no rooms on it, so removing it is accepted
     ids['*', 'token_id'] = call(fran, 'POST', '/me/tokens', {'name': 'to revoke'})['id']
     ids['*', 'closure_id'] = call(fran, 'POST', '/buildings/B-HQ/closures', {'name': 'Fire drill', 'date': '2027-02-02', 'start': '09:00', 'end': '10:00'})['id']
     ids['*', 'block_id'] = call(fran, 'POST', '/rooms/R-CEDAR/maintenance', {'date': '2027-02-03', 'start': '12:00', 'end': '14:00', 'reason': 'Repair'})['id']
@@ -204,9 +205,9 @@ def prepare(client):
 
 # Valid values for query parameters, by name; the rest of the optional ones are left as text for ZAP to attack.
 QUERY = {'date': '2027-01-05', 'from': '2027-01-04', 'to': '2027-01-08', 'start': '10:00', 'end': '11:00', 'duration': 30, 'floor': 1,
-         'minCapacity': 2, 'limit': 20, 'buildingId': 'B-HQ', 'roomId': 'R-CEDAR', 'roomIds': 'R-CEDAR', 'equipment': 'screen'}
+         'minCapacity': 2, 'limit': 20, 'buildingId': 'B-HQ', 'roomId': 'R-CEDAR', 'roomIds': 'R-CEDAR', 'equipment': 'screen', 'q': 'boreal', 'category': 'bookings'}
 # Left out of the request ZAP starts from, because no single value is valid on its own.
-SKIPPED = {'cursor', 'if-match', 'fromBookingId', '_kind', 'accessibility', 'actor', 'entity', 'entityId', 'action', 'organizer', 'status', 'topic',
+SKIPPED = {'cursor', 'if-match', 'fromBookingId', '_kind', 'accessibility', 'actor', 'entity', 'entityId', 'action', 'organizer', 'status', 'topic', 'contact',
            'seriesId', 'format', 'confirm', 'cancelOverlapping'}
 # Bodies for which the documented example does not work on the prepared data.
 BODIES = {
@@ -215,7 +216,9 @@ BODIES = {
                        'requestKey': 'zap-new', 'private': False, 'attendees': ['U-BO']},
     'PATCH /bookings/{booking_id}': {'title': 'Renamed', 'start': '14:00', 'end': '15:30'},
     'PATCH /users/{user_id}': {'displayName': 'Bo Lind'},
-    'PATCH /buildings/{building_id}': {'openingHours': {'mon': ['08:00', '18:00']}},
+    'POST /buildings/{building_id}/floors': {'id': 6, 'name': 'Library'},
+    'PATCH /waitlist/{entry_id}': {'userId': 'U-BO'},
+    'PATCH /buildings/{building_id}': {'openingHours': {d: ['06:00', '22:00'] for d in ('mon', 'tue', 'wed', 'thu', 'fri')}},
     'PATCH /rooms/{room_id}': {'capacity': 12, 'policies': {'bufferMinutes': 10}},
     'POST /buildings/{building_id}/closures': {'name': 'Fire drill', 'date': '2027-02-17', 'start': '09:00', 'end': '10:00'},
     'POST /rooms/{room_id}/maintenance': {'date': '2027-02-18', 'start': '12:00', 'end': '14:00', 'reason': 'Projector repair'},

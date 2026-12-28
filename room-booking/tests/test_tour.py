@@ -50,12 +50,12 @@ def test_stop3_rules_the_tour_tries(ada, bo, cy):
     assert_error(book(bo, 'R-BOREAL', '10:30', '11:30'), 409, 'BOOKING_CONFLICT')
     assert book(bo, 'R-BOREAL', '11:00', '12:00').status_code == 201  # back-to-back is fine
     assert_error(book(ada, 'R-BOREAL', '13:05', '14:00'), 400, 'VALIDATION_ERROR')  # 15-minute steps: malformed, not a rule
-    assert_error(book(ada, 'R-BOREAL', '19:30', '20:30'), 422, 'OUTSIDE_OPENING_HOURS')
+    assert_error(book(ada, 'R-BOREAL', '21:00', '22:00'), 422, 'OUTSIDE_OPENING_HOURS')
     assert_error(book(ada, 'R-BOREAL', '10:00', '11:00', date=SATURDAY), 422, 'WEEKEND_NOT_BOOKABLE')
     assert_error(book(ada, 'R-EMBER', '16:00', '17:00'), 409, 'BOOKING_CONFLICT')  # Ember keeps 15 minutes after 14:00-16:00
-    assert book(cy, 'R-EMBER', '16:15', '17:00').status_code == 201  # Bo is already at 4 hours on Tuesday
-    # Ada now has 3h30 on Tuesday (demo pairing 2h, 1:1 30 min, Boreal 1h): another hour breaks the 4-hour day.
-    assert_error(book(ada, 'R-DUNE', '16:00', '17:00'), 422, 'DAILY_QUOTA_EXCEEDED')
+    assert book(cy, 'R-EMBER', '16:15', '17:00').status_code == 201
+    assert book(ada, 'R-BOREAL', '07:00', '21:30', date='2027-01-06').status_code == 201  # a whole day is allowed
+    assert_error(book(ada, 'R-DUNE', '10:00', '11:00', date='2027-01-06'), 422, 'DAILY_QUOTA_EXCEEDED')  # but no more that day
     assert_error(book(ada, 'R-KILN', '09:00', '12:00'), 422, 'DURATION_TOO_LONG')  # Kiln: 2 hours at most
 
 

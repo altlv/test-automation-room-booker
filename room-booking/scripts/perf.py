@@ -1,6 +1,7 @@
 """NFR-03 check: 5 000 bookings, 20 rooms, 20 requests/second for 30 s against a real server.
 
-Measures p50/p95 for GET /rooms with a time window and POST /bookings. A laptop measurement, not a benchmark:
+Measures p50/p95 for GET /rooms with a time window, POST /bookings, and GET /bookings with a misspelled search text (SRCH-08,
+the slowest kind: nothing matches exactly, so every word is compared). A laptop measurement, not a benchmark:
 it states the machine it ran on and should be read as "does the design meet the budget", nothing more.
 Usage: python scripts/perf.py [--seconds 30] [--rate 20]
 """
@@ -41,7 +42,8 @@ def seed(db):
     """Add 11 rooms (20 in total) and 5 000 bookings spread over the next 40 weekdays."""
     with sqlite3.connect(db) as c:
         for i in range(11):
-            c.execute("INSERT INTO rooms VALUES (?, 'B-HQ', ?, 5, 6, '[\"screen\"]', '[]', NULL, 0, NULL, 0, 1, 1)", (f'R-PERF{i:02d}', f'Perf {i}'))
+            c.execute("INSERT INTO rooms (id, building_id, name, floor, capacity, equipment, accessibility) "
+                      "VALUES (?, 'B-HQ', ?, 3, 6, '[\"screen\"]', '[]')", (f'R-PERF{i:02d}', f'Perf {i}'))
         rooms = [r[0] for r in c.execute('SELECT id FROM rooms')]
         day, days = date(2027, 1, 5), []
         while len(days) < 40:
@@ -83,11 +85,13 @@ def main():
                 time.sleep(0.1)
         token = json.loads(urllib.request.urlopen(urllib.request.Request(f'http://127.0.0.1:{port}/api/v1/test/session', method='POST',
                            data=b'{"username": "fran"}', headers={'Content-Type': 'application/json'})).read())['apiToken']
-        results = {'search': [], 'create': []}
-        statuses = {'search': {}, 'create': {}}
+        results = {'search': [], 'create': [], 'find': []}
+        statuses = {'search': {}, 'create': {}, 'find': {}}
 
         def one(i):
-            if i % 2:
+            if i % 10 == 9:
+                kind, (status, ms) = 'find', call(port, 'GET', '/api/v1/bookings?q=boreel%20duvall&limit=50', token=token)
+            elif i % 2:
                 kind, (status, ms) = 'search', call(port, 'GET', f'/api/v1/rooms?date=2027-01-{5 + i % 20:02d}&start=10:00&end=11:00', token=token)
             else:
                 d = date(2027, 1, 5) + timedelta(days=i % 50)

@@ -22,7 +22,7 @@ async function open(page: Page, hash: string) {
 const PAGES: [Username, string][] = [
   ['ada', '#/find'], ['ada', `#/schedule?building=B-HQ&date=${TODAY}`], ['ada', `#/week?room=R-CEDAR&date=${TODAY}`],
   ['ada', '#/floors'], ['ada', '#/bookings'], ['ada', '#/waitlist'], ['ada', '#/notifications'], ['ada', '#/workshops'], ['ada', '#/settings'],
-  ['fran', '#/all'], ['fran', '#/approvals'], ['fran', '#/admin'], ['fran', '#/reports'], ['fran', '#/audit'],
+  ['fran', '#/all'], ['fran', '#/approvals'], ['fran', '#/admin'], ['fran', '#/admin?section=floors'], ['fran', '#/admin?section=waitlist'], ['fran', '#/admin?section=closures'], ['fran', '#/admin?section=users'], ['fran', '#/admin?section=settings'], ['fran', '#/reports'], ['fran', '#/audit'],
   ['aud', '#/all'], ['aud', '#/audit'],
 ];
 
@@ -43,7 +43,7 @@ test.describe('accessibility', { tag: '@a11y' }, () => {
   });
 
   for (const [user, hash] of PAGES) {
-    test(`${user} on ${hash.split('?')[0]}`, async ({ page, signIn }) => {
+    test(`${user} on ${hash.startsWith('#/admin') ? hash : hash.split('?')[0]}`, async ({ page, signIn }) => {
       await signIn(user, hash);
       await open(page, hash);
       await scan(page, `${user} ${hash}`);

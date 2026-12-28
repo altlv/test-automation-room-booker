@@ -9,7 +9,9 @@ from .db import new_id
 from .errors import AppError, conflict, forbidden, not_found, rule, transition, unknown_fields, validation
 from .notifications import notify
 from .paging import DEFAULT_LIMIT, MAX_LIMIT, _decode
-from .rooms import BLOCKING, closure_on, clash, opening, room_row
+from .matching import find
+from .model import holders
+from .rooms import BLOCKING, closure_on, clash, dates_text, longest, opening, room_closed, room_row
 from .timeutil import ceil_slot, iso_utc, local_dt, parse_date, parse_time, to_text
 
 TITLE_MAX = 80
@@ -62,18 +64,25 @@ def attendee_ids(connection, booking_id):
     return [r[0] for r in connection.execute('SELECT user_id FROM booking_attendees WHERE booking_id = ? ORDER BY user_id', (booking_id,))]
 
 
+def may_stop(actor, row):
+    """BR-24: whoever made the booking may always cancel it or end it sooner, besides those who act for the organizer."""
+    return actor.acts_for(row['organizer_id']) or actor.id == row['created_by']
+
+
 def can_see_details(actor, row, attendees):
-    return actor.can_read_all or actor.acts_for(row['organizer_id']) or actor.id in attendees
+    return actor.can_read_all or actor.acts_for(row['organizer_id']) or actor.id in attendees or (row['status'] == 'pending' and actor.may('approvals'))
 
 
 def booking_json(connection, row, actor, settings):
     room = connection.execute('SELECT r.name, r.building_id, r.check_in_required, b.time_zone FROM rooms r '
                               'JOIN buildings b ON b.id = r.building_id WHERE r.id = ?', (row['room_id'],)).fetchone()
     organizer = connection.execute('SELECT display_name, anonymized FROM users WHERE id = ?', (row['organizer_id'],)).fetchone()
+    booker = connection.execute('SELECT display_name FROM users WHERE id = ?', (row['created_by'],)).fetchone()
     attendees = attendee_ids(connection, row['id'])
     data = {'id': row['id'], 'roomId': row['room_id'], 'roomName': room['name'], 'buildingId': room['building_id'],
             'timeZone': room['time_zone'], 'private': bool(row['private']),
             'organizerId': row['organizer_id'], 'organizerAlias': organizer['display_name'], 'createdBy': row['created_by'],
+            'createdByName': booker['display_name'],                                              # BR-24
             'attendeeCount': row['attendee_count'], 'date': row['date'], 'start': to_text(row['start_min']), 'end': to_text(row['end_min']),
             'status': row['status'], 'version': row['version'], 'seriesId': row['series_id'],
             'checkInRequired': bool(room['check_in_required']), 'cancelReason': row['cancel_reason'],
@@ -83,6 +92,8 @@ def booking_json(connection, row, actor, settings):
     start = local_dt(row['date'], row['start_min'])
     now = settings.clock.local(room['time_zone'])
     data['checkInOpensAt'] = (start - timedelta(minutes=10)).strftime('%H:%M')
+    data['started'] = start <= now
+    data['over'] = local_dt(row['date'], row['end_min']) <= now                                   # CAL-04
     data['checkInOpen'] = bool(room['check_in_required']) and row['status'] == 'active' and \
         start - timedelta(minutes=10) <= now <= start + timedelta(minutes=15)
     if row['original_end_min'] is not None:
@@ -141,10 +152,6 @@ def system_cancel(connection, settings, actor, row, reason, note):
     return updated
 
 
-def admins(connection):
-    return [r[0] for r in connection.execute("SELECT id FROM users WHERE role = 'admin' AND active = 1 ORDER BY id")]
-
-
 class BookingService:
     def __init__(self, store, settings):
         self.store, self.settings = store, settings
@@ -175,13 +182,15 @@ class BookingService:
                             [{'field': 'attendees', 'index': value.index(user_id)}])
         return sorted(cleaned)
 
-    def _check(self, connection, actor, room, organizer, day_text, start_text, end_text, count, attendees, ignore_id=None):
+    def _check(self, connection, actor, room, organizer, day_text, start_text, end_text, count, attendees, ignore_id=None, new_slot=True):
         """Every slot rule. Returns (date, start, end, needs_approval)."""
         s = self.settings
         if not room['active']:
             raise rule('ROOM_INACTIVE', f"{room['name']} is out of service")
+        if new_slot and not room['bookable']:                                                     # ROOM-11
+            raise rule('ROOM_NOT_BOOKABLE', f"{room['name']} is not available for booking at the moment")
         allowed = json.loads(room['allowed_roles']) if room['allowed_roles'] else None
-        if allowed and actor.role not in allowed and not actor.is_admin:                          # ROOM-07
+        if allowed and actor.role not in allowed and not actor.may('bookings'):                          # ROOM-07
             raise AppError(403, 'ROOM_RESTRICTED', f"{room['name']} can only be booked by: {', '.join(allowed)}")
         if type(count) is not int or count < 1:
             raise validation('attendeeCount must be a whole number of at least 1', 'attendeeCount')
@@ -195,9 +204,11 @@ class BookingService:
             raise validation(f'start and end must be on {s.slot_minutes}-minute boundaries', 'start' if start % s.slot_minutes else 'end')
         if start >= end:                                                                          # BR-06
             raise validation('start must be before end', 'end')
-        max_duration = room['max_duration_min'] or s.max_duration_minutes
+        max_duration = longest(room, s)
         if end - start > max_duration:
             raise rule('DURATION_TOO_LONG', f"Bookings in {room['name']} may last at most {max_duration // 60}h{max_duration % 60:02d}".replace('h00', ' hours'))
+        if room_closed(room, day) == 'outside-dates':                                             # ROOM-10
+            raise rule('ROOM_OUTSIDE_DATES', f"{room['name']} can only be booked {dates_text(room)}", [{'activeFrom': room['active_from'], 'activeTo': room['active_to']}])
         hours = opening(room, day)
         if hours is None:                                                                         # BR-08
             if day.weekday() >= 5:
@@ -234,7 +245,7 @@ class BookingService:
         used = sum(r['end_min'] - r['start_min'] for r in rows if r['date'] == day.isoformat())
         if used + minutes > s.quota_daily_minutes:
             raise rule('DAILY_QUOTA_EXCEEDED', f'{organizer["display_name"]} has {used // 60}h{used % 60:02d} booked on {day.isoformat()}; '
-                                               f'the daily limit is {s.quota_daily_minutes // 60} hours',
+                                               f'the daily limit is {s.quota_daily_minutes // 60}h{s.quota_daily_minutes % 60:02d}',
                        [{'bookedMinutes': used, 'requestedMinutes': minutes, 'limitMinutes': s.quota_daily_minutes}])
 
     # ---------- create ----------
@@ -284,17 +295,17 @@ class BookingService:
         if status == 'pending':
             notify(connection, self.settings, [organizer['id']], 'BOOKING_PENDING', booking_id, f'Waiting for approval: {title}',
                    f'{text} needs approval from facilities.')
-            notify(connection, self.settings, admins(connection), 'BOOKING_PENDING', booking_id, f'Approval needed: {title}',
+            notify(connection, self.settings, holders(connection, 'approvals'), 'BOOKING_PENDING', booking_id, f'Approval needed: {title}',
                    f"{text}, organized by {organizer['display_name']}, needs approval.")
         else:
             notify(connection, self.settings, recipients(connection, row), 'BOOKING_CREATED', booking_id, f'Booked: {title}', f'{text} is booked.')
         return booking_json(connection, row, actor, self.settings), True
 
     # ---------- change ----------
-    def _editable(self, connection, actor, booking_id, if_match, verb):
+    def _editable(self, connection, actor, booking_id, if_match, verb, allowed=None):
         actor.require_write()
         row = load_row(connection, booking_id)
-        if not actor.acts_for(row['organizer_id']):                                               # AUTH-03
+        if not (allowed or (lambda a, r: a.acts_for(r['organizer_id'])))(actor, row):             # AUTH-03
             raise forbidden(f'Only the organizer, their delegates or facility admins can {verb} this booking')
         expected = parse_version(if_match)
         if expected is not None and expected != row['version']:                                   # BR-19
@@ -332,7 +343,8 @@ class BookingService:
         merged = {'date': row['date'], 'start': to_text(row['start_min']), 'end': to_text(row['end_min']), 'attendeeCount': row['attendee_count']}
         merged.update({k: changes[k] for k in ('date', 'start', 'end', 'attendeeCount') if k in changes})
         day, start, end, needs_approval = self._check(connection, actor, room, organizer, merged['date'], merged['start'], merged['end'],
-                                                      merged['attendeeCount'], attendees, ignore_id=booking_id)
+                                                      merged['attendeeCount'], attendees, ignore_id=booking_id,
+                                                      new_slot=any(k in changes and changes[k] != before[k] for k in ('date', 'start', 'end')))
         moved = (day, start, end) != (row['date'], row['start_min'], row['end_min'])
         status = row['status']
         if needs_approval and moved and status == 'active':
@@ -354,7 +366,7 @@ class BookingService:
         notify(connection, self.settings, [row['organizer_id']] + sorted(set(before['attendees']) | set(attendees)),
                'BOOKING_CHANGED', booking_id, f'Changed: {title}', body)
         if status == 'pending' and row['status'] == 'active':
-            notify(connection, self.settings, admins(connection), 'BOOKING_PENDING', booking_id, f'Approval needed: {title}', body)
+            notify(connection, self.settings, holders(connection, 'approvals'), 'BOOKING_PENDING', booking_id, f'Approval needed: {title}', body)
         if moved:
             slot_freed(connection, self.settings, row['room_id'], row['date'])
         return booking_json(connection, updated, actor, self.settings)
@@ -367,10 +379,10 @@ class BookingService:
         note = optional_note(note)                                                                # BR-21
         row = load_row(connection, booking_id)
         if row['status'] == 'cancelled':                                                          # BR-12: repeat is harmless
-            if not actor.acts_for(row['organizer_id']) and not actor.can_read_all:
-                raise forbidden('Only the organizer, their delegates or facility admins can cancel this booking')
+            if not may_stop(actor, row) and not actor.can_read_all:
+                raise forbidden('Only the organizer, whoever made the booking, delegates or facility admins can cancel this booking')
             return booking_json(connection, row, actor, self.settings)
-        row = self._editable(connection, actor, booking_id, if_match, 'cancel')
+        row = self._editable(connection, actor, booking_id, if_match, 'cancel', allowed=may_stop)
         room = room_row(connection, row['room_id'])
         if row['status'] == 'checked_in' or (row['status'] == 'active' and
                                              local_dt(row['date'], row['start_min']) <= self.settings.clock.local(room['time_zone'])):
@@ -386,7 +398,7 @@ class BookingService:
 
     # ---------- approval (BR-18) ----------
     def decide(self, actor, booking_id, approve, reason=None):
-        actor.require_admin()
+        actor.require('approvals')
         reason = optional_note(reason)
         if not approve and not reason:
             raise validation('A reason is required when rejecting', 'reason')
@@ -409,7 +421,7 @@ class BookingService:
             notify(connection, self.settings, recipients(connection, row), 'BOOKING_APPROVED', row['id'], f"Approved: {row['title']}",
                    f'{text} was approved.')
         else:
-            notify(connection, self.settings, [row['organizer_id']], 'BOOKING_REJECTED', row['id'], f"Rejected: {row['title']}",
+            notify(connection, self.settings, recipients(connection, row), 'BOOKING_REJECTED', row['id'], f"Rejected: {row['title']}",
                    f'{text} was rejected. Reason: {reason}')
             slot_freed(connection, self.settings, row['room_id'], row['date'])
         return booking_json(connection, updated, actor, self.settings)
@@ -440,21 +452,26 @@ class BookingService:
             return booking_json(connection, updated, actor, self.settings)
 
     def end_early(self, actor, booking_id):
-        """CHK-03: free the rest of a checked-in booking, from the next 15-minute boundary."""
+        """CHK-03: free the rest of a booking that has started, from the next 15-minute boundary."""
         actor.require_write()
         with self.store.write() as connection:
             row = load_row(connection, booking_id)
-            if not (actor.acts_for(row['organizer_id']) or actor.id in attendee_ids(connection, booking_id)):
-                raise forbidden('Only the organizer, attendees, their delegates or facility admins can end this meeting')
-            if row['status'] != 'checked_in':
-                raise conflict('NOT_CHECKED_IN', 'Only a checked-in meeting can be ended early')
+            if not (may_stop(actor, row) or actor.id in attendee_ids(connection, booking_id)):
+                raise forbidden('Only the organizer, whoever made the booking, attendees, delegates or facility admins can end this meeting')
+            if row['status'] not in ('active', 'checked_in'):
+                raise transition(row['status'], 'ended')
             room = room_row(connection, row['room_id'])
             now = self.settings.clock.local(room['time_zone'])
+            if row['status'] == 'active' and local_dt(row['date'], row['start_min']) > now:
+                raise conflict('BOOKING_NOT_STARTED', 'This booking has not started yet; cancel it instead')
             now_min = (now - local_dt(row['date'], 0)).total_seconds() // 60
             new_end = int(max(row['start_min'] + self.settings.slot_minutes, ceil_slot(int(now_min), self.settings.slot_minutes)))
             if new_end >= row['end_min']:
                 return booking_json(connection, row, actor, self.settings)
             before = snapshot(connection, row)
+            if row['status'] == 'active' and room['check_in_required']:
+                # Somebody was there to end it, so it must not be released as a no-show later.
+                set_status(connection, self.settings, row, 'checked_in', checked_in_at=iso_utc(self.settings.clock.now()))
             connection.execute('UPDATE bookings SET end_min = ?, original_end_min = COALESCE(original_end_min, end_min), version = version + 1, '
                                'updated_at = ? WHERE id = ?', (new_end, iso_utc(self.settings.clock.now()), booking_id))
             updated = load_row(connection, booking_id)
@@ -475,9 +492,20 @@ class BookingService:
                 raise forbidden('This booking is private')
             return {'bookingId': booking_id, 'entries': audit.query(connection, entity='booking', entity_id=booking_id)}
 
+    @staticmethod
+    def _searchable(connection, actor, rest, params):
+        """SRCH-08: (id, text) per booking: room, organizer, booker, and the title only for those who may read it (BR-17)."""
+        names = {r['id']: r['display_name'] for r in connection.execute('SELECT id, display_name FROM users')}
+        entries = []
+        for b in connection.execute(f'SELECT b.id, b.title, b.private, b.status, b.organizer_id, b.created_by, r.name AS room_name {rest}', params).fetchall():
+            title = b['title'] if not b['private'] or can_see_details(actor, b, attendee_ids(connection, b['id'])) else ''
+            entries.append((b['id'], f"{title} {b['room_name']} {names[b['organizer_id']]} {names[b['created_by']]}"))
+        return entries
+
     def list(self, actor, date=None, date_from=None, date_to=None, room_id=None, building_id=None, organizer=None,
-             status=None, mine=False, series_id=None, limit=None, cursor=None):
+             status=None, mine=False, series_id=None, limit=None, cursor=None, q=None):
         clauses, params = [], []
+        own, own_params = '1 = 1', []
         if date is not None:
             clauses.append('b.date = ?'); params.append(parse_date(date).isoformat())
         if date_from is not None:
@@ -500,8 +528,9 @@ class BookingService:
         if mine:
             ids = [actor.id, *sorted(actor.delegators)]
             marks = ','.join('?' * len(ids))
-            clauses.append(f'(b.organizer_id IN ({marks}) OR b.id IN (SELECT booking_id FROM booking_attendees WHERE user_id = ?))')
-            params += ids + [actor.id]
+            own = f'(b.organizer_id IN ({marks}) OR b.created_by = ? OR b.id IN (SELECT booking_id FROM booking_attendees WHERE user_id = ?))'
+            own_params = ids + [actor.id, actor.id]
+            clauses.append(own); params += own_params
         limit = DEFAULT_LIMIT if limit is None else limit
         if not 1 <= limit <= MAX_LIMIT:
             raise validation(f'limit must be between 1 and {MAX_LIMIT}', 'limit')
@@ -509,13 +538,19 @@ class BookingService:
         where = ('WHERE ' + ' AND '.join(clauses)) if clauses else ''
         with self.store.read() as connection:
             base = f'FROM bookings b JOIN rooms r ON r.id = b.room_id {where}'
-            total = connection.execute(f'SELECT COUNT(*) {base}', params).fetchone()[0]
-            rows = connection.execute(f'SELECT b.* {base} ORDER BY b.date, b.start_min, r.name, b.id LIMIT ? OFFSET ?',
-                                      params + [limit, offset]).fetchall()
+            order = 'ORDER BY b.date, b.start_min, r.name, b.id'
+            similar = False
+            if q is None:
+                total = connection.execute(f'SELECT COUNT(*) {base}', params).fetchone()[0]
+                rows = connection.execute(f'SELECT b.* {base} {order} LIMIT ? OFFSET ?', params + [limit, offset]).fetchall()
+            else:
+                found, similar = find(self._searchable(connection, actor, f'{base} {order}', params), q)
+                total, rows = len(found), [load_row(connection, i) for i in found[offset:offset + limit]]
+            everything = connection.execute(f'SELECT COUNT(*) FROM bookings b WHERE {own}', own_params).fetchone()[0]          # VIEW-16
             items = [booking_json(connection, r, actor, self.settings) for r in rows]
         import base64
         more = offset + limit < total
-        return {'bookings': items, 'total': total,
+        return {'bookings': items, 'total': total, 'unfilteredTotal': everything, 'similar': similar,
                 'nextCursor': base64.urlsafe_b64encode(f'o:{offset + limit}'.encode()).decode() if more else None}
 
 
@@ -531,7 +566,7 @@ def release_due(connection, settings):
         before = snapshot(connection, row)
         updated = set_status(connection, settings, row, 'released', released_at=iso_utc(settings.clock.now()), cancel_reason='NO_SHOW')
         audit.record(connection, settings, SYSTEM, 'BOOKING_RELEASED', 'booking', row['id'], before, snapshot(connection, updated))
-        notify(connection, settings, [row['organizer_id']], 'BOOKING_RELEASED', row['id'], f"Released: {row['title']}",
+        notify(connection, settings, recipients(connection, row), 'BOOKING_RELEASED', row['id'], f"Released: {row['title']}",
                f"{describe(row, room_name(connection, row['room_id']))} was released because nobody checked in.", mandatory=True)
         slot_freed(connection, settings, row['room_id'], row['date'])
         released.append(row['id'])

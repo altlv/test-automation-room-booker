@@ -21,10 +21,13 @@ from . import contract, jobs, notifications, reports
 from .bookings import BookingService, load_row
 from .calendar_export import booking_ics, feed_ics
 from .closures import ClosureService
+from .floors import FloorService
 from .config import BASE, load_settings, parse_instant
+from .configuration import ConfigurationService, rules_json
 from .db import SCHEMA_VERSION, Store
+from .matching import MAX_LENGTH
 from .errors import AppError, validation
-from .model import Actor
+from .model import Actor, access_mark
 from .rooms import RoomService
 from .series import SeriesService
 from .users import UserService
@@ -129,8 +132,12 @@ def create_app(settings=None):
     waitlist = WaitlistService(store, settings, bookings)
     support = SupportService(store, settings)
     closures = ClosureService(store, settings)
+    floors = FloorService(store, settings)
     users = UserService(store, settings)
     workshops = WorkshopService(store, settings.clock)
+    configuration = ConfigurationService(store, settings)
+    if store.exists():
+        configuration.load()
     metrics = Metrics()
     limiter = RateLimiter(settings.rate_limit_per_minute)
     scheduler = jobs.Scheduler(store, settings)
@@ -175,13 +182,16 @@ def create_app(settings=None):
         if not (0 < len(request_id) <= 64 and all(c.isalnum() or c in '-_.' for c in request_id)):
             request_id = uuid.uuid4().hex
         request.state.request_id = request_id
-        request.state.actor_id = None
+        audit_log.REQUEST_ID.set(request_id)                                                       # AUD-01
+        request.state.actor_id = request.state.access = None
         started = time.perf_counter()
         response = await call_next(request)
         elapsed = time.perf_counter() - started
         route = request.scope.get('route')
         metrics.observe(request.method, getattr(route, 'path', 'unmatched'), response.status_code, elapsed)
         response.headers['X-Request-Id'] = request_id
+        if request.state.access:
+            response.headers['X-Access'] = request.state.access                                    # AUTH-10
         response.headers['X-Content-Type-Options'] = 'nosniff'
         response.headers['Referrer-Policy'] = 'same-origin'
         response.headers['X-Frame-Options'] = 'DENY'
@@ -240,7 +250,7 @@ def create_app(settings=None):
             return None
         if via == 'session' and request.method not in SAFE_METHODS and request.headers.get('X-CSRF-Token') != csrf:   # NFR-05
             raise AppError(403, 'CSRF_TOKEN_INVALID', 'Missing or wrong X-CSRF-Token header')
-        request.state.actor_id = actor.id
+        request.state.actor_id, request.state.access = actor.id, actor.access
         if not settings.enable_test_api:
             limiter.check(actor.id)
         return actor
@@ -283,9 +293,7 @@ def create_app(settings=None):
         now = settings.clock.now()
         return {'now': now.isoformat(timespec='minutes'), 'today': settings.clock.local('Europe/Berlin').date().isoformat(),
                 'clockFrozen': settings.clock.frozen, 'testApi': settings.enable_test_api,
-                'rules': {'slotMinutes': settings.slot_minutes, 'maxDurationMinutes': settings.max_duration_minutes,
-                          'horizonDays': settings.horizon_days, 'approvalAbove': settings.approval_attendee_threshold,
-                          'quotaActiveBookings': settings.quota_active_bookings, 'quotaDailyMinutes': settings.quota_daily_minutes},
+                'rules': {'slotMinutes': settings.slot_minutes} | rules_json(settings),
                 'buildings': rooms.list_buildings()}
 
     @api.get('/metrics', tags=['meta'], summary='Prometheus metrics (NFR-14)', response_class=PlainTextResponse)
@@ -302,6 +310,8 @@ def create_app(settings=None):
     def login(request: Request, response: Response, body: dict[str, Any] = Body(..., examples=[{'username': 'ada', 'password': 'ada-demo-pass'}])):
         result = users.login(body.get('username'), body.get('password'))
         set_cookie(request, response, result.pop('session'))
+        user = result['user']
+        request.state.access = access_mark(user['role'], user['permissions'], [d['id'] for d in user['delegators']])
         return result
 
     @api.post('/auth/logout', tags=['auth'])
@@ -399,9 +409,18 @@ def create_app(settings=None):
         return rooms.get_building(building_id)
 
     @api.patch('/buildings/{building_id}', tags=['buildings'])
-    def update_building(building_id: str, actor: Actor = Depends(current), body: dict[str, Any] = Body(..., examples=[
+    def update_building(building_id: str, actor: Actor = Depends(current), cancelOutside: bool = False, body: dict[str, Any] = Body(..., examples=[
             {'openingHours': {'mon': ['08:00', '18:00'], 'fri': ['08:00', '14:00']}}])):
-        return rooms.update_building(actor, building_id, body)
+        return rooms.update_building(actor, building_id, body, cancelOutside)
+
+    # ---------- configuration (CONF) ----------
+    @api.get('/settings', tags=['settings'], summary='The booking rules, their defaults and allowed values')
+    def get_settings(actor: Actor = Depends(current)):
+        return configuration.show(actor)
+
+    @api.patch('/settings', tags=['settings'], summary='Change booking rules while the app runs; null restores the default')
+    def update_settings(actor: Actor = Depends(current), body: dict[str, Any] = Body(..., examples=[{'horizonDays': 90, 'quotaActiveBookings': None}])):
+        return configuration.update(actor, body)
 
     @api.get('/buildings/{building_id}/schedule', tags=['buildings'], summary='Day view of every room in one call')
     def building_schedule(building_id: str, date: str, actor: Actor = Depends(current)):
@@ -421,18 +440,34 @@ def create_app(settings=None):
     def delete_closure(closure_id: str, actor: Actor = Depends(current)):
         return closures.delete(actor, closure_id)
 
+    # ---------- floors (ROOM-09) ----------
+    @api.get('/floors', tags=['floors'])
+    def list_floors(actor: Actor = Depends(current), buildingId: str | None = None, includeRemoved: bool = False):
+        return floors.list(actor, buildingId, includeRemoved)
+
+    @api.post('/buildings/{building_id}/floors', tags=['floors'], status_code=201)
+    def create_floor(building_id: str, actor: Actor = Depends(current), body: dict[str, Any] = Body(..., examples=[{'id': 5, 'name': 'Library'}])):
+        return floors.create(actor, building_id, body)
+
+    @api.patch('/buildings/{building_id}/floors/{floor_id}', tags=['floors'], summary='Rename, remove (active: false) or restore (active: true)')
+    def update_floor(building_id: str, floor_id: int, actor: Actor = Depends(current),
+                     body: dict[str, Any] = Body(..., examples=[{'name': 'Library and quiet zone'}])):
+        return floors.update(actor, building_id, floor_id, body)
+
     # ---------- rooms ----------
     @api.get('/rooms', tags=['rooms'])
     def list_rooms(actor: Actor = Depends(current), buildingId: str | None = None, floor: int | None = None,
                    minCapacity: int | None = Query(None, ge=1), equipment: str | None = Query(None, description='Comma-separated, all required'),
                    accessibility: str | None = Query(None, description='Comma-separated, all required'),
                    date: str | None = None, start: str | None = None, end: str | None = None, onlyAvailable: bool = False,
-                   includeInactive: bool = False):
-        return rooms.list_rooms(actor, buildingId, floor, minCapacity, equipment, accessibility, date, start, end, onlyAvailable, includeInactive)
+                   includeInactive: bool = False,
+                   q: str | None = Query(None, max_length=MAX_LENGTH, description='Part of a name or title; small typing mistakes are forgiven when nothing matches exactly (SRCH-08)')):
+        return rooms.list_rooms(actor, buildingId, floor, minCapacity, equipment, accessibility, date, start, end, onlyAvailable, includeInactive, q)
 
     @api.post('/rooms', tags=['rooms'], status_code=201)
     def create_room(actor: Actor = Depends(current), body: dict[str, Any] = Body(..., examples=[
-            {'id': 'R-HARBOUR', 'buildingId': 'B-HQ', 'name': 'Harbour', 'floor': 4, 'capacity': 6, 'equipment': ['screen'], 'accessibility': []}])):
+            {'id': 'R-HARBOUR', 'buildingId': 'B-HQ', 'name': 'Harbour', 'floor': 4, 'capacity': 6, 'sizeM2': 20,
+             'notes': 'Quiet side of the building', 'activeFrom': '2027-02-01', 'activeTo': '2027-12-31', 'bookable': True, 'equipment': ['screen'], 'accessibility': []}])):
         return rooms.create_room(actor, body)
 
     @api.get('/rooms/{room_id}', tags=['rooms'])
@@ -440,9 +475,10 @@ def create_app(settings=None):
         return rooms.get_room(actor, room_id)
 
     @api.patch('/rooms/{room_id}', tags=['rooms'])
-    def update_room(room_id: str, actor: Actor = Depends(current), confirm: bool = False,
-                    body: dict[str, Any] = Body(..., examples=[{'capacity': 6, 'policies': {'bufferMinutes': 10}}])):
-        return rooms.update_room(actor, room_id, body, confirm)
+    def update_room(room_id: str, actor: Actor = Depends(current), confirm: bool = False, cancelOutside: bool = False,
+                    body: dict[str, Any] = Body(..., examples=[{'capacity': 6, 'activeFrom': '2027-02-01', 'activeTo': None, 'bookable': True,
+                                                                'policies': {'bufferMinutes': 10}}])):
+        return rooms.update_room(actor, room_id, body, confirm, cancelOutside)
 
     @api.post('/rooms/{room_id}/deactivate', tags=['rooms'])
     def deactivate_room(room_id: str, actor: Actor = Depends(current)):
@@ -484,8 +520,9 @@ def create_app(settings=None):
     def list_bookings(actor: Actor = Depends(current), date: str | None = None, date_from: str | None = Query(None, alias='from'),
                       date_to: str | None = Query(None, alias='to'), roomId: str | None = None, buildingId: str | None = None,
                       organizer: str | None = None, status: str | None = Query(None, description='Comma-separated statuses'),
-                      mine: bool = False, seriesId: str | None = None, limit: int | None = None, cursor: str | None = None):
-        return bookings.list(actor, date, date_from, date_to, roomId, buildingId, organizer, status, mine, seriesId, limit, cursor)
+                      mine: bool = False, seriesId: str | None = None, limit: int | None = None, cursor: str | None = None,
+                      q: str | None = Query(None, max_length=MAX_LENGTH, description='Part of a name or title; small typing mistakes are forgiven when nothing matches exactly (SRCH-08)')):
+        return bookings.list(actor, date, date_from, date_to, roomId, buildingId, organizer, status, mine, seriesId, limit, cursor, q)
 
     @api.post('/bookings', tags=['bookings'], status_code=201,
               responses={200: {'description': 'Replay of an earlier request with the same requestKey'}})
@@ -525,7 +562,7 @@ def create_app(settings=None):
     def check_in(booking_id: str, actor: Actor = Depends(current)):
         return bookings.check_in(actor, booking_id)
 
-    @api.post('/bookings/{booking_id}/end', tags=['check-in'], summary='End a checked-in meeting early')
+    @api.post('/bookings/{booking_id}/end', tags=['check-in'], summary='End a meeting that has started sooner than booked')
     def end_early(booking_id: str, actor: Actor = Depends(current)):
         return bookings.end_early(actor, booking_id)
 
@@ -562,6 +599,15 @@ def create_app(settings=None):
         return series.cancel(actor, series_id, scope, fromBookingId, (body or {}).get('reason'))
 
     # ---------- waitlist ----------
+    @api.get('/waitlist', tags=['waitlist'], summary="Everyone's entries, for facility admins and auditors (BR-25)")
+    def list_waitlist(actor: Actor = Depends(current), status: str | None = Query(None, description='Comma-separated statuses'),
+                      buildingId: str | None = None, contact: str | None = None, limit: int | None = None, cursor: str | None = None):
+        return waitlist.everyone(actor, status, buildingId, contact, limit, cursor)
+
+    @api.patch('/waitlist/{entry_id}', tags=['waitlist'], summary='Change the date, time or contact person of a waiting entry (admins)')
+    def update_waitlist(entry_id: str, actor: Actor = Depends(current), body: dict[str, Any] = Body(..., examples=[{'userId': 'U-ADA'}])):
+        return waitlist.update(actor, entry_id, body)
+
     @api.post('/waitlist', tags=['waitlist'], status_code=201)
     def join_waitlist(actor: Actor = Depends(current), body: dict[str, Any] = Body(..., examples=[{'roomId': 'R-CEDAR', 'date': '2027-01-05', 'start': '10:00', 'end': '11:00'}])):
         entry, created = waitlist.join(actor, body)
@@ -612,7 +658,7 @@ def create_app(settings=None):
 
     # ---------- reports and audit ----------
     def report(kind, actor, date_from, date_to, building_id, room_id, fmt):
-        actor.require_reader()
+        actor.require('reports')
         with store.read() as connection:
             if kind == 'utilization':
                 data = reports.utilization(connection, date_from, date_to, building_id, room_id)
@@ -638,15 +684,22 @@ def create_app(settings=None):
     @api.get('/audit', tags=['audit'])
     def get_audit(actor: Actor = Depends(current), date_from: str | None = Query(None, alias='from'), date_to: str | None = Query(None, alias='to'),
                   actorId: str | None = Query(None, alias='actor'), entity: str | None = None, entityId: str | None = None,
+                  category: str | None = Query(None, description='Comma-separated categories, see /audit/event-types'),
                   action: str | None = None, format: str | None = None, limit: int | None = None, cursor: str | None = None):
-        actor.require_reader()
-        filters = {'date_from': date_from, 'date_to': date_to, 'actor': actorId, 'entity': entity, 'entity_id': entityId, 'action': action}
+        actor.require('audit')
+        filters = {'date_from': date_from, 'date_to': date_to, 'actor': actorId, 'entity': entity, 'entity_id': entityId, 'action': action,
+                   'category': category}
         with store.read() as connection:
             if format == 'csv':
                 return csv_response(audit_log.to_csv(audit_log.query(connection, **filters)), 'audit.csv')
             if format not in (None, 'json'):
                 raise validation('format must be json or csv', 'format')
             return audit_log.listing(connection, limit, cursor, **filters)
+
+    @api.get('/audit/event-types', tags=['audit'], summary='The categories of events, and the actions in each (AUD-05)')
+    def audit_event_types(actor: Actor = Depends(current)):
+        actor.require('audit')
+        return {'categories': [{'id': category, 'actions': list(actions)} for category, actions in audit_log.CATEGORIES.items()]}
 
     # ---------- workshop seat desk (hackathon PRD v1.1) ----------
     @api.get('/sessions', tags=['workshop seats'], dependencies=[Depends(workshop_guard)])
@@ -671,6 +724,7 @@ def create_app(settings=None):
         @api.post('/test/reset', tags=['test support'], summary='Reset fixture data to a seed profile')
         def test_reset(profile: str = 'empty', demo: bool = False):
             store.reset('demo' if demo else profile)
+            configuration.load()
             return {'reset': True, 'profile': 'demo' if demo else profile}
 
         @api.get('/test/clock', tags=['test support'])

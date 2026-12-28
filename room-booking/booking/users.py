@@ -1,12 +1,14 @@
 """Accounts, sign-in, sessions, API tokens and delegation (AUTH-01..06)."""
 from datetime import datetime, timedelta
+import json
 import re
 
 from . import audit
 from .bookings import system_cancel
 from .db import new_id
 from .errors import AppError, conflict, not_found, unknown_fields, validation
-from .model import SYSTEM, load_actor
+from .model import OF_ROLE, PERMISSIONS, SYSTEM, load_actor, permissions_of
+from .notifications import notify
 from .paging import page
 from .rooms import ROLES
 from .security import DUMMY_HASH, digest, hash_password, token, verify_password
@@ -18,7 +20,7 @@ USERNAME = re.compile(r'^[a-z][a-z0-9._-]{1,30}$')
 def user_json(row, delegates, delegators):
     return {'id': row['id'], 'username': row['username'], 'displayName': row['display_name'], 'role': row['role'],
             'active': bool(row['active']), 'createdAt': row['created_at'], 'deactivatedAt': row['deactivated_at'],
-            'delegates': delegates, 'delegators': delegators}
+            'delegates': delegates, 'delegators': delegators, 'permissions': [p for p in PERMISSIONS if p in permissions_of(row)]}
 
 
 def directory_json(row):
@@ -59,6 +61,7 @@ class UserService:
                 connection.execute('BEGIN IMMEDIATE')
                 raise AppError(401, 'INVALID_CREDENTIALS', 'Username or password is wrong')
             connection.execute('DELETE FROM login_failures WHERE username = ?', (name,))
+            connection.execute('UPDATE users SET last_sign_in = ? WHERE id = ?', (iso_utc(now), row['id']))          # AUTH-09
             return self._new_session(connection, row['id'], 'LOGIN')
 
     def _new_session(self, connection, user_id, action):
@@ -92,7 +95,7 @@ class UserService:
             if bearer:
                 row = connection.execute('SELECT * FROM api_tokens WHERE hash = ? AND revoked_at IS NULL', (digest(bearer),)).fetchone()
                 if row is not None:
-                    actor = load_actor(connection, row['user_id'])
+                    actor = load_actor(connection, row['user_id'], via=row['id'])
                     if actor:
                         connection.execute('UPDATE api_tokens SET last_used_at = ? WHERE id = ?', (iso_utc(now), row['id']))
                         return actor, None, 'token'
@@ -104,7 +107,7 @@ class UserService:
                 if datetime.fromisoformat(row['last_seen']) + timedelta(hours=self.settings.session_idle_hours) < now:
                     connection.execute('DELETE FROM auth_sessions WHERE id = ?', (row['id'],))
                     return None, None, None
-                actor = load_actor(connection, row['user_id'])
+                actor = load_actor(connection, row['user_id'], via='session')
                 if actor is None:
                     return None, None, None
                 connection.execute('UPDATE auth_sessions SET last_seen = ? WHERE id = ?', (iso_utc(now), row['id']))
@@ -120,6 +123,15 @@ class UserService:
             (user_id,))]
         return user_json(row, delegates, delegators)
 
+    def _account(self, connection, user_id):
+        """AUTH-09: what an admin needs to look after an account, besides what the person sees themself."""
+        row = connection.execute('SELECT * FROM users WHERE id = ?', (user_id,)).fetchone()
+        now = self.settings.clock.now()
+        since = iso_utc(now - timedelta(minutes=self.settings.lockout_minutes))
+        failed = [r['at'] for r in connection.execute('SELECT at FROM login_failures WHERE username = ? AND at > ? ORDER BY at', (row['username'], since))]
+        locked = iso_utc(datetime.fromisoformat(failed[-1]) + timedelta(minutes=self.settings.lockout_minutes)) if len(failed) >= self.settings.lockout_attempts else None
+        return self.me_in(connection, user_id) | {'lastSignInAt': row['last_sign_in'], 'lockedUntil': locked}
+
     def me(self, actor):
         with self.store.read() as connection:
             return self.me_in(connection, actor.id)
@@ -133,8 +145,9 @@ class UserService:
             connection.execute('UPDATE users SET password_hash = ? WHERE id = ?', (hash_password(new, self.settings.password_iterations), actor.id))
             # Every other session and every API token stops working (SEC-API2).
             connection.execute('DELETE FROM auth_sessions WHERE user_id = ? AND id IS NOT ?', (actor.id, digest(keep_session) if keep_session else None))
+            revoked = [r[0] for r in connection.execute('SELECT id FROM api_tokens WHERE user_id = ? AND revoked_at IS NULL ORDER BY id', (actor.id,))]
             connection.execute('UPDATE api_tokens SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL', (iso_utc(self.settings.clock.now()), actor.id))
-            audit.record(connection, self.settings, actor, 'PASSWORD_CHANGED', 'user', actor.id)
+            audit.record(connection, self.settings, actor, 'PASSWORD_CHANGED', 'user', actor.id, None, {'revokedTokens': revoked})
             return {'changed': True, 'otherSessionsEnded': True, 'apiTokensRevoked': True}
 
     # ---------- API tokens (AUTH-05) ----------
@@ -146,8 +159,15 @@ class UserService:
             token_id = new_id(connection, 'TK', self.settings)
             connection.execute('INSERT INTO api_tokens VALUES (?,?,?,?,?,NULL,NULL)',
                                (token_id, actor.id, name.strip(), digest(raw), iso_utc(self.settings.clock.now())))
-            audit.record(connection, self.settings, actor, 'TOKEN_CREATED', 'api_token', token_id, None, {'name': name.strip()})
+            # AUD-01: who issued which key, for whom, and what it can do. Never the key.
+            issued = connection.execute('SELECT * FROM api_tokens WHERE id = ?', (token_id,)).fetchone()
+            audit.record(connection, self.settings, actor, 'TOKEN_CREATED', 'api_token', token_id, None, self._token_facts(actor, issued))
             return {'id': token_id, 'name': name.strip(), 'token': raw, 'note': 'Shown once. Only a hash is stored.'}
+
+    @staticmethod
+    def _token_facts(owner, row):
+        return {'tokenId': row['id'], 'name': row['name'], 'ownerId': owner.id, 'ownerName': owner.display_name, 'role': owner.role,
+                'createdAt': row['created_at'], 'lastUsedAt': row['last_used_at'], 'revokedAt': row['revoked_at']}
 
     def list_tokens(self, actor):
         with self.store.read() as connection:
@@ -162,7 +182,9 @@ class UserService:
                 raise not_found('TOKEN_NOT_FOUND', 'Token not found')
             if row['revoked_at'] is None:
                 connection.execute('UPDATE api_tokens SET revoked_at = ? WHERE id = ?', (iso_utc(self.settings.clock.now()), token_id))
-                audit.record(connection, self.settings, actor, 'TOKEN_REVOKED', 'api_token', token_id)
+                revoked = connection.execute('SELECT * FROM api_tokens WHERE id = ?', (token_id,)).fetchone()
+                audit.record(connection, self.settings, actor, 'TOKEN_REVOKED', 'api_token', token_id,
+                             self._token_facts(actor, row), self._token_facts(actor, revoked))
             return {'id': token_id, 'revoked': True}
 
     # ---------- calendar feed (CAL-05) ----------
@@ -185,7 +207,7 @@ class UserService:
         actor.require_admin()
         with self.store.read() as connection:
             rows = connection.execute('SELECT * FROM users' + ('' if include_inactive else ' WHERE active = 1') + ' ORDER BY username').fetchall()
-            return page([self.me_in(connection, r['id']) for r in rows], limit, cursor, 'users')
+            return page([self._account(connection, r['id']) for r in rows], limit, cursor, 'users')
 
     def create_user(self, actor, payload):
         actor.require_admin()
@@ -215,7 +237,7 @@ class UserService:
 
     def update_user(self, actor, user_id, payload):
         actor.require_admin()
-        unknown = set(payload) - {'displayName', 'role', 'password', 'active', 'delegates'}
+        unknown = set(payload) - {'displayName', 'role', 'password', 'active', 'delegates', 'permissions'}
         if unknown:
             raise unknown_fields(unknown)
         if not payload:
@@ -225,7 +247,7 @@ class UserService:
             if row is None:
                 raise not_found('USER_NOT_FOUND', 'User not found')
             before = self.me_in(connection, user_id)
-            cancelled = []
+            cancelled, ended = [], {}
             if 'displayName' in payload:
                 display = payload['displayName']
                 if not isinstance(display, str) or not display.strip() or len(display.strip()) > 40:
@@ -237,17 +259,29 @@ class UserService:
                 if user_id == actor.id and payload['role'] != 'admin':
                     raise conflict('CANNOT_DEMOTE_SELF', 'You cannot remove your own admin role')
                 connection.execute('UPDATE users SET role = ? WHERE id = ?', (payload['role'], user_id))
+                if payload['role'] == 'auditor':          # an auditor only reads, so books for nobody
+                    connection.execute('DELETE FROM delegations WHERE assistant_id = ?', (user_id,))
+                if payload['role'] in OF_ROLE:          # the role says it all; nothing granted earlier may linger
+                    connection.execute("UPDATE users SET permissions = '[]' WHERE id = ?", (user_id,))
+            if 'permissions' in payload:
+                self._grant(connection, user_id, payload['permissions'])
             if 'password' in payload:
                 connection.execute('UPDATE users SET password_hash = ? WHERE id = ?',
                                    (hash_password(check_password(payload['password']), self.settings.password_iterations), user_id))
+                # Whoever knew the old password is out everywhere, API keys included, and a locked account opens again (AUTH-09).
                 connection.execute('DELETE FROM auth_sessions WHERE user_id = ?', (user_id,))
+                connection.execute('DELETE FROM login_failures WHERE username = ?', (row['username'],))
+                ended['revokedTokens'] = self._revoke_all(connection, user_id)
+                if user_id != actor.id:
+                    notify(connection, self.settings, [user_id], 'PASSWORD_RESET', None, 'Your password was reset',
+                           f'{actor.display_name} gave you a new password. Your API keys no longer work; create new ones in Settings.')
             if 'delegates' in payload:
                 delegates = payload['delegates']
                 if not isinstance(delegates, list) or any(not isinstance(d, str) or d == user_id for d in delegates):
                     raise validation('delegates must be a list of other users\' IDs', 'delegates')
                 for d in delegates:
-                    if connection.execute('SELECT 1 FROM users WHERE id = ? AND active = 1', (d,)).fetchone() is None:
-                        raise validation('A delegate does not exist or is inactive', 'delegates')
+                    if connection.execute("SELECT 1 FROM users WHERE id = ? AND active = 1 AND role != 'auditor'", (d,)).fetchone() is None:
+                        raise validation('A delegate does not exist, is inactive or is an auditor, who may not book', 'delegates')
                 connection.execute('DELETE FROM delegations WHERE principal_id = ?', (user_id,))
                 connection.executemany('INSERT INTO delegations VALUES (?, ?)', [(user_id, d) for d in dict.fromkeys(delegates)])
             if 'active' in payload:
@@ -256,14 +290,35 @@ class UserService:
                 if user_id == actor.id and not payload['active']:
                     raise conflict('CANNOT_DEACTIVATE_SELF', 'You cannot deactivate your own account')
                 if row['active'] and not payload['active']:
-                    cancelled = self._deactivate(connection, actor, row)
+                    cancelled, left = self._deactivate(connection, actor, row)
+                    ended = left | {'revokedTokens': sorted({*left['revokedTokens'], *ended.get('revokedTokens', [])})}
                 elif not row['active'] and payload['active']:
                     connection.execute('UPDATE users SET active = 1, deactivated_at = NULL WHERE id = ?', (user_id,))
+            if connection.execute("SELECT 1 FROM users WHERE role = 'admin' AND active = 1").fetchone() is None:
+                # Nobody can remove themself, but two admins could remove each other at the same moment.
+                raise conflict('LAST_ADMIN', 'This is the last facility admin; make someone else an admin first')
             after = self.me_in(connection, user_id)
-            audit.record(connection, self.settings, actor, 'USER_UPDATED', 'user', user_id, before, after | {'cancelledBookings': cancelled})
-            return after | {'cancelledBookings': cancelled}
+            if after['permissions'] != before['permissions'] and user_id != actor.id:
+                now_may = ', '.join(PERMISSIONS[p] for p in after['permissions']) or 'nothing beyond your own bookings'
+                notify(connection, self.settings, [user_id], 'PERMISSIONS_CHANGED', None, 'What you may manage was changed',
+                       f'{actor.display_name} changed what you may manage. You may now: {now_may}.')
+            audit.record(connection, self.settings, actor, 'USER_UPDATED', 'user', user_id, before,
+                         after | {'cancelledBookings': cancelled, 'passwordReset': 'password' in payload} | ended)
+            return self._account(connection, user_id) | {'cancelledBookings': cancelled}
+
+    @staticmethod
+    def _grant(connection, user_id, wanted):
+        """AUTH-08: replace what an employee or assistant was granted."""
+        if not isinstance(wanted, list) or any(not isinstance(p, str) or p not in PERMISSIONS for p in wanted):
+            raise validation(f"permissions must be a list drawn from: {', '.join(PERMISSIONS)}", 'permissions')
+        role = connection.execute('SELECT role FROM users WHERE id = ?', (user_id,)).fetchone()['role']
+        if role in OF_ROLE and wanted:
+            raise validation('Only employees and assistants can be given permissions: a facility admin has them all, an auditor only reads', 'permissions')
+        connection.execute('UPDATE users SET permissions = ? WHERE id = ?', (json.dumps([p for p in PERMISSIONS if p in wanted]), user_id))
 
     def _deactivate(self, connection, actor, row):
+        from .waitlist import close_for_user
+        close_for_user(connection, self.settings, actor, row)      # first, so the slots freed below are not offered to this person
         cancelled = []
         for booking in connection.execute("SELECT b.*, bl.time_zone FROM bookings b JOIN rooms r ON r.id = b.room_id "
                                           "JOIN buildings bl ON bl.id = r.building_id WHERE b.organizer_id = ? "
@@ -274,7 +329,37 @@ class UserService:
         # Deactivate after cancelling, so the organizer still receives the cancellation notices.
         connection.execute('UPDATE users SET active = 0, deactivated_at = ? WHERE id = ?', (iso_utc(self.settings.clock.now()), row['id']))
         connection.execute('DELETE FROM auth_sessions WHERE user_id = ?', (row['id'],))
-        return cancelled
+        return cancelled, self._end_access(connection, actor, row)
+
+    def _revoke_all(self, connection, user_id):
+        ids = [r[0] for r in connection.execute('SELECT id FROM api_tokens WHERE user_id = ? AND revoked_at IS NULL ORDER BY id', (user_id,))]
+        connection.execute('UPDATE api_tokens SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL', (iso_utc(self.settings.clock.now()), user_id))
+        return ids
+
+    def _end_access(self, connection, actor, row):
+        """AUTH-07: what a deactivated person held ends for good; reactivating the account does not bring it back."""
+        from .bookings import load_row, snapshot
+        now = iso_utc(self.settings.clock.now())
+        revoked = self._revoke_all(connection, row['id'])
+        connection.execute("UPDATE users SET feed_token = NULL, permissions = '[]' WHERE id = ?", (row['id'],))
+        delegations = [dict(r) for r in connection.execute('SELECT principal_id AS principalId, assistant_id AS assistantId FROM delegations '
+                                                           'WHERE principal_id = ? OR assistant_id = ? ORDER BY 1, 2', (row['id'], row['id']))]
+        connection.execute('DELETE FROM delegations WHERE principal_id = ? OR assistant_id = ?', (row['id'], row['id']))
+        left = []
+        for b in connection.execute("SELECT b.*, bl.time_zone FROM bookings b JOIN rooms r ON r.id = b.room_id JOIN buildings bl ON bl.id = r.building_id "
+                                    "JOIN booking_attendees a ON a.booking_id = b.id WHERE a.user_id = ? AND b.status IN ('pending','active') "
+                                    "ORDER BY b.date, b.start_min", (row['id'],)).fetchall():
+            if local_dt(b['date'], b['start_min']) <= self.settings.clock.local(b['time_zone']):
+                continue
+            before = snapshot(connection, b)
+            connection.execute('DELETE FROM booking_attendees WHERE booking_id = ? AND user_id = ?', (b['id'], row['id']))
+            connection.execute('UPDATE bookings SET version = version + 1, updated_at = ? WHERE id = ?', (now, b['id']))
+            audit.record(connection, self.settings, actor, 'BOOKING_UPDATED', 'booking', b['id'], before, snapshot(connection, load_row(connection, b['id'])))
+            notify(connection, self.settings, [b['organizer_id']], 'BOOKING_CHANGED', b['id'], f"Changed: {b['title']}",
+                   f"{row['display_name']} is no longer invited to {b['title']} on {b['date']}, because their account was deactivated. "
+                   'The number of people was not changed.')
+            left.append(b['id'])
+        return {'revokedTokens': revoked, 'endedDelegations': delegations, 'leftBookings': left}
 
 
 def purge_expired_sessions(connection, settings):

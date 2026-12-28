@@ -54,10 +54,9 @@ def test_chk01_someone_unrelated_to_the_booking_cannot_check_in(client, ada, bo)
     assert_error(bo.post(f"/bookings/{created['id']}/check-in"), 403, 'FORBIDDEN')
 
 
-def test_chk03_end_early_needs_a_check_in_and_changes_nothing_in_the_last_slot(client, ada):
+def test_chk03_end_early_changes_nothing_in_the_last_slot(client, ada):
     created = ada.post('/bookings', json=booking(date=MONDAY)).json()
     set_clock(client, '2027-01-04T10:05')
-    assert_error(ada.post(f"/bookings/{created['id']}/end"), 409, 'NOT_CHECKED_IN')
     ada.post(f"/bookings/{created['id']}/check-in")
     set_clock(client, '2027-01-04T10:50')                                     # next 15-minute boundary is the end
     ended = ada.post(f"/bookings/{created['id']}/end").json()
@@ -126,8 +125,8 @@ def test_rpt01_utilization_subtracts_closures_skips_weekends_and_counts_check_in
     ada.post(f"/bookings/{created['id']}/check-in")
     report = fran.get('/reports/utilization', params={'from': MONDAY, 'to': SUNDAY, 'roomId': 'R-ATLAS'}).json()
     [row] = report['rows']
-    # 5 weekdays x 13 hours, minus the 1-hour drill, minus the whole-day holiday; the weekend adds nothing.
-    assert row['openMinutes'] == 5 * 780 - 60 - 780
+    # 5 weekdays x 14.5 hours, minus the 1-hour drill, minus the whole-day holiday; the weekend adds nothing.
+    assert row['openMinutes'] == 5 * 870 - 60 - 870
     assert (row['bookedMinutes'], row['checkedInMinutes']) == (60, 60)
     north = fran.get('/reports/utilization', params={'from': MONDAY, 'to': MONDAY, 'buildingId': 'B-NORTH'}).json()['rows']
     assert {r['buildingId'] for r in north} == {'B-NORTH'}
@@ -177,7 +176,7 @@ def test_srch02_availability_needs_date_start_and_end_in_order(ada):
 
 
 def test_srch04_no_suggestions_when_the_only_matching_room_is_blocked_all_day(ada, fran):
-    fran.post('/rooms/R-MILL/maintenance', json={'date': TUESDAY, 'start': '07:00', 'end': '19:00', 'reason': 'Refit'})
+    fran.post('/rooms/R-MILL/maintenance', json={'date': TUESDAY, 'start': '07:00', 'end': '21:30', 'reason': 'Refit'})
     result = ada.get('/rooms', params={'buildingId': 'B-WEST', 'minCapacity': 10, 'date': TUESDAY, 'start': '10:00', 'end': '11:00'}).json()
     assert [r['available'] for r in result['rooms']] == [False] and result['suggestions'] == []
 
@@ -193,7 +192,7 @@ def test_srch07_find_time_skips_rooms_whose_limit_is_shorter_than_the_meeting(ad
 
 
 def test_view_schedule_has_no_free_time_after_a_booking_that_runs_to_closing(ada):
-    ada.post('/bookings', json=booking(start='19:00', end='20:00'))
+    ada.post('/bookings', json=booking(start='19:00', end='21:30'))
     free = ada.get('/rooms/R-BOREAL/schedule', params={'date': TUESDAY}).json()['free']
     assert free == [{'start': '07:00', 'end': '19:00'}]
 
@@ -265,8 +264,9 @@ def test_auth06_deactivation_keeps_started_bookings_and_a_reactivated_user_can_s
     set_clock(client, '2027-01-04T10:05')
     result = fran.patch('/users/U-BO', json={'active': False}).json()
     assert result['cancelledBookings'] == [future['id']]
-    assert ada.get(f"/bookings/{started['id']}").status_code in (200, 404)        # not cancelled; may be hidden from ada
-    assert fran.get(f"/bookings/{started['id']}").json()['status'] == 'active'
+    for colleague in (ada, fran):          # the meeting goes on, and everyone can still see whose it is
+        seen = colleague.get(f"/bookings/{started['id']}").json()
+        assert (seen['status'], seen['organizerId']) == ('active', 'U-BO')
     assert fran.patch('/users/U-BO', json={'active': True}).json()['active'] is True
     assert fran.patch('/users/U-BO', json={'active': True}).json()['cancelledBookings'] == []     # already active: no change
     client.cookies.clear()

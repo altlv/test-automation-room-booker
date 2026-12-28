@@ -70,14 +70,14 @@ class Settings:
     run_scheduler: bool = True          # background job loop; tests trigger jobs explicitly
     scheduler_interval_seconds: int = 30
     slot_minutes: int = 15
-    max_duration_minutes: int = 4 * 60
+    max_duration_minutes: int = 14 * 60 + 30      # the whole day, 07:00-21:30 (ROOM-07)
     horizon_days: int = 60
     session_idle_hours: int = 8
     lockout_attempts: int = 5
     lockout_minutes: int = 15
     rate_limit_per_minute: int = 120
     quota_active_bookings: int = 10
-    quota_daily_minutes: int = 4 * 60
+    quota_daily_minutes: int = 14 * 60 + 30       # one whole day (BR-15)
     approval_attendee_threshold: int = 12
     password_iterations: int = 600_000
     log_requests: bool = True

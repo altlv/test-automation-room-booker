@@ -72,8 +72,8 @@ returns the first result instead of creating a second; the same key with differe
 database with their status. Lists hide them by default (`status=pending,active,checked_in`); ask for them with a
 status filter or "Show removed". Assert on status, not on absence.
 
-**Watch the per-person limits** when a test books a lot for one user: at most 10 upcoming bookings and 4 hours a
-day. Spread setup across users, or the rules will refuse your setup.
+**Watch the per-person limits** when a test books a lot for one user: at most 10 upcoming bookings and 14½ hours
+(one whole day) a day. Spread setup across users, or the rules will refuse your setup.
 
 ## 4. Finding elements on the page
 
@@ -247,6 +247,19 @@ total that does not match the script. It runs on every push.
 To add a defect, add an entry to `DEFECTS` in `e2e/scripts/defects.mjs`: the file, the exact text to find (`from`, which must occur once), what
 to replace it with (`to`) and a sentence saying what breaks (`what`). Don't edit app files while it runs.
 
+The defects above are chosen by hand, so they show that known risks are covered, not how good the tests are overall.
+For that, two scripts pick small bugs **at random** and report the share the tests notice, with a 95 % interval. They
+work on temporary copies and are also started by hand only. Use a new `--seed` after adding tests: the old seed would
+only show that you wrote tests for that list.
+
+```sh
+cd room-booking
+python scripts/mutation_test.py --sample 240 --seed 3        # booking/, with pytest: about 20 minutes on 12 cores
+cd e2e && node scripts/mutation-test.mjs --sample=60 --seed=3   # static/js, with the browser and BDD tests: up to 2 hours
+```
+
+A bug no test notices is either a gap or a change that makes no difference; that takes a person to judge.
+
 The API contract has its own, pytest-side script: `python scripts/contract_negative_controls.py` plants four response
 defects (a private booking's attendees leaking, a renamed room field, errors without the request ID, a timestamp
 without its zone) and expects each to fail through the contract check, not by luck elsewhere. It is part of the
@@ -285,9 +298,26 @@ workers with the contract check and its coverage report, and the diagram check w
 Pull requests also get the burn-in job: each changed spec 10 times. A final **Gate** job passes only when all of
 them pass; it is the one check to require before merging. Everything that can fail for reasons outside the code
 runs nightly instead ([.github/workflows/nightly.yml](../.github/workflows/nightly.yml)): pytest and the browser
-suites on Windows and macOS, pytest on a newer Python, the browser tests in Firefox and WebKit, the dependency
+suites on Windows, pytest on a newer Python, the browser tests in Firefox and WebKit, the dependency
 audit, the OWASP ZAP scan, the load check, the container build and the dev container. Each browser job uploads `e2e/reports/` as an artifact named
 `room-booking-e2e-<os>`.
+
+### Only the macOS tests
+
+macOS is not part of the automatic runs: the project is developed on Windows, and macOS is not a supported platform (NFR-10).
+The app and tests have run there, and can be tried again by hand.
+
+macOS cannot be run in a virtual machine on Windows or Linux: Apple's licence allows it only on Apple hardware. GitHub's
+macOS runners are such virtual machines, and free for a public repository, but sometimes none is available. The job then ends
+as "cancelled" with "The job was not acquired by Runner": no test failed; try another version.
+
+To run the pytest and browser jobs on macOS: **Actions → Nightly → Run workflow**, choose the branch, and under
+*Everything, or only the macOS tests on this version* pick `macos-26` or `macos-15` (Apple silicon), or `macos-26-intel` or
+`macos-15-intel`. Or from a terminal:
+
+```sh
+gh workflow run nightly.yml --ref main -f run=macos-15
+```
 
 ### The OWASP ZAP scan
 

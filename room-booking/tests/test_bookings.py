@@ -51,8 +51,12 @@ def test_br10_overlap_is_rejected(ada, bo, start, end):
 
 @pytest.mark.parametrize('start,end', [('09:00', '10:00'), ('11:00', '12:00')])
 def test_br10_back_to_back_is_allowed(ada, bo, start, end):
-    ada.post('/bookings', json=booking())
-    assert bo.post('/bookings', json=booking(requestKey='K2', start=start, end=end)).status_code == 201
+    first = ada.post('/bookings', json=booking())
+    assert first.status_code == 201, first.text                # without it, the slot next to it proves nothing
+    second = bo.post('/bookings', json=booking(requestKey='K2', start=start, end=end))
+    assert second.status_code == 201, second.text
+    assert {(b['id'], b['start'], b['status']) for b in all_bookings(ada)} == {
+        (first.json()['id'], '10:00', 'active'), (second.json()['id'], start, 'active')}
 
 
 def test_br04_capacity_boundary(ada):  # Boreal seats 8
@@ -73,7 +77,6 @@ def test_br04_capacity_boundary(ada):  # Boreal seats 8
     ('start', '9:00', 400, 'VALIDATION_ERROR'),
     ('start', '10:10', 400, 'VALIDATION_ERROR'),
     ('end', '09:00', 400, 'VALIDATION_ERROR'),
-    ('end', '14:15', 422, 'DURATION_TOO_LONG'),
     ('date', SATURDAY, 422, 'WEEKEND_NOT_BOOKABLE'),
     ('date', '2027-03-08', 422, 'BEYOND_BOOKING_HORIZON'),
     ('private', 'yes', 400, 'VALIDATION_ERROR'),
@@ -87,7 +90,7 @@ def test_invalid_requests_are_rejected_without_state_change(ada, field, value, s
 
 
 @pytest.mark.parametrize('start,end,ok', [('07:00', '08:00', False), ('08:15', '09:00', True), ('06:45', '08:30', False),
-                                          ('19:00', '20:00', True), ('19:00', '20:15', False)])
+                                          ('20:30', '21:30', True), ('20:30', '21:45', False)])
 def test_br07_br09_opening_hours_and_past(ada, start, end, ok):
     response = ada.post('/bookings', json=booking(date=MONDAY, start=start, end=end))
     if ok:
@@ -96,8 +99,9 @@ def test_br07_br09_opening_hours_and_past(ada, start, end, ok):
         assert response.status_code == 422 and response.json()['error']['code'] in ('OUTSIDE_OPENING_HOURS', 'BOOKING_IN_PAST')
 
 
-def test_br07_opening_hours_differ_per_building(ada):
-    # West Lab closes at 15:00 on Fridays and uses Europe/London time.
+def test_br07_opening_hours_differ_per_building(ada, fran):
+    # An admin lets West Lab close at 15:00 on Fridays; it uses Europe/London time.
+    assert fran.patch('/buildings/B-WEST', json={'openingHours': {'thu': ['07:00', '21:30'], 'fri': ['07:00', '15:00']}}).status_code == 200
     assert_error(ada.post('/bookings', json=booking(roomId='R-MILL', date='2027-01-08', start='14:30', end='15:30')), 422, 'OUTSIDE_OPENING_HOURS')
     assert ada.post('/bookings', json=booking(roomId='R-MILL', date='2027-01-08', start='14:00', end='15:00')).status_code == 201
 
@@ -192,11 +196,12 @@ def test_br14_unknown_organizer(fran):
 
 # ---------- BR-15 quotas ----------
 def test_br15_daily_quota(ada):
-    ada.post('/bookings', json=booking(requestKey='a', start='08:00', end='10:00'))
-    ada.post('/bookings', json=booking(requestKey='b', start='10:00', end='11:30', roomId='R-CEDAR'))     # 3h30 so far
+    ada.post('/bookings', json=booking(requestKey='a', start='07:00', end='19:00'))
+    ada.post('/bookings', json=booking(requestKey='b', start='10:00', end='12:00', roomId='R-CEDAR'))     # 14 hours so far
     error = assert_error(ada.post('/bookings', json=booking(requestKey='c', start='12:00', end='12:45', roomId='R-ATLAS', attendeeCount=2)),
                          422, 'DAILY_QUOTA_EXCEEDED')
-    assert error['details'] == [{'bookedMinutes': 210, 'requestedMinutes': 45, 'limitMinutes': 240}]
+    assert error['details'] == [{'bookedMinutes': 840, 'requestedMinutes': 45, 'limitMinutes': 870}]
+    assert 'the daily limit is 14h30' in error['message']
     assert ada.post('/bookings', json=booking(requestKey='d', start='12:00', end='12:30', roomId='R-ATLAS', attendeeCount=2)).status_code == 201
 
 
@@ -211,11 +216,11 @@ def test_br15_active_booking_limit_and_admin_exemption(ada, fran):
 
 
 def test_br15_released_bookings_count_towards_daily_quota(client, ada):
-    first = ada.post('/bookings', json=booking(date=MONDAY, start='09:00', end='12:00')).json()
+    first = ada.post('/bookings', json=booking(date=MONDAY, start='09:00', end='21:00')).json()
     set_clock(client, '2027-01-04T09:15')
     client.post('/api/v1/test/jobs/release-no-shows/run')
     assert ada.get(f"/bookings/{first['id']}").json()['status'] == 'released'
-    assert_error(ada.post('/bookings', json=booking(requestKey='K2', date=MONDAY, start='13:00', end='14:15')), 422, 'DAILY_QUOTA_EXCEEDED')
+    assert_error(ada.post('/bookings', json=booking(requestKey='K2', date=MONDAY, start='13:00', end='15:45')), 422, 'DAILY_QUOTA_EXCEEDED')
 
 
 # ---------- BR-16 attendees, BR-17 privacy ----------

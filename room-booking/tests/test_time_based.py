@@ -99,7 +99,7 @@ def test_chk02_no_show_is_released_once(client, ada, bo):
     released = ada.get(f"/bookings/{created['id']}").json()
     assert (released['status'], released['cancelReason']) == ('released', 'NO_SHOW')
     free = bo.get('/rooms/R-BOREAL/schedule', params={'date': MONDAY}).json()['free']
-    assert free == [{'start': '07:00', 'end': '20:00'}]
+    assert free == [{'start': '07:00', 'end': '21:30'}]
     assert len(outbox(client, recipient='ada', type='BOOKING_RELEASED')) == 1
 
 

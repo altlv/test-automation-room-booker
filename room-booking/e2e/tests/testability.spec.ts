@@ -32,7 +32,7 @@ test.describe('TEST-04: test IDs and labels', () => {
   const PAGES: [Username, string[]][] = [
     ['ada', ['#/find', `#/schedule?building=B-HQ&date=${TODAY}`, `#/week?room=R-CEDAR&date=${TODAY}`, '#/floors', '#/bookings?view=all',
       '#/waitlist', '#/notifications', '#/workshops', '#/help', '#/settings']],
-    ['fran', ['#/all?removed=shown', '#/approvals', '#/admin', '#/reports', '#/audit', '#/support']],
+    ['fran', ['#/all?removed=shown', '#/approvals', '#/admin', '#/admin?section=floors', '#/admin?section=closures', '#/admin?section=waitlist', '#/admin?section=users', '#/reports', '#/audit', '#/support']],
   ];
   for (const [user, routes] of PAGES) {
     test(`every control and row on ${user}'s pages has a data-testid, every field a label`, async ({ page, signIn }) => {

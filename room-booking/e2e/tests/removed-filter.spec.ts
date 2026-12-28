@@ -71,7 +71,7 @@ test.describe('All bookings: removed entries', () => {
     await (await as('ada')).book({ title: 'Only live' });
     await signIn('fran', '#/all');
     await expect(rows(page)).toHaveCount(1);
-    await expect(page.getByTestId('all-total')).toHaveText('1 bookings match');
+    await expect(page.getByTestId('all-total')).toHaveText('Showing 1 of 1');
     await expect(page.getByTestId('all-hidden-removed')).toBeHidden();
   });
 

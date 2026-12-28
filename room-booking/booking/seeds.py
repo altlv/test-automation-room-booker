@@ -16,12 +16,14 @@ def load_base(connection, settings):
     now = iso_utc(settings.clock.now())
     for b in seed['buildings']:
         connection.execute('INSERT INTO buildings VALUES (?,?,?,?,?)', (b['id'], b['name'], b['address'], b['timeZone'], json.dumps(b['openingHours'])))
+    connection.executemany('INSERT INTO floors VALUES (:buildingId, :id, :name, 1)', seed['floors'])
     for r in seed['rooms']:
         p = r.get('policies', {})
-        connection.execute('INSERT INTO rooms VALUES (?,?,?,?,?,?,?,?,?,?,?,?,1)',
+        connection.execute('INSERT INTO rooms VALUES (?,?,?,?,?,?,?,?,?,?,?,?,1,?,?,?,?,?)',
                            (r['id'], r['buildingId'], r['name'], r['floor'], r['capacity'], json.dumps(r['equipment']), json.dumps(r['accessibility']),
                             p.get('maxDurationMinutes'), int(p.get('requiresApproval', False)),
-                            json.dumps(p['allowedRoles']) if p.get('allowedRoles') else None, p.get('bufferMinutes', 0), int(p.get('checkInRequired', True))))
+                            json.dumps(p['allowedRoles']) if p.get('allowedRoles') else None, p.get('bufferMinutes', 0), int(p.get('checkInRequired', True)),
+                            r.get('sizeM2'), r.get('notes', ''), r.get('activeFrom'), r.get('activeTo'), int(r.get('bookable', True))))
     for u in seed['users']:
         connection.execute('INSERT INTO users (id, username, display_name, role, password_hash, created_at) VALUES (?,?,?,?,?,?)',
                            (u['id'], u['username'], u['displayName'], u['role'], u['passwordHash'], now))
@@ -130,8 +132,8 @@ def edge_cases(connection, settings):
         horizon -= timedelta(days=1)
     rows = [
         ('R-ATLAS', 'U-ADA', 'First slot of the day', 1, day, '07:00', '07:15', 'active'),
-        ('R-ATLAS', 'U-ADA', 'Last slot of the day', 1, day, '19:45', '20:00', 'active'),
-        ('R-BOREAL', 'U-BO', 'Longest allowed (4h)', 8, day, '08:00', '12:00', 'active'),
+        ('R-ATLAS', 'U-ADA', 'Last slot of the day', 1, day, '21:15', '21:30', 'active'),
+        ('R-BOREAL', 'U-BO', 'Four-hour workshop', 8, day, '08:00', '12:00', 'active'),
         ('R-BOREAL', 'U-BO', 'Back-to-back A', 2, day, '12:00', '13:00', 'active'),
         ('R-BOREAL', 'U-ADA', 'Back-to-back B', 2, day, '13:00', '14:00', 'active'),
         ('R-CEDAR', 'U-ADA', 'At full capacity', 12, day, '09:00', '10:00', 'active'),
@@ -139,6 +141,7 @@ def edge_cases(connection, settings):
         ('R-EMBER', 'U-FRAN', 'Needs approval (14 people)', 14, day, '10:00', '11:00', 'pending'),
         ('R-EMBER', 'U-FRAN', 'After the cleaning buffer', 4, day, '11:15', '12:00', 'active'),
         ('R-DUNE', 'U-CY', 'On the horizon day', 1, horizon, '09:00', '09:30', 'active'),
+        ('R-MILL', 'U-BO', 'Longest allowed (the whole day)', 8, day, '07:00', '21:30', 'active'),
     ]
     for n, (room, organizer, title, count, d, start, end, status) in enumerate(rows, 1):
         insert_booking(connection, settings, room, organizer, title, count, d, start, end, f'edge-{n}', status=status)

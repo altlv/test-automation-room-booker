@@ -1,56 +1,92 @@
 // My bookings (CAL-04), approvals (BR-18), waitlist (BR-22) and the notification inbox (NOTIF-03).
-import { $, dateInput, dateLabel, readDate, api, can, esc, formatDay, formatStamp, openForm, roomById, showError, state, statusBadge, t, toast } from './core.js';
+import { $, countText, dateInput, dateLabel, readDate, api, can, esc, formatDay, formatStamp, openForm, roomById, showError, state, statusBadge, t, toast } from './core.js';
+import { MAX_LENGTH } from './match.js';
 import { bookingWhen, openCancelDialog, openEditDialog, openHistoryDialog } from './booking-dialog.js';
 
 // ---------- my bookings ----------
+const searchField = (value, testid) => `<label>${esc(t('search.name'))}<input type="search" name="q" maxlength="${MAX_LENGTH}" autocomplete="off" value="${esc(value)}" data-testid="${testid}"></label>`;
+
 export function renderBookings(main, params) {
-  const view = params.get('view') || 'upcoming';
+  const text = params.get('q') || '';                  // SRCH-08: kept in the address and between the three lists
+  const link = (v, q) => `#/bookings?${new URLSearchParams({ view: v, ...(q ? { q } : {}) })}`;
+  const only = params.get('id');                       // NOTIF-06: opened from a notification, shows just that booking
+  const view = only ? 'one' : params.get('view') || 'upcoming';
   main.innerHTML = `
     <h2>${esc(t('bookings.heading'))}</h2>
     <div class="segmented" role="group" aria-label="${esc(t('bookings.which'))}">
-      ${['upcoming', 'past', 'all'].map((v) => `<a href="#/bookings?view=${v}" ${v === view ? 'aria-current="page"' : ''} data-testid="bookings-${v}">${esc(t(`bookings.${v}`))}</a>`).join('')}
+      ${['upcoming', 'past', 'all'].map((v) => `<a href="${esc(link(v, text))}" ${v === view ? 'aria-current="page"' : ''} data-testid="bookings-${v}">${esc(t(`bookings.${v}`))}</a>`).join('')}
     </div>
+    <form class="filters" id="bookings-form" data-testid="bookings-form">${searchField(text, 'bookings-search')}
+      <button type="submit" data-testid="bookings-search-submit">${esc(t('search'))}</button></form>
     <p class="error" role="alert" id="bookings-error" data-testid="bookings-error"></p>
+    <p class="muted" id="bookings-similar" data-testid="bookings-similar" aria-live="polite" hidden>${esc(t('search.similar'))}</p>
     <table class="list" data-testid="booking-list"><caption class="sr-only">${esc(t('bookings.heading'))}</caption>
       <thead><tr><th scope="col">${esc(t('when'))}</th><th scope="col">${esc(t('room'))}</th><th scope="col">${esc(t('booking.title'))}</th><th scope="col">${esc(t('booking.organizer'))}</th><th scope="col">${esc(t('booking.people'))}</th><th scope="col">${esc(t('status'))}</th><th scope="col"><span class="sr-only">${esc(t('actions'))}</span></th></tr></thead>
       <tbody id="booking-rows"></tbody></table>
     <p id="bookings-empty" class="muted" data-testid="bookings-empty" hidden>${esc(t('bookings.none'))}</p>
     <p><button type="button" id="more" data-testid="bookings-more" hidden>${esc(t('more'))}</button></p>`;
-  load(view);
+  $('#bookings-form').addEventListener('submit', (event) => {
+    event.preventDefault();
+    location.hash = link(only ? 'all' : view, event.target.q.value.trim());
+  });
+  if (only) loadOne(only); else load(view, null, text);
 }
 
-async function load(view, cursor = null) {
-  const today = state.config.today;
-  const params = new URLSearchParams({ mine: 'true', limit: '25' });
-  if (view === 'upcoming') { params.set('from', today); params.set('status', 'pending,active,checked_in'); }
-  if (view === 'past') params.set('to', today);
-  if (cursor) params.set('cursor', cursor);
+async function loadOne(id) {
   showError('#bookings-error');
+  const list = $('#booking-rows');
   try {
+    const { data } = await api('GET', `/bookings/${encodeURIComponent(id)}`);
+    if (!list.isConnected) return;
+    list.innerHTML = row(data);
+    list.onclick = (event) => act(event, 'one', () => loadOne(id));
+  } catch (error) { showError('#bookings-error', error); }
+}
+
+/** CAL-04: over once its end has passed in the building's own time zone, or once it was released as a no-show. */
+const isOver = (b) => b.over || b.status === 'released';
+
+async function load(view, cursor = null, text = '') {
+  const params = new URLSearchParams({ mine: 'true', limit: '25' });
+  if (cursor) params.set('cursor', cursor);
+  if (text) params.set('q', text);
+  showError('#bookings-error');
+  const list = $('#booking-rows');
+  try {
+    // The API filters by day; which of today's bookings are over depends on the time, so ask for the current one.
+    const { data: { today } } = await api('GET', '/config');
+    if (view === 'upcoming') { params.set('from', today); params.set('status', 'pending,active,checked_in'); }
+    if (view === 'past') params.set('to', today);
     const { data } = await api('GET', `/bookings?${params}`);
-    const rows = data.bookings.map(row).join('');
-    $('#booking-rows').insertAdjacentHTML('beforeend', rows);
+    if (!list.isConnected) return;                    // the person has moved on: a late answer belongs to no page (E-30)
+    const shown = view === 'all' ? data.bookings : data.bookings.filter((b) => isOver(b) === (view === 'past'));
+    $('#booking-rows').insertAdjacentHTML('beforeend', shown.map(row).join(''));
+    if (!shown.length && data.nextCursor) { await load(view, data.nextCursor, text); return; }
     $('#bookings-empty').hidden = !!$('#booking-rows').children.length;
     const more = $('#more');
     more.hidden = !data.nextCursor;
-    more.onclick = () => load(view, data.nextCursor);
+    more.onclick = () => load(view, data.nextCursor, text);
+    $('#bookings-similar').hidden = !(data.similar && $('#booking-rows').children.length);
     $('#booking-rows').onclick = (event) => act(event, view);
   } catch (error) { showError('#bookings-error', error); }
 }
 
 function row(b) {
-  const mine = b.organizerId === state.user.id || (state.user.delegators || []).some((d) => d.id === b.organizerId) || can('admin');
+  const mine = b.organizerId === state.user.id || (state.user.delegators || []).some((d) => d.id === b.organizerId) || can('bookings');
   const actions = [];
-  if (can('write') && ['pending', 'active'].includes(b.status) && mine) {
-    actions.push(`<button type="button" data-edit="${esc(b.id)}" data-testid="edit-booking">${esc(t('change'))}</button>`);
-    actions.push(`<button type="button" class="danger" data-cancel="${esc(b.id)}" data-testid="cancel-booking">${esc(t('cancel'))}</button>`);
+  // BR-24: whoever made the booking may cancel it or end it sooner, also when they do not act for the organizer.
+  const booker = b.createdBy === state.user.id;
+  const invited = (b.attendees || []).some((a) => a.id === state.user.id);
+  if (can('write') && ['pending', 'active'].includes(b.status) && !b.started) {
+    if (mine) actions.push(`<button type="button" data-edit="${esc(b.id)}" data-testid="edit-booking">${esc(t('change'))}</button>`);
+    if (mine || booker) actions.push(`<button type="button" class="danger" data-cancel="${esc(b.id)}" data-testid="cancel-booking">${esc(t('cancel'))}</button>`);
   }
   // VIEW-13: offer Check in only while CHK-01's window is open; before that, say when it opens.
-  if (can('write') && b.status === 'active' && b.checkInRequired) {
+  if (can('write') && b.status === 'active' && b.checkInRequired && !b.over && (mine || invited)) {
     actions.push(b.checkInOpen ? `<button type="button" data-checkin="${esc(b.id)}" data-testid="check-in">${esc(t('checkIn'))}</button>`
       : `<span class="muted" data-testid="check-in-from">${esc(t('bookings.checkInFrom', { time: b.checkInOpensAt }))}</span>`);
   }
-  if (can('write') && b.status === 'checked_in') actions.push(`<button type="button" data-end="${esc(b.id)}" data-testid="end-early">${esc(t('endEarly'))}</button>`);
+  if (can('write') && ['active', 'checked_in'].includes(b.status) && b.started && !b.over && (mine || booker || invited)) actions.push(`<button type="button" data-end="${esc(b.id)}" data-testid="end-early">${esc(t('endEarly'))}</button>`);
   if (b.title !== undefined) {
     actions.push(`<button type="button" class="link" data-history="${esc(b.id)}" data-testid="booking-history">${esc(t('history.link'))}</button>`);
     actions.push(`<a class="link" href="/api/v1/bookings/${encodeURIComponent(b.id)}/calendar.ics" data-testid="booking-ics" download>${esc(t('ics'))}</a>`);
@@ -60,16 +96,16 @@ function row(b) {
     <td data-label="${esc(t('when'))}">${esc(bookingWhen(b))}${b.seriesId ? ` <span class="muted" title="${esc(t('series'))}">↻</span>` : ''}${b.originalEnd ? `<br><span class="muted">${esc(t('endedEarly', { end: b.originalEnd }))}</span>` : ''}</td>
     <td data-label="${esc(t('room'))}">${esc(b.roomName)}</td>
     <td data-label="${esc(t('booking.title'))}">${esc(b.title ?? t('private'))}${b.private ? ` <span class="badge">${esc(t('private'))}</span>` : ''}</td>
-    <td data-label="${esc(t('booking.organizer'))}">${esc(b.organizerAlias)}</td>
+    <td data-label="${esc(t('booking.organizer'))}">${esc(b.organizerAlias)}<br><span class="muted" data-testid="booked-by">${esc(t('booking.bookedBy', { name: b.createdByName }))}</span></td>
     <td data-label="${esc(t('booking.people'))}">${b.attendeeCount}</td>
     <td data-label="${esc(t('status'))}">${statusBadge(b.status)}${b.cancelReason && b.cancelReason !== 'USER_CANCELLED' ? `<br><span class="muted">${esc(t(`reasonCode.${b.cancelReason}`))}</span>` : ''}</td>
     <td class="actions-cell">${actions.join(' ')}</td></tr>`;
 }
 
-async function act(event, view) {
+async function act(event, view, refresh = null) {
   const button = event.target.closest('button');
   if (!button) return;
-  const reload = () => { if (view === 'all') { location.reload(); return; } $('#booking-rows').innerHTML = ''; load(view); };
+  const reload = refresh || (() => { if (view === 'all') { location.reload(); return; } $('#booking-rows').innerHTML = ''; load(view, null, new URLSearchParams(location.hash.split('?')[1]).get('q') || ''); });
   const { edit, cancel, checkin, end, history } = button.dataset;
   try {
     if (edit) await openEditDialog(edit, reload);
@@ -94,6 +130,7 @@ export function renderAllBookings(main, params) {
     <form id="all-form" class="filters" data-testid="all-filter">
       <label>${esc(t('building'))}<select name="buildingId" data-testid="all-building"><option value="">${esc(t('any'))}</option>
         ${state.buildings.map((b) => `<option value="${esc(b.id)}" ${b.id === f('buildingId') ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select></label>
+      ${searchField(f('q'), 'all-search')}
       <label>${dateLabel('dateFrom')}${dateInput({ name: 'from', value: f('from') || state.config.today, testid: 'all-from' })}</label>
       <label>${dateLabel('dateTo')}${dateInput({ name: 'to', value: f('to'), testid: 'all-to' })}</label>
       <label>${esc(t('booking.organizer'))}<select name="organizer" data-testid="all-organizer"><option value="">${esc(t('any'))}</option>
@@ -106,6 +143,7 @@ export function renderAllBookings(main, params) {
     </form>
     <p class="error" role="alert" id="bookings-error" data-testid="bookings-error"></p>
     <p class="muted" id="all-total" data-testid="all-total"></p>
+    <p class="muted" id="all-similar" data-testid="all-similar" aria-live="polite" hidden>${esc(t('search.similar'))}</p>
     <p class="muted" id="all-hidden" data-testid="all-hidden-removed" aria-live="polite" hidden></p>
     <table class="list" data-testid="all-booking-list"><caption class="sr-only">${esc(t('all.heading'))}</caption>
       <thead><tr><th scope="col">${esc(t('when'))}</th><th scope="col">${esc(t('room'))}</th><th scope="col">${esc(t('booking.title'))}</th><th scope="col">${esc(t('booking.organizer'))}</th><th scope="col">${esc(t('booking.people'))}</th><th scope="col">${esc(t('status'))}</th><th scope="col"><span class="sr-only">${esc(t('actions'))}</span></th></tr></thead>
@@ -115,9 +153,9 @@ export function renderAllBookings(main, params) {
   $('#all-form').addEventListener('submit', (event) => {
     event.preventDefault();
     const form = event.target;
-    const values = { buildingId: form.buildingId.value, organizer: form.organizer.value, status: form.status.value };
+    const values = { buildingId: form.buildingId.value, organizer: form.organizer.value, status: form.status.value, q: form.q.value.trim() };
     try { values.from = readDate(form.from); values.to = readDate(form.to); } catch (error) { showError('#bookings-error', error); return; }
-    const q = new URLSearchParams(['buildingId', 'from', 'to', 'organizer', 'status'].filter((n) => values[n]).map((n) => [n, values[n]]));
+    const q = new URLSearchParams(['q', 'buildingId', 'from', 'to', 'organizer', 'status'].filter((n) => values[n]).map((n) => [n, values[n]]));
     if (form.removed.checked && !form.status.value) q.set('removed', 'shown');
     location.hash = `#/all?${q}`;
   });
@@ -125,7 +163,7 @@ export function renderAllBookings(main, params) {
   $('#all-form').removed.addEventListener('change', () => $('#all-form').requestSubmit());
   $('#all-form').status.addEventListener('change', (event) => { $('#all-form').removed.disabled = !!event.target.value; });
   const query = new URLSearchParams({ limit: '50', from: f('from') || state.config.today });
-  for (const name of ['buildingId', 'to', 'organizer', 'status']) if (f(name)) query.set(name, f(name));
+  for (const name of ['q', 'buildingId', 'to', 'organizer', 'status']) if (f(name)) query.set(name, f(name));
   const hiding = !f('status') && !showRemoved;
   if (hiding) query.set('status', LIVE);
   const countHidden = async () => {
@@ -134,16 +172,20 @@ export function renderAllBookings(main, params) {
     q.set('status', REMOVED);
     q.set('limit', '1');
     const { data } = await api('GET', `/bookings?${q}`);
+    if (!list.isConnected) return;
     $('#all-hidden').hidden = data.total === 0;
     $('#all-hidden').textContent = t(data.total === 1 ? 'all.hiddenRemoved.one' : 'all.hiddenRemoved', { n: data.total });
   };
+  const list = $('#booking-rows');
   const load = async (cursor) => {
     const q = new URLSearchParams(query);
     if (cursor) q.set('cursor', cursor);
     try {
       const { data } = await api('GET', `/bookings?${q}`);
+      if (!list.isConnected) return;                  // E-30
       $('#booking-rows').insertAdjacentHTML('beforeend', data.bookings.map(row).join(''));
-      $('#all-total').textContent = t('all.total', { n: data.total });
+      $('#all-total').textContent = countText($('#booking-rows').children.length, data.total, data.unfilteredTotal);
+      $('#all-similar').hidden = !data.similar;
       $('#bookings-empty').hidden = data.total > 0;
       $('#more').hidden = !data.nextCursor;
       $('#more').onclick = () => load(data.nextCursor);
@@ -157,6 +199,7 @@ export function renderAllBookings(main, params) {
 // ---------- approvals ----------
 export async function renderApprovals(main) {
   main.innerHTML = `<h2>${esc(t('approvals.heading'))}</h2><p class="error" role="alert" id="approvals-error"></p>
+    <p class="muted" id="approvals-count" data-testid="approvals-count" aria-live="polite"></p>
     <table class="list" data-testid="approval-list"><caption class="sr-only">${esc(t('approvals.heading'))}</caption>
     <thead><tr><th scope="col">${esc(t('when'))}</th><th scope="col">${esc(t('room'))}</th><th scope="col">${esc(t('booking.title'))}</th><th scope="col">${esc(t('booking.organizer'))}</th><th scope="col">${esc(t('booking.people'))}</th><th scope="col"><span class="sr-only">${esc(t('actions'))}</span></th></tr></thead>
     <tbody id="approval-rows"></tbody></table><p class="muted" id="approvals-empty" hidden data-testid="approvals-empty">${esc(t('approvals.none'))}</p>`;
@@ -164,11 +207,12 @@ export async function renderApprovals(main) {
     const { data } = await api('GET', '/bookings?status=pending&limit=200');
     $('#approval-rows').innerHTML = data.bookings.map((b) => `<tr data-testid="approval-row" data-booking-id="${esc(b.id)}">
       <td data-label="${esc(t('when'))}">${esc(bookingWhen(b))}</td><td data-label="${esc(t('room'))}">${esc(b.roomName)}</td>
-      <td data-label="${esc(t('booking.title'))}">${esc(b.title ?? t('private'))}</td><td data-label="${esc(t('booking.organizer'))}">${esc(b.organizerAlias)}</td>
+      <td data-label="${esc(t('booking.title'))}">${esc(b.title ?? t('private'))}</td><td data-label="${esc(t('booking.organizer'))}">${esc(b.organizerAlias)}<br><span class="muted">${esc(t('booking.bookedBy', { name: b.createdByName }))}</span></td>
       <td data-label="${esc(t('booking.people'))}">${b.attendeeCount}</td>
-      <td>${can('admin') ? `<button type="button" class="primary" data-approve="${esc(b.id)}" data-testid="approve">${esc(t('approve'))}</button>
+      <td>${can('approvals') ? `<button type="button" class="primary" data-approve="${esc(b.id)}" data-testid="approve">${esc(t('approve'))}</button>
         <button type="button" class="danger" data-reject="${esc(b.id)}" data-testid="reject">${esc(t('reject'))}</button>` : ''}</td></tr>`).join('');
     $('#approvals-empty').hidden = data.bookings.length > 0;
+    $('#approvals-count').textContent = countText(data.bookings.length, data.total, data.total);    // of all that wait
   };
   $('#approval-rows').addEventListener('click', async (event) => {
     const { approve, reject } = event.target.dataset;
@@ -192,6 +236,7 @@ export async function renderWaitlist(main) {
     const { data } = await api('GET', '/me/waitlist');
     $('#wl').innerHTML = data.entries.map((e) => `<li data-testid="waitlist-entry" data-entry-id="${esc(e.id)}">
       <strong>${esc(e.roomName)}</strong> · ${esc(`${formatDay(e.date)} ${e.start}–${e.end}`)} ${statusBadge(e.status)}
+      <br><span class="muted" data-testid="waitlist-contact">${esc(t('waitlist.contact'))}: ${esc(e.contactName)}</span>
       ${e.status === 'offered' ? `<br>${esc(t('waitlist.offeredUntil', { until: formatStamp(e.offeredUntil) }))}
         <button type="button" class="primary" data-claim="${esc(e.id)}" data-testid="claim">${esc(t('waitlist.claim'))}</button>` : ''}
       ${['waiting', 'offered'].includes(e.status) ? `<button type="button" data-leave="${esc(e.id)}" data-testid="leave">${esc(t('waitlist.leave'))}</button>` : ''}</li>`).join('')
@@ -223,7 +268,8 @@ function noteLink(n) {
     const route = n.type === 'SUPPORT_NEW' ? 'support' : 'help';
     return `<br><a href="#/${route}?id=${encodeURIComponent(n.supportRequestId)}" data-testid="notification-link">${esc(t('notifications.openRequest'))}</a>`;
   }
-  if (n.bookingId) return `<br><a href="#/bookings?view=all" data-testid="notification-link">${esc(t('notifications.openBooking'))}</a>`;
+  if (n.bookingId) return `<br><a href="#/bookings?id=${encodeURIComponent(n.bookingId)}" data-testid="notification-link">${esc(t('notifications.openBooking'))}</a>`;
+  if (n.type === 'WAITLIST_OFFER') return `<br><a href="#/waitlist" data-testid="notification-link">${esc(t('notifications.openWaitlist'))}</a>`;
   return '';
 }
 

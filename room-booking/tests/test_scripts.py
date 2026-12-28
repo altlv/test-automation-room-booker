@@ -82,3 +82,10 @@ def test_the_security_scan_fails_when(why, result):
 def test_the_security_scan_passes_with_only_information_and_accepted_alerts():
     raised = [alert(0, '10104'), alert(3), alert(1, '40014-2', '/api/v1/users', 'name')]
     assert scan_result({200: 5, 400: 900}, raised, REVIEWED) == []
+
+
+def test_the_load_check_can_still_fill_the_database(settings):
+    """NFR-03's script writes rows straight into the tables, so a new column once broke it, and only the nightly run noticed."""
+    sys.path.insert(0, str(SCRIPTS))
+    import perf
+    assert perf.seed(settings.db_path) == 5000

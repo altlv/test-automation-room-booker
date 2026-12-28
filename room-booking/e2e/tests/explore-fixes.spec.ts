@@ -212,7 +212,7 @@ test.describe('E-11: inviting colleagues is a list of checkboxes, not a Ctrl-cli
 });
 
 test.describe('E-12: booking messages name the room and time, never the internal booking ID', () => {
-  test('booking and cancelling say what happened in words', async ({ page, signIn }) => {
+  test('booking and cancelling say what happened in words, and it did happen', async ({ page, signIn, as }) => {
     await signIn('ada', '#/find');
     await page.getByRole('button', { name: 'Search' }).click();
     await page.locator('[data-testid="room-row"][data-room-id="R-BOREAL"]').getByTestId('book-room').click();
@@ -223,5 +223,9 @@ test.describe('E-12: booking messages name the room and time, never the internal
     await page.getByTestId('booking-row').filter({ hasText: 'Retro' }).getByRole('button', { name: 'Cancel' }).click();
     await page.getByTestId('cancel-dialog-submit').click();
     await expect(page.getByTestId('toast')).toHaveText('Cancelled Boreal Mon 4 Jan 09:00–10:00');
+    // BR-12: the message alone proves nothing; the booking is cancelled and the slot is free again.
+    const ada = await as('ada');
+    expect((await ada.list({ mine: 'true' })).map((b) => [b.title, b.status])).toEqual([['Retro', 'cancelled']]);
+    await ada.book({ roomId: 'R-BOREAL', start: '09:00', end: '10:00' });
   });
 });

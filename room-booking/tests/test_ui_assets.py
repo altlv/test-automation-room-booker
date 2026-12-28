@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 import re
 
+from booking.audit import CATEGORIES, CATEGORY
 from booking.notifications import TYPES
 from booking.rooms import ACCESSIBILITY, EQUIPMENT, ROLES
 
@@ -25,6 +26,7 @@ def used_keys():
                 'reason': ['booked', 'past', 'closed-day', 'outside-opening-hours', 'closure', 'inactive'],
                 'reasonCode': ['NO_SHOW', 'ROOM_DEACTIVATED', 'CLOSURE', 'USER_DEACTIVATED', 'APPROVAL_REJECTED', 'MAINTENANCE'],
                 'bookings': ['upcoming', 'past', 'all'], 'admin': ['rooms', 'closures', 'users'],
+                'auditCategory': CATEGORIES, 'action': CATEGORY,
                 'reports': ['utilization', 'no-shows', 'right-sizing']}
     keys |= {f'{family}.{value}' for family, values in families.items() for value in values}
     return keys

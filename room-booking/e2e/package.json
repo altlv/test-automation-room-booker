@@ -12,7 +12,7 @@
     "report": "playwright show-report reports/html",
     "diagrams": "node scripts/render-diagrams.mjs",
     "tour-screenshots": "node scripts/tour-screenshots.mjs",
-    "lint": "eslint .",
+    "lint": "eslint . && cd .. && node e2e/node_modules/eslint/bin/eslint.js -c e2e/eslint.pages.mjs static/js",
     "practice": "node scripts/practice.mjs",
     "test:cross-browser": "playwright test --project firefox --project webkit"
   },

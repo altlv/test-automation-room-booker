@@ -56,7 +56,7 @@ class ClosureService:
                 and local_dt(r['date'], r['start_min']) > now]
 
     def create(self, actor, building_id, payload, confirm=False):
-        actor.require_admin()
+        actor.require('closures')
         unknown = set(payload) - {'name', 'date', 'start', 'end'}
         if unknown:
             raise unknown_fields(unknown)
@@ -87,7 +87,7 @@ class ClosureService:
             return {'closure': closure, 'cancelledBookings': cancelled}
 
     def delete(self, actor, closure_id):
-        actor.require_admin()
+        actor.require('closures')
         with self.store.write() as connection:
             row = connection.execute('SELECT * FROM closures WHERE id = ?', (closure_id,)).fetchone()
             if row is None:
@@ -106,7 +106,7 @@ class ClosureService:
                 f"SELECT * FROM maintenance WHERE {' AND '.join(clauses)} ORDER BY date, start_min", params)]}
 
     def add_maintenance(self, actor, room_id, payload, cancel_overlapping=False):
-        actor.require_admin()
+        actor.require('rooms')
         unknown = set(payload) - {'date', 'start', 'end', 'reason'}
         if unknown:
             raise unknown_fields(unknown)
@@ -139,7 +139,7 @@ class ClosureService:
 
     def remove_maintenance(self, actor, block_id):
         from .bookings import slot_freed
-        actor.require_admin()
+        actor.require('rooms')
         with self.store.write() as connection:
             row = connection.execute('SELECT * FROM maintenance WHERE id = ?', (block_id,)).fetchone()
             if row is None:

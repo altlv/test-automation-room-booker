@@ -1,37 +1,44 @@
 name: Nightly (platforms, engines, load, supply chain)
 # The checks that can go red for reasons outside this repository's code, so they never block a push or a pull
-# request: Windows and macOS runners (GitHub sometimes has no free macOS runner; Windows timing exposed a test race),
+# request: Windows runners (their timing exposed a test race),
 # Firefox and WebKit, a newer Python, the load check on a shared runner, the dependency audit (the advisory database
 # changes without any commit here), the OWASP ZAP scan (slow, and pulls ZAP's image) and the container build (pulls a base image from Docker Hub). A red nightly run is
 # a finding to triage, not a broken main. Every night, and on demand from the Actions tab.
+#
+# macOS is not part of this run: the project is developed on Windows (NFR-10), and GitHub often had no free macOS machine, which
+# turned the run red although no test failed. macOS mode: started by hand with a version chosen, it runs only the pytest and
+# browser jobs, on that version. These are the free images; the -large and -xlarge ones cost money.
 on:
   schedule:
     - cron: '41 1 * * *'          # 01:41 UTC daily
   workflow_dispatch:
+    inputs:
+      run:
+        description: 'Everything, or only the macOS tests on this version'
+        type: choice
+        default: everything
+        options: [everything, macos-26, macos-15, macos-26-intel, macos-15-intel]
 permissions:
   contents: read
 concurrency:
-  group: ${{ github.workflow }}
+  group: ${{ github.workflow }}-${{ inputs.run || 'everything' }}
   cancel-in-progress: false
 jobs:
   app:
-    name: App tests (${{ matrix.os }}, Python ${{ matrix.python }})
+    name: App tests (${{ matrix.os }}, Python ${{ matrix.os == 'ubuntu-latest' && '3.14' || '3.11' }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { os: windows-latest, python: '3.11' }
-          - { os: macos-latest, python: '3.11' }
-          - { os: ubuntu-latest, python: '3.14' }
+        os: ${{ fromJSON(startsWith(inputs.run, 'macos') && format('["{0}"]', inputs.run) || '["windows-latest", "ubuntu-latest"]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: ${{ matrix.python }}
+          python-version: ${{ matrix.os == 'ubuntu-latest' && '3.14' || '3.11' }}
           cache: pip
           cache-dependency-path: room-booking/requirements*.txt
       - run: python -m pip install -r room-booking/requirements-dev.txt
@@ -52,7 +59,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest]
+        os: ${{ fromJSON(startsWith(inputs.run, 'macos') && format('["{0}"]', inputs.run) || '["windows-latest"]') }}
     env:
       CI: 'true'
       PYTHON: python
@@ -86,6 +93,7 @@ jobs:
   cross-browser:
     # The browser tests in Firefox and WebKit (Safari's engine). Running them first found a real WebKit defect: clicks
     # on the 3D floor view landed on the wrong room.
+    if: ${{ !startsWith(inputs.run, 'macos') }}
     name: Browser tests in Firefox and WebKit (Ubuntu)
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -120,6 +128,7 @@ jobs:
           retention-days: 14
 
   audit:
+    if: ${{ !startsWith(inputs.run, 'macos') }}
     name: Dependency audit (SEC-A06)
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -135,6 +144,7 @@ jobs:
   zap:
     # A dynamic scan: OWASP ZAP attacks the running app through every API operation, signed in as an administrator
     # (room-booking/scripts/zap_scan.py says what it covers and when it fails).
+    if: ${{ !startsWith(inputs.run, 'macos') }}
     name: OWASP ZAP scan
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -161,6 +171,7 @@ jobs:
           retention-days: 30
 
   perf:
+    if: ${{ !startsWith(inputs.run, 'macos') }}
     name: NFR-03 load check (Ubuntu)
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -178,6 +189,7 @@ jobs:
         run: python scripts/perf.py --seconds 20
 
   container:
+    if: ${{ !startsWith(inputs.run, 'macos') }}
     name: Container builds and serves
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -195,6 +207,7 @@ jobs:
   devcontainer:
     # The one-click start (GitHub Codespaces): the container must build, the app must answer, also under a codespace's
     # address, and both kinds of test must run in it.
+    if: ${{ !startsWith(inputs.run, 'macos') }}
     name: Dev container (Codespaces)
     runs-on: ubuntu-latest
     timeout-minutes: 20

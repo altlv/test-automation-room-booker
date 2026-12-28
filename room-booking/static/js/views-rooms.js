@@ -1,5 +1,6 @@
 // Find a room (SRCH), day view (CAL-01/02) and week view (CAL-03).
-import { $, dateInput, dateLabel, readDate, $$, OFFICE_TZ, addDays, api, buildingById, can, esc, formatDay, nextWorkday, renderStyled, roomById, showError, state, t, timeOptions, toMinutes, toTime, toast, weekday } from './core.js';
+import { $, DAY_CLOSE, DAY_OPEN, dateInput, durationText, dateLabel, readDate, roomDates, $$, OFFICE_TZ, addDays, api, buildingById, can, esc, formatDay, nextWorkday, renderStyled, roomById, showError, state, t, timeOptions, toMinutes, toTime, toast, weekday } from './core.js';
+import { MAX_LENGTH } from './match.js';
 import { openBookingDialog } from './booking-dialog.js';
 
 const EQUIPMENT = ['projector', 'screen', 'whiteboard', 'video', 'phone'];
@@ -18,7 +19,7 @@ function defaultSlot(date) {
   const hhmm = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: OFFICE_TZ })
     .format(new Date(state.config.now));
   const start = Math.ceil((toMinutes(hhmm) + 1) / 15) * 15;
-  if (start <= toMinutes('09:00') || start + 60 > toMinutes('20:00')) return ['09:00', '10:00'];
+  if (start <= toMinutes('09:00') || start + 60 > toMinutes(DAY_CLOSE)) return ['09:00', '10:00'];
   return [toTime(start), toTime(start + 60)];
 }
 
@@ -33,9 +34,10 @@ export function renderFind(main) {
     <h2>${esc(t('find.heading'))}</h2>
     <form id="search-form" class="filters" data-testid="search-form" novalidate>
       <label>${esc(t('building'))}<select name="buildingId" data-testid="search-building">${buildingOptions(remembered.building, true)}</select></label>
+      <label>${esc(t('search.room'))}<input type="search" name="q" maxlength="${MAX_LENGTH}" autocomplete="off" data-testid="search-name"></label>
       <label>${dateLabel('date')}${dateInput({ name: 'date', value: date, min: state.config.today, required: true, testid: 'search-date' })}</label>
-      <label>${esc(t('from'))}<select name="start" data-testid="search-start">${timeOptions('07:00', '19:45').map((v) => `<option ${v === slotStart ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
-      <label>${esc(t('to'))}<select name="end" data-testid="search-end">${timeOptions('07:15', '20:00').map((v) => `<option ${v === slotEnd ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
+      <label>${esc(t('from'))}<select name="start" data-testid="search-start">${timeOptions().slice(0, -1).map((v) => `<option ${v === slotStart ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
+      <label>${esc(t('to'))}<select name="end" data-testid="search-end">${timeOptions().slice(1).map((v) => `<option ${v === slotEnd ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
       <label>${esc(t('people'))}<input type="number" name="minCapacity" min="1" value="1" data-testid="search-people"></label>
       <fieldset data-testid="search-equipment"><legend>${esc(t('equipment'))}</legend>
         ${EQUIPMENT.map((e) => `<label class="check"><input type="checkbox" name="equipment" value="${e}" data-testid="search-equipment-${e}"> ${esc(t(`eq.${e}`))}</label>`).join('')}</fieldset>
@@ -50,7 +52,7 @@ export function renderFind(main) {
       <form id="find-time-form" class="filters" novalidate>
         <label>${dateLabel('dateFrom')}${dateInput({ name: 'from', value: date, required: true, testid: 'ft-from' })}</label>
         <label>${dateLabel('dateTo')}${dateInput({ name: 'to', value: addDays(date, 4), required: true, testid: 'ft-to' })}</label>
-        <label>${esc(t('findTime.duration'))}<select name="duration" data-testid="ft-duration">${[30, 60, 90, 120, 180, 240].map((d) => `<option value="${d}" ${d === 60 ? 'selected' : ''}>${d} min</option>`).join('')}</select></label>
+        <label>${esc(t('findTime.duration'))}<select name="duration" data-testid="ft-duration">${Array.from({ length: state.config.rules.maxDurationMinutes / 15 }, (_, i) => (i + 1) * 15).map((d) => `<option value="${d}" ${d === 60 ? 'selected' : ''}>${durationText(d)}</option>`).join('')}</select></label>
         <label>${esc(t('people'))}<input type="number" name="minCapacity" min="1" value="1" data-testid="ft-people"></label>
         <button type="submit" data-testid="ft-submit">${esc(t('findTime.submit'))}</button>
       </form>
@@ -60,7 +62,7 @@ export function renderFind(main) {
   const form = $('#search-form');
   form.addEventListener('submit', (e) => { e.preventDefault(); search(); });
   form.start.addEventListener('change', () => {
-    if (toMinutes(form.end.value) <= toMinutes(form.start.value)) form.end.value = toTime(Math.min(toMinutes(form.start.value) + 60, 20 * 60));
+    if (toMinutes(form.end.value) <= toMinutes(form.start.value)) form.end.value = toTime(Math.min(toMinutes(form.start.value) + 60, toMinutes(DAY_CLOSE)));
   });
   $('#find-time-form').addEventListener('submit', findTime);
   $('#results').addEventListener('click', onResultClick);
@@ -72,6 +74,7 @@ function criteria() {
   const form = $('#search-form');
   const params = new URLSearchParams({ date: readDate(form.date), start: form.start.value, end: form.end.value });
   if (form.buildingId.value) params.set('buildingId', form.buildingId.value);
+  if (form.q.value.trim()) params.set('q', form.q.value);
   if (Number(form.minCapacity.value) >= 1) params.set('minCapacity', form.minCapacity.value);
   for (const name of ['equipment', 'accessibility']) {
     const chosen = $$(`[name=${name}]:checked`, form).map((c) => c.value);
@@ -91,7 +94,7 @@ async function search() {
     const { data } = await api('GET', `/rooms?${params}`);
     const rows = data.rooms.map((room) => `
       <tr data-testid="room-row" data-room-id="${esc(room.id)}">
-        <td data-label="${esc(t('room'))}"><strong>${esc(room.name)}</strong><br><span class="muted">${esc(room.buildingName)}, ${esc(t('floor'))} ${room.floor}</span></td>
+        <td data-label="${esc(t('room'))}"><strong>${esc(room.name)}</strong><br><span class="muted">${esc(room.buildingName)}, ${esc(t('floor'))} ${room.floor} (${esc(room.floorName)})${room.sizeM2 ? ` · ${room.sizeM2} m²` : ''}</span>${room.notes ? `<br><span class="muted" data-testid="room-notes">${esc(room.notes)}</span>` : ''}${roomDates(room) ? `<br><span class="muted" data-testid="room-dates">${esc(roomDates(room))}</span>` : ''}</td>
         <td data-label="${esc(t('seats'))}">${room.capacity}</td>
         <td data-label="${esc(t('equipment'))}">${esc(room.equipment.map((e) => t(`eq.${e}`)).join(', ') || '–')}
           ${room.accessibility.length ? `<br><span class="muted">${esc(room.accessibility.map((a) => t(`acc.${a}`)).join(', '))}</span>` : ''}</td>
@@ -103,7 +106,7 @@ async function search() {
     const suggestions = (data.suggestions || []).map((s) => `
       <li data-testid="suggestion"><button type="button" class="link" data-book="${esc(s.roomId)}" data-date="${esc(s.date)}" data-start="${esc(s.start)}" data-end="${esc(s.end)}">
         ${esc(s.type === 'other-time' ? t('suggest.otherTime', { room: s.roomName, start: s.start, end: s.end }) : t('suggest.missing', { room: s.roomName, missing: t(`eq.${s.missing}`) }))}</button></li>`).join('');
-    results.innerHTML = `
+    results.innerHTML = `${data.similar ? `<p class="muted" data-testid="search-similar">${esc(t('search.similar'))}</p>` : ''}
       <table class="list" data-testid="room-results"><caption class="sr-only">${esc(t('find.caption'))}</caption>
         <thead><tr><th scope="col">${esc(t('room'))}</th><th scope="col">${esc(t('seats'))}</th><th scope="col">${esc(t('equipment'))}</th><th scope="col">${esc(t('status'))}</th><th scope="col"><span class="sr-only">${esc(t('actions'))}</span></th></tr></thead>
         <tbody>${rows || `<tr><td colspan="5" class="muted" data-testid="no-rooms">${esc(t('find.none'))}</td></tr>`}</tbody></table>
@@ -178,10 +181,11 @@ async function loadDay(buildingId, date) {
     const { data } = await api('GET', `/buildings/${encodeURIComponent(buildingId)}/schedule?date=${encodeURIComponent(date)}`);   // NFR-04: one request
     const b = buildingById(buildingId);
     const spans = data.rooms.map((r) => r.openingHours).filter(Boolean);
-    const open = spans.length ? toMinutes(spans[0].open) : 7 * 60;
-    const close = spans.length ? toMinutes(spans[0].close) : 20 * 60;
+    const open = spans.length ? toMinutes(spans[0].open) : toMinutes(DAY_OPEN);
+    const close = spans.length ? toMinutes(spans[0].close) : toMinutes(DAY_CLOSE);
     const span = close - open;
     const pct = (m) => ((m - open) / span) * 100;
+    container.style.setProperty('--hour', `${(60 / span) * 100}%`);      // the hour lines follow the opening hours
     let hours = '';
     for (let m = open; m <= close; m += 60) hours += `<span data-style="left:${pct(m)}%">${toTime(m).slice(0, 2)}</span>`;
     const closure = data.rooms[0] && data.rooms[0].closures.find((c) => !c.start);
@@ -189,16 +193,16 @@ async function loadDay(buildingId, date) {
       (!spans.length || closure ? `<p class="muted" data-testid="schedule-closed">${esc(closure ? t('schedule.closedFor', { name: closure.name }) : t('schedule.closed'))}</p>` : '') +
       data.rooms.map((day) => `
         <div class="sched-row" data-testid="schedule-row" data-room-id="${esc(day.room.id)}">
-          <span>${esc(day.room.name)} <span class="muted">(${day.room.capacity})</span></span>
+          <span>${esc(day.room.name)} <span class="muted">(${day.room.capacity})</span>${day.unavailableReason ? `<br><span class="muted" data-testid="schedule-unavailable">${esc(t(`reason.${day.unavailableReason}`))}</span>` : ''}</span>
           <div class="track" role="group" aria-label="${esc(t('schedule.trackLabel', { room: day.room.name }))}">
             ${day.free.map((f) => can('write') ? `<button type="button" class="gap" data-room="${esc(day.room.id)}" data-start="${esc(f.start)}" data-end="${esc(f.end)}"
               data-style="left:${pct(toMinutes(f.start))}%;width:${pct(toMinutes(f.end)) - pct(toMinutes(f.start))}%" data-testid="schedule-free"
               aria-label="${esc(t('schedule.freeLabel', { room: day.room.name, start: f.start, end: f.end }))}"></button>` : '').join('')}
             ${day.bookings.map((bk) => `<div class="block ${esc(bk.status)}" data-testid="schedule-block" data-booking-id="${esc(bk.id)}"
               data-style="left:${pct(toMinutes(bk.start))}%;width:${pct(toMinutes(bk.end)) - pct(toMinutes(bk.start))}%"
-              title="${esc(`${bk.start}–${bk.end} ${bk.title || t('private')} (${bk.organizerAlias})`)}">${esc(bk.start)} ${esc(bk.title || t('private'))}</div>`).join('')}
+              title="${esc(`${bk.start}–${bk.end} ${bk.title || t('private')} (${bk.organizerAlias}). ${t('booking.bookedBy', { name: bk.createdByName })}`)}"><span>${esc(bk.start)} ${esc(bk.title || t('private'))}</span><span data-testid="schedule-booker">${esc(bk.createdByName)}</span></div>`).join('')}
             ${day.maintenance.map((m) => `<div class="block maintenance" data-testid="schedule-maintenance" data-style="left:${pct(toMinutes(m.start))}%;width:${pct(toMinutes(m.end)) - pct(toMinutes(m.start))}%"
-              title="${esc(m.reason)}">${esc(t('maintenance'))}</div>`).join('')}
+              title="${esc(m.reason)}"><span>${esc(t('maintenance'))}</span></div>`).join('')}
           </div>
         </div>`).join(''));
     container.onclick = (event) => {
@@ -242,7 +246,8 @@ export async function renderWeek(main, params) {
       <section class="day" data-testid="week-day" data-date="${esc(d.date)}">
         <h3>${esc(formatDay(d.date))}</h3>
         ${d.openingHours ? '' : `<p class="muted">${esc(t('schedule.closed'))}</p>`}
-        <ul>${d.bookings.map((b) => `<li data-testid="week-booking">${esc(`${b.start}–${b.end}`)} ${esc(b.title || t('private'))}</li>`).join('')}
+        ${d.openingHours && d.unavailableReason ? `<p class="muted" data-testid="week-unavailable">${esc(t(`reason.${d.unavailableReason}`))}</p>` : ''}
+        <ul>${d.bookings.map((b) => `<li data-testid="week-booking">${esc(`${b.start}–${b.end}`)} ${esc(b.title || t('private'))} <span class="muted">${esc(t('booking.bookedBy', { name: b.createdByName }))}</span></li>`).join('')}
             ${d.maintenance.map((m) => `<li class="muted">${esc(`${m.start}–${m.end} ${t('maintenance')}`)}</li>`).join('')}
             ${d.closures.map((c) => `<li class="muted">${esc(c.name)}</li>`).join('')}</ul>
       </section>`).join('');

@@ -6,6 +6,8 @@ It fails (exit 1) when a doc
   - links to a file that does not exist, or to a heading that is not there;
   - names a pytest function, a browser spec or a feature file that does not exist;
   - cites a requirement ID (VIEW-15, SEC-A06, ...) that REQUIREMENTS.md does not define;
+  - leaves a reason a slot cannot be booked out of FEATURE-MAP.md, or a folder or file out of the README's structure;
+  - has a feedback row (FEEDBACK.md) without a status, or a product row that is Done without a requirement and a test;
   - names a planted defect, on a line about planted defects, that e2e/scripts/defects.mjs (or, for the API
     contract, scripts/contract_negative_controls.py) does not have.
 It also checks the totals the docs state against what the code holds (planted defects, browser and BDD test counts
@@ -14,16 +16,17 @@ are left to the runners: they need Playwright to count).
 from __future__ import annotations
 
 import re
+import subprocess
 import sys
 from pathlib import Path
 
 APP = Path(__file__).resolve().parent.parent          # room-booking/
 REPO = APP.parent
 DOCS = [APP / name for name in ('README.md', 'REQUIREMENTS.md', 'TEST-STRATEGY.md', 'EXPLORATORY.md', 'TOUR.md',
-                                'TESTING-GUIDE.md', 'EXERCISES.md', 'SOLUTIONS.md', 'ARCHITECTURE.md', 'e2e/RESULTS.md')] + \
+                                'TESTING-GUIDE.md', 'EXERCISES.md', 'SOLUTIONS.md', 'ARCHITECTURE.md', 'FEATURE-MAP.md', 'FEEDBACK.md', 'e2e/RESULTS.md')] + \
        [REPO / name for name in ('README.md', 'SECURITY.md', 'tools/README.md', 'docs/README.md')]
 
-REQ_PREFIXES = 'SUP|VIEW|NOTIF|NFR|API|SEC|CHK|BR|AUTH|SRCH|CAL|ROOM|REC|CLOS|AUD|RPT|WS|AGENT|TEST'
+REQ_PREFIXES = 'CONF|SUP|VIEW|NOTIF|NFR|API|SEC|CHK|BR|AUTH|SRCH|CAL|ROOM|REC|CLOS|AUD|RPT|WS|AGENT|TEST'
 # An ID has a number in it (TEST-10, SEC-A06, API-09); "TEST-STRATEGY" is a file name, not a requirement.
 REQ_ID = re.compile(rf'\b((?:{REQ_PREFIXES})-[A-Z]?\d+[a-z]?)\b')
 DEFECT_LINE = re.compile(r'planted|defect', re.I)
@@ -33,6 +36,39 @@ KEBAB = re.compile(r'`([a-z]+(?:-[a-z0-9]+){2,})`')
 def slug(heading: str) -> str:
     """GitHub's anchor for a heading."""
     return re.sub(r'[^a-z0-9 _-]', '', heading.strip().lower()).replace(' ', '-')
+
+
+def feature_map() -> list[str]:
+    """Every reason slot_problem can give is explained in FEATURE-MAP.md, and nothing else is."""
+    source = re.search(r'^REASONS = \((.*?)\)', (APP / 'booking/rooms.py').read_text(encoding='utf-8'), re.M | re.S)
+    known = set(re.findall(r"'([a-z-]+)'", source[1] if source else ''))
+    part = (APP / 'FEATURE-MAP.md').read_text(encoding='utf-8').split('## Can this slot be booked?')[1].split('\n## ')[0]
+    listed = set(re.findall(r'^\| `([a-z-]+)` \|', part, re.M))
+    return [f'FEATURE-MAP.md: reason {r} is {"not explained" if r in known else "not in booking/rooms.py"}' for r in known ^ listed]
+
+
+def feedback(defined: set[str], spec_files: set[str]) -> list[str]:
+    problems, tests = [], spec_files | {p.name for p in (APP / 'tests').glob('test_*.py')}
+    for row in re.findall(r'^\| \d+ \|.*$', (APP / 'FEEDBACK.md').read_text(encoding='utf-8'), re.M):
+        cells = [c.strip() for c in row.strip('|').split('|')]
+        if not re.match(r'(Done$|Partly: |Open: )', cells[-1]):
+            problems.append(f'FEEDBACK.md: row {cells[0]} needs the status Done, "Partly: why" or "Open: why"')
+        named = set(re.findall(r'`([\w.-]+\.(?:py|spec\.ts|feature))`', row))
+        problems += [f'FEEDBACK.md: row {cells[0]} names {n}, which does not exist' for n in named - tests]
+        if len(cells) == 5 and cells[-1] == 'Done' and not (named and set(REQ_ID.findall(cells[2])) & defined):
+            problems.append(f'FEEDBACK.md: row {cells[0]} is Done without a requirement and a test')
+    return problems
+
+
+def structure() -> list[str]:
+    """The README's structure tables name every folder and file at the two top levels, and nothing that is gone."""
+    text = (REPO / 'README.md').read_text(encoding='utf-8').split('## Repository structure')[1].split('\n## ')[0]
+    listed = {p.rstrip('/') for p in re.findall(r'`([^`]+)`', '\n'.join(l.split('|')[1] for l in text.splitlines() if l.startswith('| `')))}
+    tracked = subprocess.run(['git', 'ls-files', '-co', '--exclude-standard'], cwd=REPO, capture_output=True, text=True, check=True).stdout.split('\n')
+    present = {'/'.join(f.split('/')[:2]) if f.startswith('room-booking/') else f.split('/')[0] for f in tracked if f}
+    minor = {f for f in present if f.split('/')[-1].startswith(('.git', '.docker', '.coverage'))} | {'room-booking'}
+    return [f'README.md: the structure does not mention {f}' for f in present - listed - minor] + \
+           [f'README.md: the structure names {f}, which does not exist' for f in listed if not (REPO / f).exists()]
 
 
 def main() -> int:
@@ -79,6 +115,8 @@ def main() -> int:
             n = int(next(s for s in stated if s))
             if n != len(defects):
                 problems.append(f'{name}: says {n} planted defects, defects.mjs has {len(defects)}')
+
+    problems += feature_map() + feedback(defined, spec_files) + structure()
 
     for p in sorted(set(problems)):
         print(p)

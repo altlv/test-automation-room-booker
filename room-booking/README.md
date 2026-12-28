@@ -17,7 +17,7 @@ non-functional and testability requirements, and the status of each (✅ done, �
 
 ## Run it
 
-Python 3.11+ (CI: 3.11 on Windows, Ubuntu and macOS; developed on 3.14). From the repository root:
+Python 3.11+ (CI: 3.11 on Windows and Ubuntu; developed on Windows with 3.14). From the repository root:
 
 ```sh
 python -m venv .venv                      # keep the venv OUTSIDE room-booking/ (the kit verifier refuses interpreters inside the app folder)
@@ -50,7 +50,7 @@ create a token under *Settings → API tokens* and send `Authorization: Bearer <
 | `empty` (default) | 3 buildings, 9 rooms, 5 users, holidays, 2 workshop sessions; no bookings |
 | `demo` | plus 9 bookings on the next weekday, including a private one and one waiting for approval |
 | `busy-week` | plus about 80 % of HQ hourly slots booked Monday to Friday next week |
-| `edge-cases` | plus bookings on every boundary: first and last slot, 4 hours, back-to-back, full capacity, buffer, horizon day |
+| `edge-cases` | plus bookings on every boundary: first and last slot, the whole day, back-to-back, full capacity, buffer, horizon day |
 
 ### Configuration
 
@@ -71,13 +71,13 @@ create a token under *Settings → API tokens* and send `Authorization: Bearer <
 - **Buildings** with their own time zone and opening hours: Harbour HQ (Berlin, 07–20), North Office (Helsinki, 08–18), West Lab (London, 07–19, Fri to 15).
 - **Search** by building, floor, seats, equipment and accessibility; best fit first; suggestions when nothing is free; "find a time" across days.
 - **Booking rules** BR-01…BR-23: 15-minute slots, opening hours, weekdays, holidays and closures, 60-day horizon, no overlaps,
-  cleaning buffers, per-room maximum length, quotas (10 upcoming, 4 h a day), attendees, private bookings, approval above 12 people
+  cleaning buffers, per-room maximum length, quotas (10 upcoming, one whole day of 14.5 h a day), attendees, private bookings, approval above 12 people
   or in approval rooms, idempotent `requestKey`, optimistic locking with `If-Match`, a strict status model.
 - **Recurring bookings** (daily or weekly, all-or-nothing or skip conflicts; change or cancel one, following or all).
 - **Check-in** from 10 minutes before to 15 minutes after the start; no-shows are released automatically; end a meeting early.
 - **Waitlist** with 30-minute offers; **notifications** in an inbox with preferences; **ICS** downloads and a private feed.
 - **Admin**: rooms and policies, maintenance blocks, closures, users, roles and delegation. **Reports** (utilization, no-shows,
-  room-size fit, CSV) and an append-only **audit log** for admins and auditors.
+  room-size fit, CSV) and an append-only **audit log** for admins and auditors, filtered by kind of event.
 - **Help and support**: anyone signed in writes to the facility team (about a room, a booking, their account) and follows
   the answer; facility admins work from a **support inbox** (open and answered by default, closed on request), reply and close.
   Conversations are private to the person and the team, never deleted, and audited without their text.
@@ -145,9 +145,9 @@ npm run lint                                  # ESLint with the Playwright rules
   by the CSP; the app can't be framed; the session cookie is HttpOnly and SameSite and never in page storage; a
   copied cookie stops working after sign-out; writes without the CSRF token, and forms posted from another site, store
   nothing; markup an admin puts in a room name is shown as text.
-- **BDD** (`features/*.feature`, steps in `steps/`): 10 features, 45 scenarios in business language: booking a room,
+- **BDD** (`features/*.feature`, steps in `steps/`): 13 features, 56 scenarios in business language: booking a room,
   booking rules, check-in and no-shows, boardroom approval, building closures, an AI agent booking for Ada, the
-  floor plan, and asking the facility team for help. People and rooms are named as the business names them ("Ada books Cedar today from 09:00 to 10:00").
+  floor plan, floors and rooms, the person who made a booking, the waitlist, and asking the facility team for help. People and rooms are named as the business names them ("Ada books Cedar today from 09:00 to 10:00").
   BDD covers acceptance only; rules and edge cases go deeper in pytest and the browser tests.
 - Results, the defects the suite found and the planted-defect run: [e2e/RESULTS.md](e2e/RESULTS.md).
 
@@ -167,6 +167,8 @@ The short version; [TESTING-GUIDE.md](TESTING-GUIDE.md) explains the approach wi
 - **Floor view** (`#/floors?buildingId=B-HQ&date=…&start=09:00&end=10:00`): CSS 3D, no library. Each room is a
   `floor-room` button with `data-room-id`, `data-status` (`free`, `busy`, `closed`) and a full `aria-label`; tick
   `floors-flat` (or use a narrow viewport) for a 2D layout that is easier to screenshot-compare.
+- **Admin lists** (`#/admin?section=floors|rooms|closures|waitlist|users|settings`): each has `<list>-count` ("Showing 2 of 9"),
+  `<list>-filter-<name>` and rows `<list>-row`, where `<list>` is `floor`, `admin-room`, `closure`, `wait` or `user`.
 - **Removed bookings** on All bookings are hidden by default: `all-show-removed` shows them, `all-hidden-removed`
   says how many are hidden, and `removed=shown` in the address keeps the choice.
 - **WebMCP tools**: after sign-in the page registers `search_rooms`, `list_my_bookings`, `book_room`,

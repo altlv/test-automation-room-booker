@@ -40,6 +40,7 @@ fieldset.checklist legend { font-size:14px; padding:0 4px; }
 .dim { opacity:.5; }
 .error { color:var(--danger); min-height:1.2em; margin:4px 0; }
 .muted { color:var(--muted); }
+.trace { margin:4px 0; font-size:13px; overflow-wrap:anywhere; max-width:48ch; }
 .notice { background:#fff6db; border:1px solid #e7c96b; padding:8px 10px; border-radius:6px; word-break:break-all; }
 .changed-note { background:#fff6db; border:1px solid #e7c96b; padding:8px 10px; border-radius:6px; }
 
@@ -75,11 +76,13 @@ dialog::backdrop { background:rgba(20, 24, 33, .45); }
 .sched-row { display:grid; grid-template-columns:140px minmax(640px, 1fr); align-items:center; min-height:42px; border-bottom:1px solid var(--line); }
 .sched-row:last-child { border-bottom:0; }
 .sched-head { font-size:12px; color:var(--muted); min-height:26px; }
-.track { position:relative; height:34px; background:repeating-linear-gradient(90deg, transparent 0, transparent calc(100%/13 - 1px), var(--line) calc(100%/13 - 1px), var(--line) calc(100%/13)); }
+.track { position:relative; height:44px; background:repeating-linear-gradient(90deg, transparent 0, transparent calc(var(--hour) - 1px), var(--line) calc(var(--hour) - 1px), var(--line) var(--hour)); }
 .hours { position:relative; height:16px; } .hours span { position:absolute; transform:translateX(-50%); }
 .gap { position:absolute; top:3px; bottom:3px; padding:0; border:1px dashed transparent; background:transparent; border-radius:5px; }
 .gap:hover, .gap:focus-visible { border-color:var(--accent); background:rgba(31, 79, 184, .07); }
-.block { position:absolute; top:3px; bottom:3px; background:var(--busy); border:1px solid #92a9e6; border-radius:5px; font-size:12px; padding:2px 6px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; pointer-events:none; }
+.block { position:absolute; top:3px; bottom:3px; background:var(--busy); border:1px solid #92a9e6; border-radius:5px; font-size:12px; line-height:17px; padding:1px 2px; }
+.block span { display:block; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.block span + span { font-size:11px; }     /* who booked it: fits an hour beside the side menu (E-32) */
 .block.pending { background:#fff1cc; border-color:#d8b25a; } .block.checked_in { background:#dff2e5; border-color:#86c19b; }
 .block.maintenance { background:repeating-linear-gradient(45deg, #eee, #eee 6px, #ddd 6px, #ddd 12px); border-color:#aaa; color:#333; }
 .week { display:grid; grid-template-columns:repeat(7, minmax(120px, 1fr)); gap:8px; overflow-x:auto; }
@@ -159,3 +162,22 @@ textarea { width:100%; max-width:70ch; font:inherit; }
 .hint { font-weight: normal; color: var(--muted); font-size: .85em; white-space: nowrap; }
 input[data-date-field] { width: 9.5em; font-variant-numeric: tabular-nums; }
 input[aria-invalid] { border-color: var(--danger, #b00020); }
+
+/* Configuration (CONF-01): one rule per line; the explanation goes under it on a narrow screen. */
+.rule { display:grid; grid-template-columns:minmax(0,20rem) 7rem minmax(0,1fr); gap:4px 12px; align-items:center; margin-bottom:10px; }
+.rule input { width:100%; }
+@media (max-width:640px) { .rule { grid-template-columns:minmax(0,1fr) 7rem; } .rule small { grid-column:1 / -1; } }
+
+/* VIEW-17: the menu. Narrow: one row of links above the page. From 900 px: a grouped side menu that stays in view. */
+.nav-group { display:contents; }
+.nav-title { display:none; }
+@media (min-width: 900px) {
+  body:has(> .nav:not([hidden])) { display:grid; grid-template-columns:200px minmax(0, 1fr); grid-template-rows:auto 1fr; min-height:100vh; }
+  body > .top { grid-column:1 / -1; }
+  .nav { grid-column:1; grid-row:2; display:block; align-self:start; position:sticky; top:0; max-height:100vh; padding:12px 8px 24px 16px; border-bottom:0; overflow-y:auto; }
+  body:has(> .nav:not([hidden])) > main { grid-column:2; grid-row:2; border-left:1px solid var(--line); min-width:0; }
+  .nav-group { display:block; margin-bottom:14px; }
+  .nav-title { display:block; margin:0 0 2px; padding:0 10px; font-size:12px; font-weight:600; letter-spacing:.04em; text-transform:uppercase; color:var(--muted); }
+  .nav a { display:block; padding:7px 10px; border-bottom:0; border-left:3px solid transparent; border-radius:0 6px 6px 0; white-space:normal; }
+  .nav a[aria-current="page"] { border-left-color:var(--accent); background:#fff; }
+}

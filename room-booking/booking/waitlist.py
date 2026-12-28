@@ -2,32 +2,59 @@
 
 While an offer is open, other people can still book the slot directly: the offer is a head start, not a hold."""
 from datetime import datetime, timedelta
+import json
+from zoneinfo import ZoneInfo
 
 from . import audit
+from .config import DEFAULT_TZ
 from .db import new_id
-from .errors import conflict, forbidden, not_found, rule, unknown_fields, validation
+from .errors import AppError, conflict, forbidden, not_found, rule, unknown_fields, validation
+from .model import load_actor
 from .notifications import notify
-from .rooms import clash, room_row, slot_problem
-from .timeutil import iso_utc, parse_date, parse_time, to_text
+from .paging import page
+from .rooms import dates_text, room_closed, room_row, slot_problem
+from .timeutil import iso_utc, local_dt, parse_date, parse_time, to_text
 
 OFFER_MINUTES = 30
+STATUSES = ('waiting', 'offered', 'claimed', 'expired', 'left')
+ENTRY_SQL = ('SELECT w.*, r.name AS room_name, r.building_id, u.display_name AS contact_name FROM waitlist w '
+             'JOIN rooms r ON r.id = w.room_id JOIN users u ON u.id = w.user_id')
 
 
-def entry_json(row, room_name=None):
-    return {'id': row['id'], 'roomId': row['room_id'], 'roomName': room_name, 'userId': row['user_id'], 'date': row['date'],
+def load_entry(connection, entry_id):
+    row = connection.execute(ENTRY_SQL + ' WHERE w.id = ?', (entry_id,)).fetchone()
+    if row is None:
+        raise not_found('WAITLIST_ENTRY_NOT_FOUND', 'Waitlist entry not found')
+    return row
+
+
+def describe(row):
+    return f"{row['room_name']} on {row['date']} {to_text(row['start_min'])}-{to_text(row['end_min'])}"
+
+
+def entry_json(row):
+    """BR-25: the room, the wanted date and time, and the contact person (userId, contactName) who gets the offer."""
+    return {'id': row['id'], 'roomId': row['room_id'], 'roomName': row['room_name'], 'buildingId': row['building_id'],
+            'userId': row['user_id'], 'contactName': row['contact_name'], 'date': row['date'],
             'start': to_text(row['start_min']), 'end': to_text(row['end_min']), 'status': row['status'], 'position': row['seq'],
             'offeredUntil': row['offered_until'], 'bookingId': row['booking_id'], 'createdAt': row['created_at']}
 
 
+def office_time(iso):
+    """VIEW-10: times people read are office time, like the header clock, never UTC."""
+    return datetime.fromisoformat(iso).astimezone(ZoneInfo(DEFAULT_TZ)).strftime('%H:%M')
+
+
 def offer_free_slots(connection, settings, room_id, day):
-    """Offer each newly free waitlisted slot of this room and day to the first person in line for it."""
+    """Offer each newly free waitlisted slot of this room and day to the first person in line for it. Only a slot that can
+    really be booked is offered: not while the room or the building is closed, and not once it has started."""
     room = room_row(connection, room_id)
     now = settings.clock.now()
     offered = []
     waiting = connection.execute("SELECT * FROM waitlist WHERE room_id = ? AND date = ? AND status = 'waiting' ORDER BY seq",
                                  (room_id, day)).fetchall()
     for entry in waiting:
-        if clash(connection, room, day, entry['start_min'], entry['end_min']) is not None:
+        if slot_problem(connection, room, parse_date(day), entry['start_min'], entry['end_min'], settings.clock.local(room['time_zone'])):
             continue
         open_offer = connection.execute("SELECT 1 FROM waitlist WHERE room_id = ? AND date = ? AND status = 'offered' "
                                         "AND start_min < ? AND end_min > ?", (room_id, day, entry['end_min'], entry['start_min'])).fetchone()
@@ -36,10 +63,45 @@ def offer_free_slots(connection, settings, room_id, day):
         until = iso_utc(now + timedelta(minutes=OFFER_MINUTES))
         connection.execute("UPDATE waitlist SET status = 'offered', offered_until = ? WHERE id = ?", (until, entry['id']))
         notify(connection, settings, [entry['user_id']], 'WAITLIST_OFFER', None, f"{room['name']} is free",
-               f"{room['name']} on {day} {to_text(entry['start_min'])}-{to_text(entry['end_min'])} is free. Claim it before {until} "
-               f"(waitlist entry {entry['id']}).", mandatory=True)
+               f"{room['name']} on {day} {to_text(entry['start_min'])}-{to_text(entry['end_min'])} is free. Claim it in your waitlist "
+               f"before {office_time(until)}.", mandatory=True)                       # VIEW-10, NOTIF-06
         offered.append(entry['id'])
     return offered
+
+
+def settle_waitlist(connection, settings, actor, room):
+    """After a room was opened, closed or given other dates (ROOM-05, ROOM-10, ROOM-11): entries for times the room will not
+    have are closed, open offers are withdrawn while it takes no bookings, and free slots are offered again when it does."""
+    now = settings.clock.local(room['time_zone'])
+    days = []
+    for row in connection.execute(ENTRY_SQL + " WHERE w.room_id = ? AND w.status IN ('waiting','offered') ORDER BY w.seq", (room['id'],)).fetchall():
+        if local_dt(row['date'], row['start_min']) <= now:
+            continue
+        closed = room_closed(room, parse_date(row['date']))
+        if closed in ('inactive', 'outside-dates'):
+            why = f"{room['name']} was taken out of service" if closed == 'inactive' else f"{room['name']} can only be booked {dates_text(room)}"
+            status, action, text = 'left', 'WAITLIST_CLOSED', f"Your waitlist entry for {describe(row)} was closed: {why}."
+        elif closed and row['status'] == 'offered':
+            status, action = 'waiting', 'WAITLIST_OFFER_WITHDRAWN'
+            text = f"The offer for {describe(row)} was withdrawn: the room is not available for booking at the moment. You keep your place in line."
+        else:
+            days.append(row['date'])
+            continue
+        connection.execute('UPDATE waitlist SET status = ?, offered_until = NULL WHERE id = ?', (status, row['id']))
+        audit.record(connection, settings, actor, action, 'waitlist', row['id'], entry_json(row), entry_json(load_entry(connection, row['id'])))
+        notify(connection, settings, [row['user_id']], 'WAITLIST_CHANGED', None, 'Your waitlist was changed', text, mandatory=True)
+    for day in dict.fromkeys(days):
+        offer_free_slots(connection, settings, room['id'], day)
+
+
+def close_for_user(connection, settings, actor, user):
+    """AUTH-06: someone who can no longer sign in cannot claim an offer, so the next in line gets it."""
+    rows = connection.execute(ENTRY_SQL + " WHERE w.user_id = ? AND w.status IN ('waiting','offered') ORDER BY w.seq", (user['id'],)).fetchall()
+    for row in rows:
+        connection.execute("UPDATE waitlist SET status = 'left', offered_until = NULL WHERE id = ?", (row['id'],))
+        audit.record(connection, settings, actor, 'WAITLIST_CLOSED', 'waitlist', row['id'], entry_json(row), entry_json(load_entry(connection, row['id'])))
+    for room_id, day in dict.fromkeys((r['room_id'], r['date']) for r in rows if r['status'] == 'offered'):
+        offer_free_slots(connection, settings, room_id, day)
 
 
 def expire_offers(connection, settings):
@@ -56,59 +118,148 @@ class WaitlistService:
     def __init__(self, store, settings, bookings):
         self.store, self.settings, self.bookings = store, settings, bookings
 
+    def _contact(self, connection, actor, user_id):
+        """The person who gets the offer: the caller, or someone they may book for (BR-14, BR-25)."""
+        if user_id is None:
+            return actor.id
+        if not isinstance(user_id, str):
+            raise validation('userId must be a user ID', 'userId')
+        row = connection.execute('SELECT role FROM users WHERE id = ? AND active = 1', (user_id,)).fetchone()
+        if row is None or row['role'] == 'auditor':
+            raise rule('UNKNOWN_USER', 'The contact person does not exist, is inactive or cannot book', [{'field': 'userId'}])
+        if not actor.acts_for(user_id) and not actor.may('waitlist'):
+            raise forbidden('You can only wait for yourself or for people who delegated to you')
+        return user_id
+
+    def _busy_slot(self, connection, actor, contact, room, date, start_text, end_text):
+        """BR-26: (date, start, end) of a slot worth waiting for. The contact person (or the assistant asking for them) could
+        book it if only it were not taken by someone else's booking. The booking rules themselves decide, so that a new
+        rule for bookings holds for the waitlist too."""
+        day, start, end = parse_date(date).isoformat(), parse_time(start_text, 'start'), parse_time(end_text, 'end')
+        person = load_actor(connection, contact)
+        allowed = json.loads(room['allowed_roles']) if room['allowed_roles'] else None
+        books = actor if allowed and person.role not in allowed and contact in actor.delegators else person
+        organizer = connection.execute('SELECT * FROM users WHERE id = ?', (contact,)).fetchone()
+        try:
+            self.bookings._check(connection, books, room, organizer, date, start_text, end_text, 1, [])
+        except AppError as exc:
+            taken = exc.details[0] if exc.code == 'BOOKING_CONFLICT' else {}
+            if taken.get('conflictType') == 'booking':
+                own = connection.execute('SELECT 1 FROM bookings WHERE id = ? AND organizer_id = ? AND start_min <= ? AND end_min >= ?',
+                                         (taken['conflictingBookingId'], contact, start, end)).fetchone()
+                if own:
+                    raise conflict('ALREADY_YOURS', f"This person already has {room['name']} then", [{'bookingId': taken['conflictingBookingId']}]) from None
+                return day, start, end
+            if exc.status in (400, 403):
+                raise
+            if exc.code not in ('BOOKING_LIMIT_REACHED', 'DAILY_QUOTA_EXCEEDED'):            # those two are only checked for a free slot
+                raise rule('SLOT_NOT_BOOKABLE', f'There is no waitlist for this time, because it cannot be booked: {exc.message}',
+                           [{'reason': exc.code}]) from None
+        raise conflict('SLOT_AVAILABLE', f"{room['name']} is free then; book it directly")
+
+    @staticmethod
+    def _same(connection, room_id, user_id, day, start, end):
+        return connection.execute("SELECT id FROM waitlist WHERE room_id = ? AND user_id = ? AND date = ? AND start_min = ? "
+                                  "AND end_min = ? AND status IN ('waiting','offered')", (room_id, user_id, day, start, end)).fetchone()
+
     def join(self, actor, payload):
         actor.require_write()
-        unknown = set(payload) - {'roomId', 'date', 'start', 'end'}
+        unknown = set(payload) - {'roomId', 'date', 'start', 'end', 'userId'}
         if unknown:
             raise unknown_fields(unknown)
-        day = parse_date(payload.get('date'))
-        start, end = parse_time(payload.get('start'), 'start'), parse_time(payload.get('end'), 'end')
-        if start >= end or start % 15 or end % 15:
-            raise validation('start must be before end, both on 15-minute boundaries', 'end')
         with self.store.write() as connection:
             room = room_row(connection, payload.get('roomId') or '', include_inactive=False)
-            problem = slot_problem(connection, room, day, start, end, self.settings.clock.local(room['time_zone']))
-            if problem is None:
-                raise conflict('SLOT_AVAILABLE', f"{room['name']} is free then; book it directly")
-            if problem != 'booked':
-                raise rule('SLOT_NOT_BOOKABLE', f"{room['name']} cannot be booked then ({problem})")
-            existing = connection.execute("SELECT * FROM waitlist WHERE room_id = ? AND user_id = ? AND date = ? AND start_min = ? "
-                                          "AND end_min = ? AND status IN ('waiting','offered')",
-                                          (room['id'], actor.id, day.isoformat(), start, end)).fetchone()
+            contact = self._contact(connection, actor, payload.get('userId'))
+            day, start, end = self._busy_slot(connection, actor, contact, room, payload.get('date'), payload.get('start'), payload.get('end'))
+            existing = self._same(connection, room['id'], contact, day, start, end)
             if existing:
-                return entry_json(existing, room['name']), False
+                return entry_json(load_entry(connection, existing['id'])), False
             seq = connection.execute('SELECT COALESCE(MAX(seq), 0) + 1 FROM waitlist').fetchone()[0]
             entry_id = new_id(connection, 'WL', self.settings)
             connection.execute("INSERT INTO waitlist VALUES (?,?,?,?,?,?,'waiting',?,NULL,NULL,?)",
-                               (entry_id, room['id'], actor.id, day.isoformat(), start, end, seq, iso_utc(self.settings.clock.now())))
-            row = connection.execute('SELECT * FROM waitlist WHERE id = ?', (entry_id,)).fetchone()
-            audit.record(connection, self.settings, actor, 'WAITLIST_JOINED', 'waitlist', entry_id, None, entry_json(row, room['name']))
-            return entry_json(row, room['name']), True
+                               (entry_id, room['id'], contact, day, start, end, seq, iso_utc(self.settings.clock.now())))
+            row = load_entry(connection, entry_id)
+            audit.record(connection, self.settings, actor, 'WAITLIST_JOINED', 'waitlist', entry_id, None, entry_json(row))
+            self._tell(connection, actor, [contact], f"{actor.display_name} put you on the waitlist for {describe(row)}.")
+            return entry_json(row), True
 
-    def _own(self, connection, actor, entry_id):
-        row = connection.execute('SELECT * FROM waitlist WHERE id = ?', (entry_id,)).fetchone()
-        if row is None:
-            raise not_found('WAITLIST_ENTRY_NOT_FOUND', 'Waitlist entry not found')
-        if not actor.acts_for(row['user_id']):
+    def _tell(self, connection, actor, people, text):
+        """The contact person learns what someone else did with their entry; nobody is told what they did themselves."""
+        notify(connection, self.settings, [p for p in people if p != actor.id], 'WAITLIST_CHANGED', None, 'Your waitlist was changed', text)
+
+    def _own(self, connection, actor, entry_id, manage=False):
+        row = load_entry(connection, entry_id)
+        if not actor.acts_for(row['user_id']) and not (manage and actor.may('waitlist')):
             raise forbidden('This is not your waitlist entry')
         return row
 
     def mine(self, actor):
         with self.store.read() as connection:
-            rows = connection.execute("SELECT w.*, r.name AS room_name FROM waitlist w JOIN rooms r ON r.id = w.room_id "
-                                      "WHERE w.user_id = ? ORDER BY w.date, w.start_min, w.seq", (actor.id,)).fetchall()
-            return {'entries': [entry_json(r, r['room_name']) for r in rows]}
+            rows = connection.execute(ENTRY_SQL + ' WHERE w.user_id = ? ORDER BY w.date, w.start_min, w.seq', (actor.id,)).fetchall()
+            return {'entries': [entry_json(r) for r in rows]}
+
+    def everyone(self, actor, status=None, building_id=None, contact=None, limit=None, cursor=None):
+        """BR-25: every entry, for facility admins and auditors."""
+        if not actor.is_auditor:
+            actor.require('waitlist')
+        clauses, params = [], []
+        if status is not None:
+            wanted = [s.strip() for s in status.split(',') if s.strip()]
+            if not wanted or set(wanted) - set(STATUSES):
+                raise validation(f"status must be among: {', '.join(STATUSES)}", 'status')
+            clauses.append(f"w.status IN ({','.join('?' * len(wanted))})"); params += wanted
+        if building_id:
+            clauses.append('r.building_id = ?'); params.append(building_id)
+        if contact:
+            clauses.append('w.user_id = ?'); params.append(contact)
+        where = (' WHERE ' + ' AND '.join(clauses)) if clauses else ''
+        with self.store.read() as connection:
+            rows = connection.execute(ENTRY_SQL + where + ' ORDER BY w.date, w.start_min, w.seq', params).fetchall()
+            result = page([entry_json(r) for r in rows], limit, cursor, 'entries')
+            result['unfilteredTotal'] = connection.execute('SELECT COUNT(*) FROM waitlist').fetchone()[0]          # VIEW-16
+            return result
+
+    def update(self, actor, entry_id, payload):
+        """BR-25: an admin changes the wanted date, time or contact person of a waiting entry. Its place in line stays."""
+        actor.require('waitlist')
+        unknown = set(payload) - {'date', 'start', 'end', 'userId'}
+        if unknown:
+            raise unknown_fields(unknown)
+        if not payload:
+            raise validation('Give at least one field to change')
+        with self.store.write() as connection:
+            row = load_entry(connection, entry_id)
+            if row['status'] != 'waiting':
+                raise conflict('WAITLIST_ENTRY_NOT_WAITING', f"Only a waiting entry can be changed; this one is {row['status']}")
+            before = entry_json(row)
+            contact = self._contact(connection, actor, payload['userId']) if 'userId' in payload else row['user_id']
+            day, start, end = self._busy_slot(connection, actor, contact, room_row(connection, row['room_id']), payload.get('date', before['date']),
+                                              payload.get('start', before['start']), payload.get('end', before['end']))
+            same = self._same(connection, row['room_id'], contact, day, start, end)
+            if same and same['id'] != entry_id:
+                raise conflict('ALREADY_WAITING', 'This person already waits for this room and time')
+            connection.execute('UPDATE waitlist SET date = ?, start_min = ?, end_min = ?, user_id = ? WHERE id = ?', (day, start, end, contact, entry_id))
+            updated = load_entry(connection, entry_id)
+            after = entry_json(updated)
+            if after != before:
+                audit.record(connection, self.settings, actor, 'WAITLIST_UPDATED', 'waitlist', entry_id, before, after)
+                self._tell(connection, actor, [contact], f"{actor.display_name} changed your waitlist entry: {describe(updated)}.")
+                if contact != row['user_id']:
+                    self._tell(connection, actor, [row['user_id']], f"{actor.display_name} took you off the waitlist for {describe(row)}.")
+            return after
 
     def leave(self, actor, entry_id):
         actor.require_write()
         with self.store.write() as connection:
-            row = self._own(connection, actor, entry_id)
+            row = self._own(connection, actor, entry_id, manage=True)
             if row['status'] in ('waiting', 'offered'):
                 connection.execute("UPDATE waitlist SET status = 'left' WHERE id = ?", (entry_id,))
-                audit.record(connection, self.settings, actor, 'WAITLIST_LEFT', 'waitlist', entry_id, {'status': row['status']}, {'status': 'left'})
+                audit.record(connection, self.settings, actor, 'WAITLIST_LEFT', 'waitlist', entry_id, entry_json(row),
+                             entry_json(load_entry(connection, entry_id)))
+                self._tell(connection, actor, [row['user_id']], f"{actor.display_name} took you off the waitlist for {describe(row)}.")
                 if row['status'] == 'offered':
                     offer_free_slots(connection, self.settings, row['room_id'], row['date'])
-            return entry_json(connection.execute('SELECT * FROM waitlist WHERE id = ?', (entry_id,)).fetchone())
+            return entry_json(load_entry(connection, entry_id))
 
     def claim(self, actor, entry_id, payload):
         actor.require_write()

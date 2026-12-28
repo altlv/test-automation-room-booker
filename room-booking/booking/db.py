@@ -10,23 +10,29 @@ from .config import BASE
 from .errors import AppError
 
 MARKER = 'room-booking-disposable-fixture-v1'
-SCHEMA_VERSION = '5'
+SCHEMA_VERSION = '9'
 
 SCHEMA = '''
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS id_counters (prefix TEXT PRIMARY KEY, value INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS buildings (
   id TEXT PRIMARY KEY, name TEXT NOT NULL, address TEXT NOT NULL, time_zone TEXT NOT NULL, opening_hours TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS floors (
+  building_id TEXT NOT NULL REFERENCES buildings(id), id INTEGER NOT NULL, name TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1,
+  PRIMARY KEY (building_id, id));
 CREATE TABLE IF NOT EXISTS rooms (
   id TEXT PRIMARY KEY, building_id TEXT NOT NULL REFERENCES buildings(id), name TEXT NOT NULL, floor INTEGER NOT NULL,
   capacity INTEGER NOT NULL CHECK (capacity > 0), equipment TEXT NOT NULL, accessibility TEXT NOT NULL,
   max_duration_min INTEGER, requires_approval INTEGER NOT NULL DEFAULT 0, allowed_roles TEXT,
-  buffer_min INTEGER NOT NULL DEFAULT 0, check_in_required INTEGER NOT NULL DEFAULT 1, active INTEGER NOT NULL DEFAULT 1);
+  buffer_min INTEGER NOT NULL DEFAULT 0, check_in_required INTEGER NOT NULL DEFAULT 1, active INTEGER NOT NULL DEFAULT 1,
+  size_m2 INTEGER, notes TEXT NOT NULL DEFAULT '', active_from TEXT, active_to TEXT, bookable INTEGER NOT NULL DEFAULT 1,
+  FOREIGN KEY (building_id, floor) REFERENCES floors(building_id, id));
 CREATE TABLE IF NOT EXISTS users (
   id TEXT PRIMARY KEY, username TEXT NOT NULL UNIQUE, display_name TEXT NOT NULL,
   role TEXT NOT NULL CHECK (role IN ('employee','assistant','admin','auditor')),
   active INTEGER NOT NULL DEFAULT 1, password_hash TEXT NOT NULL, feed_token TEXT UNIQUE,
-  created_at TEXT NOT NULL, deactivated_at TEXT, anonymized INTEGER NOT NULL DEFAULT 0);
+  created_at TEXT NOT NULL, deactivated_at TEXT, anonymized INTEGER NOT NULL DEFAULT 0, permissions TEXT NOT NULL DEFAULT '[]', last_sign_in TEXT);
+CREATE TABLE IF NOT EXISTS configuration (key TEXT PRIMARY KEY, value INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS delegations (
   principal_id TEXT NOT NULL REFERENCES users(id), assistant_id TEXT NOT NULL REFERENCES users(id),
   PRIMARY KEY (principal_id, assistant_id));
@@ -74,7 +80,7 @@ CREATE TABLE IF NOT EXISTS notification_prefs (
   user_id TEXT NOT NULL REFERENCES users(id), type TEXT NOT NULL, enabled INTEGER NOT NULL, PRIMARY KEY (user_id, type));
 CREATE TABLE IF NOT EXISTS audit (
   seq INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, actor TEXT NOT NULL, action TEXT NOT NULL,
-  entity TEXT NOT NULL, entity_id TEXT, before TEXT, after TEXT);
+  entity TEXT NOT NULL, entity_id TEXT, before TEXT, after TEXT, via TEXT, request_id TEXT);
 CREATE TABLE IF NOT EXISTS support_requests (
   id TEXT PRIMARY KEY, requester_id TEXT NOT NULL REFERENCES users(id),
   topic TEXT NOT NULL CHECK (topic IN ('BOOKING','ROOM','ACCOUNT','OTHER')), subject TEXT NOT NULL,
@@ -95,7 +101,7 @@ CREATE TABLE IF NOT EXISTS reservations (
 
 TABLES = ['support_messages', 'support_requests', 'audit', 'notification_prefs', 'notifications', 'waitlist', 'maintenance', 'closures', 'booking_attendees',
           'bookings', 'series', 'login_failures', 'api_tokens', 'auth_sessions', 'delegations', 'users', 'rooms',
-          'buildings', 'reservations', 'sessions', 'id_counters', 'meta']
+          'floors', 'buildings', 'configuration', 'reservations', 'sessions', 'id_counters', 'meta']
 
 
 class StorageUnavailable(AppError):
@@ -172,7 +178,9 @@ class Store:
             for table in TABLES:
                 connection.execute(f'DROP TABLE IF EXISTS {table}')
         with self.read() as connection:
-            connection.executescript(SCHEMA)
+            # In one transaction: otherwise every table and index is its own write to disk, which took so long on a slow
+            # Windows machine that a reset ran into the hackathon verifier's 20-second limit.
+            connection.executescript(f'BEGIN IMMEDIATE;\n{SCHEMA}\nCOMMIT;')
         with self.write() as connection:
             connection.execute("INSERT INTO meta VALUES ('schema_version', ?)", (SCHEMA_VERSION,))
             load_base(connection, self.settings)

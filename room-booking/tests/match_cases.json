@@ -1,0 +1,29 @@
+{
+  "entries": ["Boreal", "Aurora boardroom", "Room 12", "Room 13", "Café Zoë", "Sprint planning", "Sprint review", "Dune", "Straße", "Desk 4711"],
+  "cases": [
+    {"why": "nothing typed shows everything", "text": "  ", "found": ["Boreal", "Aurora boardroom", "Room 12", "Room 13", "Café Zoë", "Sprint planning", "Sprint review", "Dune", "Straße", "Desk 4711"], "similar": false},
+    {"why": "capitals do not matter", "text": "BOREAL", "found": ["Boreal"], "similar": false},
+    {"why": "part of a word is enough", "text": "plan", "found": ["Sprint planning"], "similar": false},
+    {"why": "accents do not matter", "text": "cafe zoe", "found": ["Café Zoë"], "similar": false},
+    {"why": "a sharp s is ss", "text": "strasse", "found": ["Straße"], "similar": false},
+    {"why": "every word must be found, in any order", "text": "review sprint", "found": ["Sprint review"], "similar": false},
+    {"why": "one word missing means no match", "text": "sprint boreal", "found": [], "similar": false},
+    {"why": "one wrong letter", "text": "boreel", "found": ["Boreal"], "similar": true},
+    {"why": "one missing letter", "text": "borel", "found": ["Boreal"], "similar": true},
+    {"why": "one extra letter", "text": "borreal", "found": ["Boreal"], "similar": true},
+    {"why": "two neighbouring letters swapped", "text": "broeal", "found": ["Boreal"], "similar": true},
+    {"why": "the first two letters swapped", "text": "obreal", "found": ["Boreal"], "similar": true},
+    {"why": "two mistakes in a short word are too many", "text": "bureel", "found": [], "similar": false},
+    {"why": "seven letters allow one mistake, not two", "text": "bordrom", "found": [], "similar": false},
+    {"why": "two mistakes from 8 letters on", "text": "boardrum", "found": ["Aurora boardroom"], "similar": true},
+    {"why": "three mistakes are not", "text": "bordrums", "found": [], "similar": false},
+    {"why": "three wrong letters in a long word of the same length are not", "text": "boartrum", "found": [], "similar": false},
+    {"why": "four letters is the shortest word with a mistake", "text": "dume", "found": ["Dune"], "similar": true},
+    {"why": "three letters are never guessed", "text": "zoa", "found": [], "similar": false},
+    {"why": "an exact match hides the similar ones", "text": "room 12", "found": ["Room 12"], "similar": false},
+    {"why": "numbers are never guessed", "text": "room 14", "found": [], "similar": false},
+    {"why": "long numbers are never guessed either", "text": "desk 4712", "found": [], "similar": false},
+    {"why": "a mistake in one word, the other exact", "text": "sprnt review", "found": ["Sprint review"], "similar": true},
+    {"why": "only signs find nothing", "text": "?!", "found": [], "similar": false}
+  ]
+}

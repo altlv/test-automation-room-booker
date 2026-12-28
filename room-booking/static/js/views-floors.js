@@ -19,8 +19,8 @@ export function renderFloors(main, params) {
       <label>${esc(t('building'))}<select name="buildingId" data-testid="floors-building">
         ${state.buildings.map((b) => `<option value="${esc(b.id)}" ${b.id === building ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select></label>
       <label>${dateLabel('date')}${dateInput({ name: 'date', value: date, min: today, required: true, testid: 'floors-date' })}</label>
-      <label>${esc(t('from'))}<select name="start" data-testid="floors-start">${timeOptions('07:00', '19:45').map((v) => `<option ${v === start ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
-      <label>${esc(t('to'))}<select name="end" data-testid="floors-end">${timeOptions('07:15', '20:00').map((v) => `<option ${v === end ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
+      <label>${esc(t('from'))}<select name="start" data-testid="floors-start">${timeOptions().slice(0, -1).map((v) => `<option ${v === start ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
+      <label>${esc(t('to'))}<select name="end" data-testid="floors-end">${timeOptions().slice(1).map((v) => `<option ${v === end ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
       <button type="submit" class="primary" data-testid="floors-submit">${esc(t('search'))}</button>
       <label class="check"><input type="checkbox" name="flat" ${flat ? 'checked' : ''} data-testid="floors-flat"> ${esc(t('floors.flat'))}</label>
     </form>
@@ -59,8 +59,9 @@ async function draw(buildingId, date, start, end) {
     scene.style.setProperty('--floors', String(floors.length));
     const stack = `<div class="floors-stack">${floors.slice().reverse().map((floor) => {
       const rooms = data.rooms.filter((r) => r.floor === floor).sort((a, b) => a.name.localeCompare(b.name));
-      return `<section class="floor" data-style="--level:${floors.indexOf(floor)}" aria-label="${esc(t('floors.floor', { n: floor }))}" data-testid="floor" data-floor="${floor}">
-        <h3 class="floor-label">${esc(t('floors.floor', { n: floor }))}</h3>
+      const heading = `${t('floors.floor', { n: floor })} · ${rooms[0].floorName}`;
+      return `<section class="floor" data-style="--level:${floors.indexOf(floor)}" aria-label="${esc(heading)}" data-testid="floor" data-floor="${floor}">
+        <h3 class="floor-label">${esc(heading)}</h3>
         <div class="floor-plate">${rooms.map((r) => {
           const status = r.available ? 'free' : r.unavailableReason === 'booked' ? 'busy' : 'closed';
           const statusText = r.available ? t('free') : t(`reason.${r.unavailableReason}`);

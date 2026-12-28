@@ -15,8 +15,8 @@ Feature: Booking rules
       | case                         | date       | start | end   | reason                 |
       | a slot that has started      | 2027-01-04 | 07:45 | 08:30 | BOOKING_IN_PAST        |
       | a Saturday                   | 2027-01-09 | 09:00 | 10:00 | WEEKEND_NOT_BOOKABLE   |
-      | after opening hours          | 2027-01-04 | 19:30 | 20:30 | OUTSIDE_OPENING_HOURS  |
-      | more than 4 hours            | 2027-01-04 | 09:00 | 13:15 | DURATION_TOO_LONG      |
+      | after opening hours          | 2027-01-04 | 21:00 | 22:00 | OUTSIDE_OPENING_HOURS  |
+      | before opening hours         | 2027-01-05 | 06:45 | 08:00 | OUTSIDE_OPENING_HOURS  |
       | more than 60 days ahead      | 2027-03-10 | 09:00 | 10:00 | BEYOND_BOOKING_HORIZON |
       | times off the 15-minute grid | 2027-01-04 | 09:10 | 10:00 | VALIDATION_ERROR       |
       | end before start             | 2027-01-04 | 10:00 | 09:00 | VALIDATION_ERROR       |

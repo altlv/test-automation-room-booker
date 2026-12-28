@@ -8,6 +8,11 @@ fails the contract tests in tests/test_contract.py, which validate every respons
 """
 import copy
 
+from .audit import CATEGORIES, CATEGORY
+from .configuration import RULES
+from .model import PERMISSIONS
+from .rooms import REASONS
+
 DATE = {'type': 'string', 'pattern': r'^\d{4}-\d{2}-\d{2}$'}
 TIME = {'type': 'string', 'pattern': r'^\d{2}:\d{2}$'}
 STAMP = {'type': 'string', 'pattern': r'^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+00:00$'}     # UTC, seconds (iso_utc)
@@ -19,8 +24,8 @@ WAITLIST_STATUS = {'enum': ['waiting', 'offered', 'claimed', 'expired', 'left']}
 SUPPORT_STATUS = {'enum': ['open', 'answered', 'closed']}
 TOPIC = {'enum': ['BOOKING', 'ROOM', 'ACCOUNT', 'OTHER']}
 NOTIFICATION_TYPE = {'enum': ['BOOKING_CREATED', 'BOOKING_CHANGED', 'BOOKING_CANCELLED', 'BOOKING_APPROVED', 'BOOKING_REJECTED',
-                              'BOOKING_PENDING', 'BOOKING_RELEASED', 'BOOKING_REMINDER', 'WAITLIST_OFFER', 'SUPPORT_NEW',
-                              'SUPPORT_REPLY']}
+                              'BOOKING_PENDING', 'BOOKING_RELEASED', 'BOOKING_REMINDER', 'WAITLIST_OFFER', 'WAITLIST_CHANGED', 'SUPPORT_NEW',
+                              'SUPPORT_REPLY', 'PERMISSIONS_CHANGED', 'PASSWORD_RESET']}
 
 
 def null(schema):
@@ -63,21 +68,24 @@ SCHEMAS = {
     'UserRef': USER_REF,
     'User': obj({'id': STR, 'username': STR, 'displayName': STR, 'role': ROLE, 'active': BOOL, 'createdAt': STAMP,
                  'deactivatedAt': null(STAMP)},
-                {'delegates': arr(ref('UserRef')), 'delegators': arr(ref('UserRef'))}),
+                {'delegates': arr(ref('UserRef')), 'delegators': arr(ref('UserRef')), 'permissions': arr({'enum': list(PERMISSIONS)}),
+                 # Only for facility admins, on the list of accounts and after a change (AUTH-09).
+                 'lastSignInAt': null(STAMP), 'lockedUntil': null(STAMP)}),
     'Building': obj({'id': STR, 'name': STR, 'address': STR, 'timeZone': STR,
                      'openingHours': obj({d: null({'type': 'array', 'items': TIME, 'minItems': 2, 'maxItems': 2})
                                           for d in ('mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun')})}),
     'RoomPolicies': obj({'maxDurationMinutes': INT, 'requiresApproval': BOOL, 'allowedRoles': null(arr(ROLE)),
                          'bufferMinutes': INT, 'checkInRequired': BOOL}),
-    'Room': obj({'id': STR, 'buildingId': STR, 'buildingName': STR, 'timeZone': STR, 'name': STR, 'floor': INT,
-                 'capacity': INT, 'equipment': arr(STR), 'accessibility': arr(STR), 'policies': ref('RoomPolicies'),
-                 'active': BOOL},
+    'Floor': obj({'buildingId': STR, 'buildingName': STR, 'id': INT, 'name': STR, 'active': BOOL, 'roomCount': INT}),
+    'Room': obj({'id': STR, 'buildingId': STR, 'buildingName': STR, 'timeZone': STR, 'name': STR, 'floor': INT, 'floorName': STR,
+                 'capacity': INT, 'sizeM2': null(INT), 'notes': STR, 'equipment': arr(STR), 'accessibility': arr(STR), 'policies': ref('RoomPolicies'),
+                 'active': BOOL, 'activeFrom': null(DATE), 'activeTo': null(DATE), 'bookable': BOOL},
                 # Only on GET /rooms with a date and time: whether the room is free then, and why not (ROOM-03).
-                {'available': BOOL, 'unavailableReason': null(STR)}),
+                {'available': BOOL, 'unavailableReason': null({'enum': list(REASONS)})}),
     # A booking. The four detail fields come together or not at all: a private booking seen by someone who is not
     # its organizer, delegate, attendee, admin or auditor has none of them (BK-09).
     'Booking': obj({'id': STR, 'roomId': STR, 'roomName': STR, 'buildingId': STR, 'timeZone': STR, 'private': BOOL,
-                    'organizerId': STR, 'organizerAlias': STR, 'createdBy': STR, 'attendeeCount': INT, 'date': DATE,
+                    'organizerId': STR, 'organizerAlias': STR, 'createdBy': STR, 'createdByName': STR, 'started': BOOL, 'over': BOOL, 'attendeeCount': INT, 'date': DATE,
                     'start': TIME, 'end': TIME, 'status': BOOKING_STATUS, 'version': INT, 'seriesId': null(STR),
                     'checkInRequired': BOOL, 'cancelReason': null(STR), 'createdAt': STAMP, 'updatedAt': STAMP,
                     'cancelledAt': null(STAMP), 'checkedInAt': null(STAMP), 'releasedAt': null(STAMP),
@@ -89,11 +97,13 @@ SCHEMAS = {
     'Maintenance': obj({'id': STR, 'roomId': STR, 'date': DATE, 'start': TIME, 'end': TIME, 'reason': STR, 'active': BOOL,
                         'createdBy': STR, 'createdAt': STAMP}),
     'RoomDay': obj({'room': ref('Room'), 'date': DATE, 'openingHours': null(obj({'open': TIME, 'close': TIME})),
+                    'unavailableReason': null({'enum': ['inactive', 'outside-dates', 'not-bookable']}),
                     'bookings': arr(ref('Booking')),
                     'maintenance': arr(obj({'id': STR, 'start': TIME, 'end': TIME, 'reason': STR})),
                     'closures': arr(obj({'id': STR, 'name': STR, 'start': null(TIME), 'end': null(TIME)})),
                     'free': arr(obj({'start': TIME, 'end': TIME}))}),
-    'WaitlistEntry': obj({'id': STR, 'roomId': STR, 'roomName': null(STR), 'userId': STR, 'date': DATE, 'start': TIME,
+    'WaitlistEntry': obj({'id': STR, 'roomId': STR, 'roomName': STR, 'buildingId': STR, 'userId': STR, 'contactName': STR,
+                          'date': DATE, 'start': TIME,
                           'end': TIME, 'status': WAITLIST_STATUS, 'position': INT, 'offeredUntil': null(STAMP),
                           'bookingId': null(STR), 'createdAt': STAMP}),
     'Notification': obj({'id': STR, 'recipientId': STR, 'type': NOTIFICATION_TYPE, 'bookingId': null(STR), 'subject': STR,
@@ -103,7 +113,8 @@ SCHEMAS = {
                                   'resolution': null(STR), 'createdAt': STAMP, 'updatedAt': STAMP, 'closedAt': null(STAMP),
                                   'closedBy': null(STR), 'requestKey': null(STR), 'version': INT, 'messageCount': INT,
                                   'lastFromAdmin': BOOL}),
-    'AuditEntry': obj({'seq': INT, 'at': STAMP, 'actor': STR, 'action': {'type': 'string', 'pattern': r'^[A-Z][A-Z_]*$'},
+    'AuditEntry': obj({'seq': INT, 'at': STAMP, 'actor': STR, 'actorName': null(STR), 'via': null(STR), 'requestId': null(STR),
+                       'category': {'enum': list(CATEGORIES)}, 'action': {'enum': sorted(CATEGORY)},
                        'entity': STR, 'entityId': null(STR), 'before': null({'type': 'object'}),
                        'after': null({'type': 'object'})}),
     'Series': obj({'id': STR, 'organizerId': STR, 'createdBy': STR, 'requestKey': null(STR), 'rule': {'type': 'object'},
@@ -116,6 +127,9 @@ SCHEMAS['SupportRequest'] = extend('SupportRequestSummary', {'messages': arr(obj
     {'id': STR, 'authorId': STR, 'authorName': null(STR), 'fromAdmin': BOOL, 'body': STR, 'createdAt': STAMP}))})
 SCHEMAS['UserUpdate'] = extend('User', {'cancelledBookings': arr(STR)})
 
+RULE_VALUES = obj({name: INT for name in RULES})
+CONFIGURATION = obj({'rules': RULE_VALUES, 'defaults': RULE_VALUES,
+                     'limits': obj({name: obj({'min': INT, 'max': INT, 'step': INT}) for name in RULES})})
 ROOM_CHANGE = obj({'room': ref('Room'), 'cancelledBookings': arr(STR)})
 SESSION = {'user': ref('User'), 'csrfToken': STR}
 REPORT_ROW = {'roomId': STR, 'roomName': STR}
@@ -166,13 +180,18 @@ RESPONSES = {
     ('patch', '/api/v1/buildings/{building_id}'): {200: ref('Building')},
     ('get', '/api/v1/buildings/{building_id}/schedule'): {200: obj({'building': ref('Building'), 'date': DATE,
                                                                     'rooms': arr(ref('RoomDay'))})},
+    ('get', '/api/v1/floors'): {200: obj({'floors': arr(ref('Floor'))})},
+    ('post', '/api/v1/buildings/{building_id}/floors'): {201: ref('Floor')},
+    ('patch', '/api/v1/buildings/{building_id}/floors/{floor_id}'): {200: ref('Floor')},
     ('get', '/api/v1/closures'): {200: obj({'closures': arr(ref('Closure'))})},
     ('post', '/api/v1/buildings/{building_id}/closures'): {201: obj({'closure': ref('Closure'), 'cancelledBookings': arr(STR)})},
     ('delete', '/api/v1/closures/{closure_id}'): {200: ref('Closure')},
     # suggestions: only when no room fits; at most 3 (ROOM-04). 'missing' names the one feature a room lacks.
-    ('get', '/api/v1/rooms'): {200: obj({'rooms': arr(ref('Room'))}, {'suggestions': {**arr(obj(
+    ('get', '/api/v1/rooms'): {200: obj({'rooms': arr(ref('Room')), 'similar': BOOL}, {'suggestions': {**arr(obj(
         {**SLOT, 'type': {'enum': ['other-time', 'missing-feature']}}, {'missing': STR})), 'maxItems': 3}})},
     ('post', '/api/v1/rooms'): {201: ref('Room')},
+    ('get', '/api/v1/settings'): {200: CONFIGURATION},
+    ('patch', '/api/v1/settings'): {200: CONFIGURATION},
     ('get', '/api/v1/rooms/{room_id}'): {200: ref('Room')},
     ('patch', '/api/v1/rooms/{room_id}'): {200: ref('Room')},
     ('post', '/api/v1/rooms/{room_id}/deactivate'): {200: ROOM_CHANGE},
@@ -186,7 +205,7 @@ RESPONSES = {
                                                                'cancelledBookings': arr(STR)})},
     ('delete', '/api/v1/maintenance/{block_id}'): {200: ref('Maintenance')},
     ('get', '/api/v1/find-time'): {200: obj({'slots': {**arr(obj(SLOT)), 'maxItems': 10}})},
-    ('get', '/api/v1/bookings'): {200: page('bookings', ref('Booking'))},
+    ('get', '/api/v1/bookings'): {200: page('bookings', ref('Booking'), unfilteredTotal=INT, similar=BOOL)},
     # 201 for a new booking; 200 when the same Idempotency-Key is replayed (API-04).
     ('post', '/api/v1/bookings'): {201: ref('Booking'), 200: ref('Booking')},
     ('get', '/api/v1/bookings/{booking_id}'): {200: ref('Booking')},
@@ -202,12 +221,14 @@ RESPONSES = {
     ('get', '/api/v1/series/{series_id}'): {200: SERIES_RESULT},
     ('patch', '/api/v1/series/{series_id}'): {200: SERIES_CHANGE},
     ('post', '/api/v1/series/{series_id}/cancel'): {200: SERIES_CHANGE},
+    ('get', '/api/v1/waitlist'): {200: page('entries', ref('WaitlistEntry'), unfilteredTotal=INT)},
+    ('patch', '/api/v1/waitlist/{entry_id}'): {200: ref('WaitlistEntry')},
     ('post', '/api/v1/waitlist'): {201: ref('WaitlistEntry'), 200: ref('WaitlistEntry')},
     ('post', '/api/v1/waitlist/{entry_id}/claim'): {201: ref('Booking')},
     ('delete', '/api/v1/waitlist/{entry_id}'): {200: ref('WaitlistEntry')},
     ('post', '/api/v1/support/requests'): {201: ref('SupportRequest'), 200: ref('SupportRequest')},
     ('get', '/api/v1/me/support-requests'): {200: page('requests', ref('SupportRequestSummary'))},
-    ('get', '/api/v1/support/inbox'): {200: page('requests', ref('SupportRequestSummary'), hiddenClosed=INT)},
+    ('get', '/api/v1/support/inbox'): {200: page('requests', ref('SupportRequestSummary'), hiddenClosed=INT, unfilteredTotal=INT)},
     ('get', '/api/v1/support/requests/{request_id}'): {200: ref('SupportRequest')},
     ('post', '/api/v1/support/requests/{request_id}/messages'): {200: ref('SupportRequest')},
     ('post', '/api/v1/support/requests/{request_id}/close'): {200: ref('SupportRequest')},
@@ -220,7 +241,8 @@ RESPONSES = {
     ('get', '/api/v1/reports/right-sizing'): {200: obj({'from': DATE, 'to': DATE, 'rows': arr(obj(
         {**REPORT_ROW, 'capacity': INT, 'bookings': INT, 'undersizedBookings': INT, 'undersizedPercent': null(NUM)}))}),
         'csv': CSV},
-    ('get', '/api/v1/audit'): {200: page('entries', ref('AuditEntry')), 'csv': CSV},
+    ('get', '/api/v1/audit'): {200: page('entries', ref('AuditEntry'), unfilteredTotal=INT), 'csv': CSV},
+    ('get', '/api/v1/audit/event-types'): {200: obj({'categories': arr(obj({'id': {'enum': list(CATEGORIES)}, 'actions': arr({'enum': sorted(CATEGORY)})}))})},
     ('get', '/api/v1/sessions'): {200: obj({'sessions': arr(ref('Session'))})},
     ('post', '/api/v1/reservations'): {201: ref('Reservation'), 200: ref('Reservation')},
     ('get', '/api/v1/reservations/{reservation_id}'): {200: ref('Reservation')},

@@ -1,5 +1,6 @@
-// Sign-in (AUTH-01), reports (RPT), audit (AUD-03), settings (NOTIF-04, AUTH-05, CAL-05) and the workshop seat desk (WS-01).
-import { $, dateInput, dateLabel, readDate, addDays, api, esc, formatStamp, openForm, showError, state, t, toast } from './core.js';
+// Sign-in (AUTH-01), reports (RPT), audit (AUD-03, AUD-05), settings (NOTIF-04, AUTH-05, CAL-05) and the workshop seat desk (WS-01).
+import { $, countText, dateInput, dateLabel, readDate, addDays, api, esc, formatStamp, openForm, showError, state, t, toast } from './core.js';
+import { diff } from './booking-dialog.js';
 import { registeredTools } from './webmcp.js';
 
 // ---------- sign-in ----------
@@ -89,26 +90,59 @@ function personName(id) {
   return person ? person.displayName : (id === 'anonymous' ? t('audit.anonymous') : id);
 }
 
+// AUD-01: enough to trace an entry back: who, signed in how, in which request, and what changed.
+function traceHtml(e) {
+  const via = { session: t('audit.viaSession'), system: t('audit.viaSystem') }[e.via] || (e.via ? t('audit.viaToken', { id: e.via }) : '');
+  return [[t('audit.actor'), `${e.actorName || personName(e.actor)} (${e.actor})`], [t('audit.how'), via], [t('audit.request'), e.requestId],
+    [t('audit.changes'), diff(e.before, e.after)]].filter(([, value]) => value)
+    .map(([label, value]) => `<p class="trace"><strong>${esc(label)}:</strong> ${esc(value)}</p>`).join('');
+}
+
+// AUD-05: the two filters by kind of event. The server says which actions belong to which category; choosing a category
+// leaves only its actions to choose from. Until the answer is there, the filter in use stays as it is.
+async function auditTypes(form, params) {
+  const option = (value, text, chosen) => `<option value="${esc(value)}" ${value === chosen ? 'selected' : ''}>${esc(text)}</option>`;
+  const { category, action } = form;
+  const inUse = params.get('category') || '';
+  const actionInUse = params.get('action') || '';
+  const names = inUse.split(',').map((c) => t(`auditCategory.${c}`)).join(', ');     // a link can name more than one
+  category.innerHTML = option('', t('any')) + (inUse ? option(inUse, names, inUse) : '');
+  action.innerHTML = option('', t('any')) + (actionInUse ? option(actionInUse, t(`action.${actionInUse}`), actionInUse) : '');
+  let types;
+  try { types = (await api('GET', '/audit/event-types')).data.categories; } catch (error) { showError('#audit-error', error); return; }
+  category.innerHTML = option('', t('any')) + (inUse.includes(',') ? option(inUse, names, inUse) : '') + types.map((c) => option(c.id, t(`auditCategory.${c.id}`), inUse)).join('');
+  const drawActions = (chosen) => {
+    const wanted = category.value ? category.value.split(',') : types.map((c) => c.id);
+    action.innerHTML = option('', t('any')) + types.filter((c) => wanted.includes(c.id)).map((c) => `<optgroup label="${esc(t(`auditCategory.${c.id}`))}">${
+      c.actions.map((a) => option(a, t(`action.${a}`), chosen)).join('')}</optgroup>`).join('');
+  };
+  drawActions(actionInUse);
+  category.addEventListener('change', () => drawActions(action.value));
+}
+
 export function renderAudit(main, params) {
-  const filters = ['from', 'to', 'actor', 'entity', 'action'];
+  const filters = ['from', 'to', 'category', 'action', 'actor', 'entity'];
   const query = new URLSearchParams(filters.filter((f) => params.get(f)).map((f) => [f, params.get(f)]));
   main.innerHTML = `
     <h2>${esc(t('audit.heading'))}</h2>
     <form id="audit-form" class="filters" data-testid="audit-form">
       <label>${dateLabel('dateFrom')}${dateInput({ name: 'from', value: params.get('from') || '', testid: 'audit-from' })}</label>
       <label>${dateLabel('dateTo')}${dateInput({ name: 'to', value: params.get('to') || '', testid: 'audit-to' })}</label>
+      <label>${esc(t('audit.category'))}<select name="category" data-testid="audit-category"></select></label>
+      <label>${esc(t('audit.action'))}<select name="action" data-testid="audit-action"></select></label>
       <label>${esc(t('audit.actor'))}<input name="actor" value="${esc(params.get('actor') || '')}" data-testid="audit-actor" placeholder="U-ADA"></label>
-      <label>${esc(t('audit.entity'))}<select name="entity" data-testid="audit-entity">${['', 'booking', 'room', 'user', 'closure', 'maintenance', 'series', 'waitlist', 'api_token', 'support']
+      <label>${esc(t('audit.entity'))}<select name="entity" data-testid="audit-entity">${['', 'booking', 'building', 'configuration', 'floor', 'room', 'user', 'closure', 'maintenance', 'series', 'waitlist', 'api_token', 'support']
         .map((e) => `<option value="${e}" ${e === (params.get('entity') || '') ? 'selected' : ''}>${esc(e || t('any'))}</option>`).join('')}</select></label>
-      <label>${esc(t('audit.action'))}<input name="action" value="${esc(params.get('action') || '')}" data-testid="audit-action" placeholder="BOOKING_CANCELLED"></label>
       <button type="submit" class="primary" data-testid="audit-submit">${esc(t('search'))}</button>
       <a class="button" href="/api/v1/audit?${query}${query.toString() ? '&' : ''}format=csv" download data-testid="audit-csv">${esc(t('reports.csv'))}</a>
     </form>
     <p class="error" role="alert" id="audit-error" data-testid="audit-error"></p>
+    <p class="muted" id="audit-count" data-testid="audit-count" aria-live="polite"></p>
     <table class="list" data-testid="audit-list"><caption class="sr-only">${esc(t('audit.heading'))}</caption>
-      <thead><tr><th scope="col">${esc(t('when'))}</th><th scope="col">${esc(t('audit.actor'))}</th><th scope="col">${esc(t('audit.action'))}</th><th scope="col">${esc(t('audit.entity'))}</th></tr></thead>
+      <thead><tr><th scope="col">${esc(t('when'))}</th><th scope="col">${esc(t('audit.actor'))}</th><th scope="col">${esc(t('audit.action'))}</th><th scope="col">${esc(t('audit.entity'))}</th><th scope="col">${esc(t('audit.details'))}</th></tr></thead>
       <tbody id="audit-rows"></tbody></table>
     <p><button type="button" id="audit-more" hidden data-testid="audit-more">${esc(t('more'))}</button></p>`;
+  auditTypes($('#audit-form'), params);
   $('#audit-form').addEventListener('submit', (event) => {
     event.preventDefault();
     const f = event.target;
@@ -116,14 +150,18 @@ export function renderAudit(main, params) {
     try { values.from = readDate(f.from); values.to = readDate(f.to); } catch (error) { showError('#audit-error', error); return; }
     location.hash = `#/audit?${new URLSearchParams(filters.filter((n) => values[n]).map((n) => [n, values[n]]))}`;
   });
+  const list = $('#audit-rows');
   const load = async (cursor) => {
     const q = new URLSearchParams(query);
     q.set('limit', '50');
     if (cursor) q.set('cursor', cursor);
     try {
       const { data } = await api('GET', `/audit?${q}`);
-      $('#audit-rows').insertAdjacentHTML('beforeend', data.entries.map((e) => `<tr data-testid="audit-row"><td data-label="${esc(t('when'))}">${esc(formatStamp(e.at))}</td><td data-label="${esc(t('audit.actor'))}" data-testid="audit-actor-name" title="${esc(e.actor)}">${esc(personName(e.actor))}</td>
-        <td data-label="${esc(t('audit.action'))}">${esc(e.action)}</td><td data-label="${esc(t('audit.entity'))}">${esc(e.entity)} ${esc(e.entityId || '')}</td></tr>`).join(''));
+      if (!list.isConnected) return;                  // a late answer to a filter no longer in use (E-30)
+      $('#audit-rows').insertAdjacentHTML('beforeend', data.entries.map((e) => `<tr data-testid="audit-row"><td data-label="${esc(t('when'))}">${esc(formatStamp(e.at))}</td><td data-label="${esc(t('audit.actor'))}" data-testid="audit-actor-name" title="${esc(e.actor)}">${esc(e.actorName || personName(e.actor))}</td>
+        <td data-label="${esc(t('audit.action'))}">${esc(t(`action.${e.action}`))}<br><span class="muted" data-testid="audit-kind">${esc(t(`auditCategory.${e.category}`))} · ${esc(e.action)}</span></td><td data-label="${esc(t('audit.entity'))}">${esc(e.entity)} ${esc(e.entityId || '')}</td>
+        <td data-label="${esc(t('audit.details'))}"><details data-testid="audit-details"><summary data-testid="audit-show">${esc(t('audit.show'))}</summary>${traceHtml(e)}</details></td></tr>`).join(''));
+      $('#audit-count').textContent = countText(list.children.length, data.total, data.unfilteredTotal);
       const more = $('#audit-more');
       more.hidden = !data.nextCursor;
       more.onclick = () => load(data.nextCursor);
@@ -150,18 +188,19 @@ export async function renderSettings(main) {
       <p>${esc(registeredTools.length ? t('agent.on', { tools: registeredTools.join(', ') }) : t('agent.off'))}</p></section>
     <section class="panel" aria-labelledby="pw-h"><h3 id="pw-h">${esc(t('settings.password'))}</h3>
       <button type="button" id="change-pw" data-testid="change-password">${esc(t('settings.changePassword'))}</button></section>`;
+  // The buttons work from the moment they are visible (E-33). If one is used while the page still loads, the older answer
+  // that arrives afterwards must not replace the newer one.
+  let tokensShown = false;
+  let feedShown = false;
   try {
-    const [{ data: prefs }, { data: tokens }, { data: feed }] = await Promise.all([api('GET', '/me/notification-preferences'), api('GET', '/me/tokens'), api('GET', '/me/calendar-feed')]);
-    $('#prefs').innerHTML = prefs.preferences.map((p) => `<label class="check"><input type="checkbox" name="${esc(p.type)}" ${p.enabled ? 'checked' : ''} ${p.mandatory ? 'disabled' : ''}
-      data-testid="pref-${esc(p.type)}"> ${esc(t(`notif.${p.type}`))}${p.mandatory ? ` <span class="muted">(${esc(t('settings.mandatory'))})</span>` : ''}</label>`).join('');
     $('#prefs').addEventListener('change', async (event) => {
       try { await api('PUT', '/me/notification-preferences', { [event.target.name]: event.target.checked }); toast(t('saved')); } catch (error) { showError('#settings-error', error); }
     });
     const renderTokens = (list) => {
+      tokensShown = true;
       $('#tokens').innerHTML = list.map((k) => `<li data-testid="token">${esc(k.name)} · ${esc(formatStamp(k.createdAt))} ${k.revokedAt ? `<span class="badge cancelled">${esc(t('settings.revoked'))}</span>`
         : `<button type="button" class="danger" data-revoke="${esc(k.id)}" data-testid="revoke-token">${esc(t('settings.revoke'))}</button>`}</li>`).join('');
     };
-    renderTokens(tokens.tokens);
     $('#tokens').addEventListener('click', async (event) => {
       if (event.target.dataset.revoke) { await api('DELETE', `/me/tokens/${encodeURIComponent(event.target.dataset.revoke)}`); renderTokens((await api('GET', '/me/tokens')).data.tokens); }
     });
@@ -174,13 +213,17 @@ export async function renderSettings(main) {
         note.textContent = t('settings.tokenOnce', { token: data.token });
         renderTokens((await api('GET', '/me/tokens')).data.tokens);
       } }));
-    const showFeed = (url) => { $('#feed-url').textContent = `${location.origin}${url}`; };
-    showFeed(feed.feedUrl);
+    const showFeed = (url) => { feedShown = true; $('#feed-url').textContent = `${location.origin}${url}`; };
     $('#regen-feed').addEventListener('click', async () => { showFeed((await api('POST', '/me/calendar-feed')).data.feedUrl); toast(t('settings.regenerated')); });
     $('#change-pw').addEventListener('click', () => openForm({ title: t('settings.changePassword'), testid: 'password-dialog', submitLabel: t('save'),
       fields: [{ name: 'currentPassword', label: t('settings.current'), type: 'password', required: true, autocomplete: 'current-password', testid: 'pw-current' },
         { name: 'newPassword', label: t('settings.new'), type: 'password', required: true, autocomplete: 'new-password', help: t('admin.passwordHelp'), testid: 'pw-new' }],
       onSubmit: async (v) => { await api('POST', '/auth/password', v); toast(t('saved')); } }));
+    const [{ data: prefs }, { data: tokens }, { data: feed }] = await Promise.all([api('GET', '/me/notification-preferences'), api('GET', '/me/tokens'), api('GET', '/me/calendar-feed')]);
+    $('#prefs').innerHTML = prefs.preferences.map((p) => `<label class="check"><input type="checkbox" name="${esc(p.type)}" ${p.enabled ? 'checked' : ''} ${p.mandatory ? 'disabled' : ''}
+      data-testid="pref-${esc(p.type)}"> ${esc(t(`notif.${p.type}`))}${p.mandatory ? ` <span class="muted">(${esc(t('settings.mandatory'))})</span>` : ''}</label>`).join('');
+    if (!tokensShown) renderTokens(tokens.tokens);
+    if (!feedShown) showFeed(feed.feedUrl);
   } catch (error) { showError('#settings-error', error); }
 }
 

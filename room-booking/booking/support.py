@@ -7,9 +7,10 @@ import hashlib
 import json
 
 from . import audit
-from .bookings import admins, attendee_ids, parse_version
+from .bookings import attendee_ids, parse_version
 from .db import new_id
 from .errors import AppError, conflict, not_found, unknown_fields, validation
+from .model import holders
 from .notifications import notify
 from .paging import page
 from .timeutil import iso_utc
@@ -69,7 +70,7 @@ class SupportService:
     # ---------- helpers ----------
     def _visible(self, connection, actor, request_id):
         row = connection.execute('SELECT * FROM support_requests WHERE id = ?', (request_id,)).fetchone()
-        if row is None or not (actor.is_admin or row['requester_id'] == actor.id):
+        if row is None or not (actor.may('support') or row['requester_id'] == actor.id):
             raise _not_found()                                                                    # SUP-02, API-09
         return row
 
@@ -77,7 +78,7 @@ class SupportService:
         message_id = new_id(connection, 'SM', self.settings)
         connection.execute('INSERT INTO support_messages (id, request_id, author_id, from_admin, body, created_at) '
                            'VALUES (?,?,?,?,?,?)',
-                           (message_id, request_id, actor.id, int(actor.is_admin), body, iso_utc(self.settings.clock.now())))
+                           (message_id, request_id, actor.id, int(actor.may('support')), body, iso_utc(self.settings.clock.now())))
         return message_id
 
     def _audit(self, connection, actor, action, row, before=None):
@@ -133,7 +134,7 @@ class SupportService:
             self._add_message(connection, actor, request_id, message)
             row = connection.execute('SELECT * FROM support_requests WHERE id = ?', (request_id,)).fetchone()
             self._audit(connection, actor, 'SUPPORT_CREATED', row)
-            notify(connection, self.settings, [a for a in admins(connection) if a != actor.id], 'SUPPORT_NEW', None,
+            notify(connection, self.settings, [a for a in holders(connection, 'support') if a != actor.id], 'SUPPORT_NEW', None,
                    f'Support request: {subject}', f'{actor.display_name} wrote to the facility team.',
                    support_request_id=request_id)                                                 # SUP-06
             return request_json(connection, row), True
@@ -162,7 +163,7 @@ class SupportService:
             before = {'topic': row['topic'], 'status': row['status']}
             self._add_message(connection, actor, request_id, message)
             # An admin answering on someone else's request makes it "answered"; anything from the requester reopens it.
-            status = 'answered' if actor.is_admin and actor.id != row['requester_id'] else 'open'
+            status = 'answered' if actor.may('support') and actor.id != row['requester_id'] else 'open'
             connection.execute('UPDATE support_requests SET status = ?, updated_at = ?, version = version + 1 WHERE id = ?',
                                (status, iso_utc(self.settings.clock.now()), request_id))
             row = connection.execute('SELECT * FROM support_requests WHERE id = ?', (request_id,)).fetchone()
@@ -171,7 +172,7 @@ class SupportService:
                 notify(connection, self.settings, [row['requester_id']], 'SUPPORT_REPLY', None, f"Reply: {row['subject']}",
                        'The facility team answered your support request.', mandatory=True, support_request_id=request_id)
             else:
-                notify(connection, self.settings, [a for a in admins(connection) if a != actor.id], 'SUPPORT_NEW', None,
+                notify(connection, self.settings, [a for a in holders(connection, 'support') if a != actor.id], 'SUPPORT_NEW', None,
                        f"Follow-up: {row['subject']}", f'{actor.display_name} added a message.', support_request_id=request_id)
             return request_json(connection, row)
 
@@ -209,7 +210,7 @@ class SupportService:
 
     # ---------- facility admins ----------
     def reopen(self, actor, request_id):
-        actor.require_admin()
+        actor.require('support')
         with self.store.write() as connection:
             row = self._visible(connection, actor, request_id)
             if row['status'] != 'closed':
@@ -222,7 +223,7 @@ class SupportService:
             return request_json(connection, new)
 
     def inbox(self, actor, status=None, topic=None, include_closed=False, limit=None, cursor=None):
-        actor.require_admin()                                                                     # SUP-05, SUP-08
+        actor.require('support')                                                                     # SUP-05, SUP-08
         if status is not None and status not in STATUSES:
             raise validation(f"status must be one of {', '.join(STATUSES)}", 'status')
         if topic is not None and topic not in TOPICS:
@@ -244,4 +245,5 @@ class SupportService:
             result['hiddenClosed'] = 0 if (include_closed or status) else connection.execute(
                 "SELECT COUNT(*) FROM support_requests WHERE status = 'closed'" + (' AND topic = ?' if topic else ''),
                 [topic] if topic else []).fetchone()[0]
+            result['unfilteredTotal'] = connection.execute('SELECT COUNT(*) FROM support_requests').fetchone()[0]      # VIEW-16
             return result

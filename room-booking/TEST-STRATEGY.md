@@ -8,24 +8,49 @@ recorded runs are in [e2e/RESULTS.md](e2e/RESULTS.md).
 
 | Layer | Where | Tool | Count | Cheapest place to catch |
 |---|---|---|---:|---|
-| API and rules | `tests/test_bookings.py`, `test_rooms.py`, `test_auth.py`, `test_time_based.py`, `test_workshops.py`, `test_platform.py`, `test_support.py`, `test_explore_fixes.py`, `test_tour.py`, `test_coverage_gaps.py`, `test_malformed_input.py`, `test_scripts.py` | pytest + FastAPI TestClient | 383 pytest cases in all (including parametrised ones; 57 from the coverage report, 32 for support, 4 for the exploratory fixes, 8 that keep TOUR.md true), run in random order and in parallel | Every booking rule (BR-*), roles and permissions, time-based rules with a moved clock, the hackathon workshop API |
+| API and rules | `tests/test_bookings.py`, `test_rooms.py`, `test_auth.py`, `test_time_based.py`, `test_workshops.py`, `test_platform.py`, `test_support.py`, `test_explore_fixes.py`, `test_tour.py`, `test_coverage_gaps.py`, `test_malformed_input.py`, `test_scripts.py`, `test_requirements.py`, `test_owner_rules.py`, `test_room_availability.py`, `test_preconditions.py`, `test_search.py`, `test_leavers.py`, `test_permissions.py`, `test_who_is_told.py`, `test_configuration.py`, `test_measured_gaps.py`, `test_measured_gaps_3.py`, `test_calendar_link.py`, `test_audit_events.py`, `test_accounts.py` | pytest + FastAPI TestClient | 948 pytest cases in all (including parametrised ones; 8 for what a calendar link holds, 19 for the kinds of audit event, 13 for accounts, 102 for who may do what, 40 for who is told, 23 for the configuration, 73 for the measured gaps, 48 for search by name, 6 for people who leave, 91 in the precondition grid, 31 for room availability and the chain, 79 for the owner's other decisions of 2026-12-27, 31 from the requirement checks, 57 from the coverage report, 32 for support, 4 for the exploratory fixes, 8 that keep TOUR.md true), run in random order and in parallel | Every booking rule (BR-*), roles and permissions, time-based rules with a moved clock, the hackathon workshop API |
 | OWASP, server side | `tests/test_owasp.py` | pytest | 33 | Headers, CSRF, Host allow-list, mass assignment, limits, injection, error hygiene, rate limits (SEC-*) |
 | API contract | `tests/test_contract.py`, the `api_contract` hook in `tests/conftest.py`, `docs/openapi.json` | pytest + jsonschema | 22, plus every response of every other pytest test | A response that changes shape: a missing, renamed or extra field, a wrong type or format, an undocumented status, an error without the Error body (API-11) |
-| Process | `tests/test_process.py` | pytest, real `run.py` | 7 | Restart keeps data; two servers share nothing; reset only touches the marked fixture; the kit verifier passes |
-| Browser | `e2e/tests/*.spec.ts` | Playwright, Chromium | 183 | The floor view, the day view and My bookings, a 360 px phone, the removed filter, WebMCP tools (page and server side), help and support (both sides), the exploratory fixes, accessibility, browser-enforced security |
-| BDD acceptance | `e2e/features/*.feature` | playwright-bdd | 45 scenarios (9 for support) | That the business rules hold end to end, in words a product owner can review |
-| Dynamic security scan | `scripts/zap_scan.py`, nightly | OWASP ZAP in Docker | 73 operations | What a generic attacker's tool finds in the running app: injection, missing headers, a weak content policy (E-23). Not business rules or who may do what; pytest covers those |
+| Process | `tests/test_process.py` | pytest, real `run.py` | 8 | Restart keeps data; two servers share nothing; reset only touches the marked fixture; the kit verifier passes |
+| Browser | `e2e/tests/*.spec.ts` | Playwright, Chromium | 341 | The kinds of event in the audit log, the page gaps of the third random sample, rights that change while the page is open, accounts, the menu, permissions, configuration, search by name, room dates and the booking switch, the admin lists (floors, rooms, waitlist, counts), the original booker, the floor view, the day view and My bookings, a 360 px phone, the removed filter, WebMCP tools (page and server side), help and support (both sides), the exploratory fixes, accessibility, browser-enforced security |
+| BDD acceptance | `e2e/features/*.feature` | playwright-bdd | 89 scenarios (9 for support) | That the business rules hold end to end, in words a product owner can review |
+| Dynamic security scan | `scripts/zap_scan.py`, nightly | OWASP ZAP in Docker | the documented operations (73 when last counted, before v3.2) | What a generic attacker's tool finds in the running app: injection, missing headers, a weak content policy (E-23). Not business rules or who may do what; pytest covers those |
 | Load | `scripts/perf.py` | stdlib | 1 | NFR-03 latency with 5 000 bookings |
-| Cross-browser | the same `e2e/tests/*.spec.ts` | Playwright, Firefox and WebKit | 183 each | What only another engine does differently: E-13, clicks landing on the wrong room in WebKit, and E-18, a keyboard click treated as a mouse click |
+| Cross-browser | the same `e2e/tests/*.spec.ts` | Playwright, Firefox and WebKit | 341 each | What only another engine does differently: E-13, clicks landing on the wrong room in WebKit, and E-18, a keyboard click treated as a mouse click |
 | Planted defects | `e2e/scripts/negative-controls.mjs`, an audit run on demand, not in normal CI | Node | 44 defects | That the browser and BDD tests go red when the code is wrong |
-| Doc check | `scripts/check_docs.py`, every push | Python | 14 docs | That links, test names, requirement IDs and stated totals in the docs match the code |
-| Test code lint | `e2e/eslint.config.mjs` | ESLint, eslint-plugin-playwright | all specs and steps | Sleeps, `networkidle`, missing `await`, one-shot page reads: the habits that make browser tests flaky |
+| Doc check | `scripts/check_docs.py`, every push | Python | 16 docs | That links, test names, requirement IDs and stated totals in the docs match the code; that the feature map explains every reason a slot cannot be booked, every feedback row has a status, and the README's structure is complete |
+| Lint | `e2e/eslint.config.mjs`, `e2e/eslint.pages.mjs` | ESLint, eslint-plugin-playwright | all specs and steps, and the app's pages (undefined names, such as a forgotten import) | Sleeps, `networkidle`, missing `await`, one-shot page reads: the habits that make browser tests flaky |
 | Burn-in | `.github/workflows/room-booking.yml` (`burn-in`) | Playwright `--repeat-each 10` | changed specs in a pull request, on Linux | A new or changed test that passes only most of the time |
+
+## What makes a test meaningful here
+
+Two questions, answered separately, because neither answers the other:
+
+1. **Is what it expects right?** The expected result comes from [REQUIREMENTS.md](REQUIREMENTS.md) (or, for shapes and
+   status codes, the published API contract), never from what the app returned. The test names the requirement. Where
+   none is written, the rule is written down first and marked for the owner to confirm (REQUIREMENTS.md, open question
+   6), or left untested and listed (question 7). `tests/test_requirements.py`, `e2e/tests/roles.spec.ts`,
+   `attendee-pages.spec.ts` and `facilitator-pages.spec.ts` were written this way on 2026-12-26 and found five places
+   where the app broke its own requirements (EXPLORATORY.md, E-26 to E-30), which 611 passing tests had not.
+2. **Would it notice if the app stopped doing that?** Random small bugs are put into a copy of the app and the tests
+   run against each: `scripts/mutation_test.py` for `booking/`, `e2e/scripts/mutation-test.mjs` for the page. Both are
+   audits run by hand, never in CI. Results, with their error margins, are in [e2e/RESULTS.md](e2e/RESULTS.md).
+
+Neither shows that the requirements themselves are complete or what people need; exploratory sessions and the owner's
+review are for that.
 
 ## Risks and where they are covered
 
 | Risk | Layers | Proof the tests can fail |
 |---|---|---|
+| A rule holds in one feature and is forgotten in another (E-34 to E-37) | pytest `test_preconditions.py`: every reason a slot cannot be booked against every way of getting one ([FEATURE-MAP.md](FEATURE-MAP.md)) | On the code before the fixes it failed for the removed room, the closure and the maintenance block; a new reason without a row fails it too |
+| Somebody can do more, or less, than they were given (AUTH-08) | pytest `test_permissions.py`: every API operation as every kind of person; browser `permissions.spec.ts`; BDD `permissions.feature` | 13 defects broken by hand on 2026-12-27, all noticed; an operation without a rule fails the first test |
+| An account stays open to someone who should be out, or no admin is left (AUTH-07, AUTH-09) | pytest `test_accounts.py`, `test_leavers.py`; browser `accounts.spec.ts`; BDD `accounts.feature`, `leavers.feature` | 12 server and 11 page defects (menu included) broken by hand on 2026-12-27, all noticed |
+| An open page shows rights somebody no longer has, or hides new ones (AUTH-10) | browser `live-permissions.spec.ts` | 12 defects broken by hand on 2026-12-28: 9 noticed at first, 2 more after a test for somebody who just sits there, 1 makes no difference |
+| Somebody who must know is not told, or somebody else is (NOTIF-01) | pytest `test_who_is_told.py`: every event against exactly who is told | Its first run found E-41; a new type without a row fails it |
+| A changed rule does not hold, is lost at a restart, or breaks what was agreed (CONF-01, CONF-02) | pytest `test_configuration.py`, browser `configuration.spec.ts`, BDD `configuration.feature` | 14 server and 8 page defects broken by hand on 2026-12-27, all noticed |
+| Something is removed and what depends on it is left behind | pytest `test_room_availability.py` (the chain: room, dates, person) | 30 server rules broken by hand on 2026-12-27, all noticed |
+| Search shows what a person may not read, or guesses too freely (SRCH-08, BR-17) | pytest `test_search.py`, browser `search.spec.ts` with the same examples, BDD `search.feature` | 23 server rules and 12 page behaviours broken by hand on 2026-12-27 (with AUTH-07); 4 were missed at first and the tests improved |
 | Double booking, including cleaning buffers and retries | pytest (BR-10, BR-11, BR-20), BDD "Booking a meeting room", WebMCP server tests | `overlap-not-checked` caught by 4 tests |
 | A rule is skipped: hours, weekends, horizon, capacity, duration | pytest, BDD "Booking rules" outline, WebMCP server tests (nine rules, same code as a direct API call) | pytest boundary tests; BDD outline checks each reason code |
 | No-shows never released, or released bookings lost | pytest (CHK-*), BDD "Check-in and no-shows", removed-filter tests | `no-show-never-released` caught by 6 tests |
@@ -99,7 +124,7 @@ coverage, and faults of omission.
 
 ## Coverage gaps: tested and accepted
 
-Branch coverage of `booking/` under pytest is 880 of 906. It was 845 of 900 before
+On 2026-12-27 branch coverage of `booking/` under pytest is 1 049 of 1 070. The groups below were last reviewed on 2026-12-22, when it was 880 of 906. It was 845 of 900 before
 `test_no_operation_answers_500_to_a_malformed_value` (2026-12-22) started sending hostile values to every field of every
 operation. That test runs most of the input checks, but only proves that the answer is not a 500, not that the message
 names the right field. The 26 branch outcomes no test takes are listed here, each with the reason it is accepted, so
@@ -124,7 +149,8 @@ cached OpenAPI document.
 run jobs one at a time, and `test_chk02_the_background_scheduler_releases_a_no_show_on_its_own` starts the same
 scheduler directly.
 
-**Code nothing can reach today, kept on purpose (1).** `UserService.authenticate` refuses a session of an inactive user.
+**Code nothing can reach today, kept on purpose (2).** An API key of an inactive user is refused although deactivation revokes it
+(AUTH-07). `UserService.authenticate` refuses a session of an inactive user.
 Deactivation deletes the user's sessions, so this never runs; if a session ever survived, it is what refuses it.
 
 **Search suggestions (2).** The cap of three: no test asks for equipment that more than two rooms nearly have. The search for another time runs out of steps only in a building open 00:00 to 24:00, for a search from midnight;
@@ -157,6 +183,7 @@ fails with an error), and a series may end exactly on the last bookable day
 |---|---|
 | A real browser's WebMCP host with a real agent (the tests use a stand-in host) | `NOT RUN`: needs a browser with WebMCP enabled |
 | Screen readers | `NOT RUN`: needs a person |
+| macOS, automatically | Left out on purpose: the project is developed on Windows (NFR-10), and GitHub often had no free macOS machine, so the nightly run failed without a failing test. Can be started by hand ([TESTING-GUIDE.md](TESTING-GUIDE.md#only-the-macos-tests)); it last passed on 2026-12-27, on macOS 15 (e2e/RESULTS.md) |
 | The ZAP scan as an employee or signed out, `/docs`, and code that runs only in the browser | `NOT RUN`: it attacks the API as an administrator and reads the pages it can link to |
 | Several app processes on one database | `N/A`: unsupported by design |
 | Real email, identity provider or calendar sync | `N/A`: out of scope (REQUIREMENTS 2.3) |

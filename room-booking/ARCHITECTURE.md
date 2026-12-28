@@ -90,11 +90,13 @@ flowchart TB
       calendar["calendar_export.py<br/>.ics files, feed"]
     end
     rooms["rooms.py<br/>buildings, rooms, search,<br/>opening hours, overlap"]
+    floors["floors.py<br/>floors of a building"]
     reports["reports.py<br/>utilization, CSV"]
     workshops["workshops.py<br/>hackathon seat desk<br/>(own tables only)"]
     uses -- "call" --> bookings
     bookings -- "opening hours, overlap,<br/>closures" --> rooms
     reports -- "rooms, opening hours" --> rooms
+    floors -- "buildings" --> rooms
   end
   subgraph shared["Shared by every service"]
     direction LR
@@ -147,7 +149,7 @@ flowchart TB
 | `#/all`, `#/approvals` | views-bookings.js | admin, auditor |
 | `#/help` | views-support.js | everyone (own requests) |
 | `#/support` | views-support.js | admin |
-| `#/admin` | views-admin.js | admin |
+| `#/admin` | views-admin.js | admin, or anyone with a permission for one of its sections (AUTH-08) |
 | `#/reports`, `#/audit` | views-other.js | admin, auditor |
 | `#/settings`, `#/workshops` | views-other.js | everyone |
 
@@ -169,11 +171,16 @@ classDiagram
     timeZone
     openingHours
   }
+  class Floor {
+    id: whole number, per building
+    name
+    active
+  }
   class Room {
     id
     name
-    floor
     capacity
+    sizeM2, notes
     equipment, accessibility
     maxDurationMin
     requiresApproval
@@ -181,6 +188,8 @@ classDiagram
     bufferMin
     checkInRequired
     active
+    activeFrom?, activeTo?
+    bookable
   }
   class Closure {
     id
@@ -224,15 +233,17 @@ classDiagram
     displayName
     role
   }
-  Building "1" *-- "many" Room
+  Building "1" *-- "many" Floor
+  Floor "1" -- "many" Room : is on
   Building "1" -- "many" Closure
   Room "1" -- "many" MaintenanceBlock
   Room "1" -- "many" Booking
   Room "1" -- "many" WaitlistEntry
   Series "1" o-- "many" Booking : occurrences
   User "1" -- "many" Booking : organizes
+  User "1" -- "many" Booking : made (createdBy)
   User "many" -- "many" Booking : attends
-  User "1" -- "many" WaitlistEntry : waits
+  User "1" -- "many" WaitlistEntry : contact person
   WaitlistEntry "0..1" -- "0..1" Booking : claimed as
 ```
 
@@ -249,6 +260,12 @@ classDiagram
     active
     passwordHash
     feedToken
+    permissions
+    lastSignIn
+  }
+  class Configuration {
+    key: a booking rule
+    value
   }
   class AuthSession {
     id
@@ -287,7 +304,7 @@ classDiagram
   class AuditEntry {
     seq
     at
-    actor
+    actor, via, requestId
     action
     entity, entityId
     before, after
@@ -489,6 +506,11 @@ stateDiagram-v2
   offered --> expired: 30 minutes pass (job expire-waitlist-offers)
   waiting --> left: leaves the list
   offered --> left: leaves the list
+  offered --> waiting: the room is switched off, the place in line stays
+  note right of left
+    also when the room or its dates end,
+    or the person is deactivated
+  end note
   claimed --> [*]
   expired --> [*]
   left --> [*]

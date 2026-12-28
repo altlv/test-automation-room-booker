@@ -62,6 +62,13 @@ async function request(method, path, body, extraHeaders) {
   let data = null;
   const type = response.headers.get('content-type') || '';
   if (type.includes('json')) { try { data = await response.json(); } catch { data = null; } } else { data = await response.text(); }
+  // AUTH-10: the server marks every answer with what this person may do now. Another mark than the last one: it changed.
+  const access = response.headers.get('X-Access');
+  if (access && access !== state.access) {
+    const known = state.access;
+    state.access = access;
+    if (known && !path.startsWith('/auth/')) document.dispatchEvent(new CustomEvent('access-changed'));
+  }
   if (response.status === 401 && !path.startsWith('/auth/login')) document.dispatchEvent(new CustomEvent('signed-out'));
   if (!response.ok) throw new ApiError(response.status, data);
   return { status: response.status, data, headers: response.headers };
@@ -81,6 +88,11 @@ export function formatDay(iso) {
 export function toDisplayDate(iso) {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || '');
   return m ? `${m[3]}/${m[2]}/${m[1]}` : '';
+}
+/** ROOM-10: the dates a room can be booked, e.g. "From 01/02/2027 to 30/06/2027"; '' when it has none. */
+export function roomDates(room) {
+  const key = room.activeFrom ? (room.activeTo ? 'room.fromTo' : 'room.from') : room.activeTo ? 'room.to' : '';
+  return key && t(key, { from: toDisplayDate(room.activeFrom), to: toDisplayDate(room.activeTo) });
 }
 /** DD/MM/YYYY → ISO, or null when it is not a real calendar date in that shape. */
 export function parseDisplayDate(text) {
@@ -160,11 +172,40 @@ export const newKey = () => (crypto.randomUUID ? crypto.randomUUID() : `k-${Date
 export const statusBadge = (status) => `<span class="badge ${esc(status)}" data-testid="status">${esc(t(`status.${status}`))}</span>`;
 export const can = (what) => ({
   write: state.user && state.user.role !== 'auditor',
-  admin: state.user && state.user.role === 'admin',
-  read: state.user && ['admin', 'auditor'].includes(state.user.role),
-}[what]);
+  admin: state.user && state.user.role === 'admin',                                  // accounts and permissions
+  read: state.user && (state.user.role === 'auditor' || state.user.permissions.includes('bookings')),
+}[what] ?? !!(state.user && state.user.permissions.includes(what)));                   // AUTH-08: a single permission
 
-export function timeOptions(from = '07:00', to = '20:00', step = 15) {
+// The hours pages offer: from the first building to open to the last to close, on any day (ROOM-07, CONF-02).
+export let [DAY_OPEN, DAY_CLOSE] = ['07:00', '21:30'];
+export function applyConfig(config) {
+  state.config = config;
+  state.buildings = config.buildings;
+  const spans = config.buildings.flatMap((b) => Object.values(b.openingHours)).filter(Boolean);
+  if (spans.length) [DAY_OPEN, DAY_CLOSE] = [spans.map((s) => s[0]).sort()[0], spans.map((s) => s[1]).sort().at(-1)];
+}
+
+/** VIEW-16: how many entries are on the page, match the filter and exist. */
+export function countText(shown, matching, all) {
+  return shown === matching || matching === all ? t('count.simple', { shown, all }) : t('count.paged', { shown, matching, all });
+}
+export const durationText = (minutes) => {
+  const [h, m] = [Math.floor(minutes / 60), minutes % 60];
+  return [h ? `${h} h` : '', m ? `${m} min` : ''].filter(Boolean).join(' ');
+};
+/** A list endpoint read to its last page. */
+export async function allPages(path, key) {
+  const items = [];
+  let cursor = null;
+  do {
+    const { data } = await api('GET', `${path}${path.includes('?') ? '&' : '?'}limit=200${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`);
+    items.push(...data[key]);
+    cursor = data.nextCursor;
+  } while (cursor);
+  return items;
+}
+
+export function timeOptions(from = DAY_OPEN, to = DAY_CLOSE, step = 15) {
   const out = [];
   for (let m = toMinutes(from); m <= toMinutes(to); m += step) out.push(toTime(m));
   return out;
@@ -229,6 +270,7 @@ export function openForm({ title, intro = '', fields, submitLabel, onSubmit, tes
       const keepOpen = await onSubmit(readForm(form, fields), form);
       if (!keepOpen) closeDialog();
     } catch (exc) {
+      if (!form.isConnected) { toast(errorText(exc)); return; }      // a question took this form's place (E-47)
       error.textContent = errorText(exc);
       if (exc.requestId) error.dataset.requestId = exc.requestId;
     } finally { button.disabled = false; }

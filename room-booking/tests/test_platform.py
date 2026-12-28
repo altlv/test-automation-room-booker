@@ -47,13 +47,13 @@ def test_aud03_filters_and_csv(ada, fran):
 
 # ---------- RPT ----------
 def test_rpt01_utilization_example_from_the_spec(client, fran):
-    # Atlas is open 13 hours a day. 6.5 booked hours on Monday, none on Tuesday -> 25.0 %.
+    # Atlas is open 14.5 hours a day. 7.25 booked hours on Monday, none on Tuesday -> 25.0 %.
     fran.post('/bookings', json=booking(roomId='R-ATLAS', attendeeCount=2, date=MONDAY, start='09:00', end='12:00', requestKey='a'))
-    fran.post('/bookings', json=booking(roomId='R-ATLAS', attendeeCount=2, date=MONDAY, start='13:00', end='16:30', requestKey='b'))
-    cancelled = fran.post('/bookings', json=booking(roomId='R-ATLAS', attendeeCount=2, date=MONDAY, start='17:00', end='19:00', requestKey='c')).json()
+    fran.post('/bookings', json=booking(roomId='R-ATLAS', attendeeCount=2, date=MONDAY, start='13:00', end='17:15', requestKey='b'))
+    cancelled = fran.post('/bookings', json=booking(roomId='R-ATLAS', attendeeCount=2, date=MONDAY, start='17:15', end='19:00', requestKey='c')).json()
     fran.post(f"/bookings/{cancelled['id']}/cancel")
     rows = {r['roomId']: r for r in fran.get('/reports/utilization', params={'from': MONDAY, 'to': TUESDAY}).json()['rows']}
-    assert (rows['R-ATLAS']['openMinutes'], rows['R-ATLAS']['bookedMinutes'], rows['R-ATLAS']['bookedPercent']) == (1560, 390, 25.0)
+    assert (rows['R-ATLAS']['openMinutes'], rows['R-ATLAS']['bookedMinutes'], rows['R-ATLAS']['bookedPercent']) == (1740, 435, 25.0)
     assert rows['R-CEDAR']['bookedPercent'] == 0.0
 
 

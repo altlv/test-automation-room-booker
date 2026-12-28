@@ -2,6 +2,263 @@
 
 Recorded runs only.
 
+## 2026-12-28: the gaps of the third sample closed, and kinds of event in the audit log (AUD-05)
+
+Branch `admin-floors-waitlist`. Local: Windows 11, Python 3.14.7, Node 24.19, Playwright 1.66.1.
+
+| Command | Where | Result |
+|---|---|---|
+| `pytest -n 9 --cov=booking` | local | 948 passed in 106 s |
+| `npx playwright test --project e2e --project bdd` | local | 430 passed (341 browser tests, 89 BDD scenarios) |
+| `npx playwright test audit-events measured-gaps-3 audit-log --project=e2e --project=bdd --repeat-each 6` | local | 156 passed |
+| `npx playwright test audit-events measured-gaps-3 --project=firefox --project=webkit` | local | 44 passed |
+
+Under pytest: statement coverage of `booking/` 3 329 of 3 354, branch coverage of `booking/` 1 058 of 1 078, documented API operations with a
+success 89 of 89.
+
+**The 48 misses of seed 3, put back one at a time into today's code, on temporary copies:**
+
+| | Missed then | Noticed now | Still not noticed |
+|---|---:|---:|---|
+| Server | 31 | 20 | 11: four change only the demo data; the others change nothing a person would see (for example one second more in `Retry-After`, or a check that another check repeats) |
+| Pages | 17 | 15 | 2: no difference on the page |
+
+This shows that these gaps are closed, not how many others there are; that takes a new sample. The most serious one: a calendar link that listed
+everybody's bookings would have passed every test (now `tests/test_calendar_link.py`). The app itself was right.
+
+Chosen by hand for the new parts: 6 broken rules of the calendar link, 9 of the kinds of event on the server and 9 on the page. All 24 are noticed; one
+of them (the internal name shown while the page loads) only after a stricter test.
+
+Found on the way: E-49 and E-50 (EXPLORATORY.md). And one unstable new test: repeated, the workshop test failed 8 times in 40, because it pressed Reserve
+before the workshops were listed. It now chooses a workshop first, as a person does: 40 of 40.
+
+CI on `b2b8287`: [main checks](https://github.com/altlv/test-automation-room-booker/actions/runs/52247846073) passed (948 pytest, 430 browser and BDD; burn-in skipped, it runs on pull requests only);
+[nightly set](https://github.com/altlv/test-automation-room-booker/actions/runs/52247849818), all 9 jobs passed (Windows: 948 and 430; Firefox and WebKit: 682; ZAP scan, load check, dependency audit, containers).
+
+## 2026-12-28: a third random sample (seed 3)
+
+New random bugs, which no test was written for, one at a time on temporary copies. Windows 11, Python 3.14.7, Node 24.19.
+
+| Bugs put into | Command | Version | Noticed | 95 % interval |
+|---|---|---|---:|---|
+| the server (`booking/`), by pytest | `python scripts/mutation_test.py --sample 240 --seed 3` | `4d6e10f` | 209 of 240 (87.1 %) | 82.2 to 90.7 % |
+| the pages (`static/js/`), by Chromium and BDD | `node scripts/mutation-test.mjs --sample=60 --seed=3` | `65e885b` | 43 of 60 (71.7 %) | 59.2 to 81.5 % |
+
+For comparison, each a different sample of a different version:
+
+| | Seed 1 (2026-12-26) | Seed 2 (2026-12-27) | Seed 3 |
+|---|---:|---:|---:|
+| Server | 209 of 240 | 195 of 240 | 209 of 240 |
+| Pages | 25 of 60 | 35 of 60 | 43 of 60 |
+
+The pages have improved: the intervals of seed 1 (30 to 54 %) and seed 3 do not overlap. For the server no change is shown. Of the 48
+misses roughly 30 look like something a user or admin could notice (15 on the pages, about as many on the server); this is a first
+reading of the code, not a measurement. Closed later the same day, see above.
+
+CI on `4c6c336` (AUTH-10): [main checks](https://github.com/altlv/test-automation-room-booker/actions/runs/52184577695) passed (892 pytest, 404 browser and BDD); [nightly set](https://github.com/altlv/test-automation-room-booker/actions/runs/52184580775),
+all 9 jobs passed (Windows: 892 and 404; Firefox and WebKit: 638).
+
+## 2026-12-28: an open page follows a change of rights (AUTH-10)
+
+Branch `admin-floors-waitlist`. Local: Windows 11, Python 3.14.7, Node 24.19, Playwright 1.66.1.
+
+| Command | Where | Result |
+|---|---|---|
+| `pytest -n 6` | local | 892 passed in 145 s, with a measurement running beside it |
+| `npx playwright test --project e2e --project bdd` | local | 404 passed (319 browser tests, 85 BDD scenarios) |
+| `npx playwright test live-permissions --project=e2e --repeat-each 6` | local | 78 passed |
+
+Proof that the new tests can fail, chosen by hand: of 12 broken page behaviours 9 were noticed at first. Two more are since there is a
+test for somebody who just sits on the page; the twelfth makes no difference. The first version of the feature did nothing at all because
+of a forgotten import; `npm run lint` now covers the app's pages and finds that.
+
+CI on the commit before, `65e885b`: [main checks](https://github.com/altlv/test-automation-room-booker/actions/runs/52176821259) passed (889 pytest, 391 browser and BDD);
+[nightly set](https://github.com/altlv/test-automation-room-booker/actions/runs/52176824375), all 9 jobs passed (Windows: 889 and 391; Firefox and WebKit: 612).
+
+## 2026-12-27: accounts, admins and a side menu (AUTH-09, VIEW-17)
+
+Branch `admin-floors-waitlist`. Local: Windows 11, Python 3.14.7, Node 24.19, Playwright 1.66.1.
+
+| Command | Where | Result |
+|---|---|---|
+| `pytest -n 6` | local | 889 passed in 145 s, with a measurement running beside it |
+| `npx playwright test --project e2e --project bdd` | local | 390 of 391 passed. The side menu had made the day view narrower, and the booker's name no longer fitted (E-32's test) |
+| The same for `admin-panels attendee-pages calendar-views phone-layout a11y accounts`, after the fix | local | 90 passed |
+
+Proof that the new tests can fail, one break at a time on temporary copies, chosen by hand: 12 of 12 server rules, 11 of 11 page behaviours.
+
+CI on the commit before, `4d6e10f`: [main checks](https://github.com/altlv/test-automation-room-booker/actions/runs/52173960145) passed (874 pytest, 375 browser and BDD);
+[nightly set](https://github.com/altlv/test-automation-room-booker/actions/runs/52173963143), all 9 jobs passed (Windows: 874 and 375; Firefox and WebKit: 586).
+
+## 2026-12-27: permissions, configuration, two more grids, and the measured gaps (v3.4)
+
+Branch `admin-floors-waitlist`. Local: Windows 11, Python 3.14.7, Node 24.19, Playwright 1.66.1.
+
+| Command | Where | Result |
+|---|---|---|
+| `pytest -n 8` | local | 874 passed in 107 s |
+| `npx playwright test --project e2e --project bdd` | local | 369 passed (287 browser tests, 82 BDD scenarios), before the layout fix below |
+| `npx playwright test configuration a11y phone-layout permissions --project=e2e` | local | 65 passed, after it, with 5 browser tests added; a sixth, for closures, passed on its own |
+| `python scripts/coverage_report.py` | local | branch coverage of `booking/` under pytest 1 044 of 1 064; requirement citation 169 of 169 |
+
+**The gaps of the last random sample (seed 2) replayed.** All 70 bugs that had got past the tests were put back, one at a time on
+temporary copies, some by hand where the line had changed:
+
+| | Server | Pages |
+|---|---:|---:|
+| Got past the tests on 2026-12-27 (morning) | 45 | 25 |
+| Noticed now | 29 | 21 |
+| Still not noticed: makes no difference to a user, or only to the demo data | 16 | 3 |
+| No longer in the code, or no written rule (REQUIREMENTS.md, question 7) | 0 | 1 |
+
+This shows that these gaps are closed, not that there are no others: only a new sample can say something about that.
+
+**Proof that the new tests can fail**, one break at a time, chosen by hand: 30 of 31 server rules and 12 of 13 page behaviours. The server
+miss cannot happen (switching off a mandatory notification is refused earlier). The page miss was real: a dialog that did not show a
+person's permissions would have removed them on saving; it has a test now, and is noticed.
+
+Looking at the page found what no test had: the booking rules ran together in one line (E-43). A test measures it now.
+
+## 2026-12-27: search by name, and when somebody leaves (SRCH-08, AUTH-07)
+
+Branch `admin-floors-waitlist`. Local: Windows 11, Python 3.14.7, Node 24.19, Playwright 1.66.1.
+
+| Command | Where | Result |
+|---|---|---|
+| `pytest -n 8` | local | 667 passed in 76 s |
+| `npx playwright test --project e2e` | local | 249 passed |
+| `npx playwright test --project bdd` | local | 71 passed |
+| `python scripts/coverage_report.py` | local | branch coverage of `booking/` under pytest 997 of 1 022; requirement citation 166 of 166 |
+| `python scripts/perf.py --seconds 30` | local | within the 200 ms budget; 95th percentile: room search 26 ms, booking 23 ms, misspelled booking search 104 ms, with 5 000 bookings. One laptop run |
+
+Proof that the new tests can fail, one break at a time on temporary copies, chosen by hand: of 23 broken server rules 21 were
+noticed at first, of 12 broken page behaviours 10. The four misses were weak tests: two examples that passed for another
+reason, a search whose result another filter gave anyway, and a message checked for its text but not for being visible.
+After improving them, all four are noticed, and so is a 13th page break added then.
+
+CI on the commit before, `da791b3`: [main checks](https://github.com/altlv/test-automation-room-booker/actions/runs/52148511230) passed (614 pytest, 304 browser and
+BDD). In the [nightly set](https://github.com/altlv/test-automation-room-booker/actions/runs/52148514313) 10 of 11 jobs passed, Windows and macOS among them (614 and
+304 on each) and Firefox and WebKit (484). The load check failed before it measured anything: its script fills the rooms
+table by column position, and that commit had added columns (E-40). Fixed here, with a pytest test that fails in that case.
+
+CI on this commit, `6e5a5ec`: [main checks](https://github.com/altlv/test-automation-room-booker/actions/runs/52152210148) passed (667 pytest, 320 browser and BDD).
+In the [nightly set](https://github.com/altlv/test-automation-room-booker/actions/runs/52152213125) 10 of 11 jobs passed: browser and BDD on Windows and macOS (320
+each), pytest on Windows (667), Firefox and WebKit (498), and the load check (misspelled booking search 79 ms at the 95th
+percentile). pytest on macOS did not run: GitHub had no free macOS machine, twice. Its last run there was on `da791b3` (614 passed).
+
+macOS mode of the nightly workflow, first tried on `e528cf6`, which changed only the workflow and the documentation:
+
+| macOS | pytest | Browser and BDD | Run |
+|---|---|---|---|
+| 15, Apple silicon (`macos-15`) | 667 passed | 320 passed | [52156848042](https://github.com/altlv/test-automation-room-booker/actions/runs/52156848042) |
+| 15, Intel (`macos-15-intel`) | 667 passed | 320 passed | [52156851317](https://github.com/altlv/test-automation-room-booker/actions/runs/52156851317) |
+| `macos-latest` (26, Apple silicon) | not run: no free machine | not run: no free machine | [52156854508](https://github.com/altlv/test-automation-room-booker/actions/runs/52156854508) |
+
+The other 9 jobs of that last, complete nightly run passed.
+
+After macOS was left out (`d6d8d20`): [nightly set](https://github.com/altlv/test-automation-room-booker/actions/runs/52164041164), all 9 jobs passed; [main checks](https://github.com/altlv/test-automation-room-booker/actions/runs/52164044138) passed (667 pytest, 320 browser and BDD).
+
+## 2026-12-27: room dates, booking switch, and the precondition grid (v3.3)
+
+Branch `admin-floors-waitlist`. Local: Windows 11, Python 3.14.7, Node 24.19, Playwright 1.66.1.
+
+| Command | Where | Result |
+|---|---|---|
+| `pytest -n 8` | local | 614 passed in 77 s |
+| `npx playwright test --project e2e --project bdd` | local | 304 passed (242 browser tests, 62 BDD scenarios) |
+| `npx playwright test room-availability admin-panels --project=firefox --project=webkit` | local | 32 passed |
+| `python scripts/coverage_report.py` | local | branch coverage of `booking/` under pytest 977 of 1 000; requirement citation 164 of 164 |
+
+An earlier pytest run had 1 failure: `test_hackathon_verifier_passes` checks that the app folder does not change, and the
+browser tests were writing generated files into it at the same time. Run alone, and in the full run above, it passes.
+
+Proof that the new tests can fail, one break at a time on temporary copies: `test_room_availability.py` with
+`test_preconditions.py` noticed 30 of 30 broken server rules, `room-availability.spec.ts` 12 of 12 broken page behaviours.
+Chosen by hand, so they say nothing about the rest of the app. The waitlist part of the grid was also run against the code
+before the fixes (`b01e038`): it failed for the removed room, the closure and the maintenance block. The new doc checks
+were seen to fail for 6 of 6 planted mistakes. The planted-defect audit and the random sample were not run.
+
+## 2026-12-27: the owner's decisions (v3.2)
+
+Branch `admin-floors-waitlist`. Local: Windows 11, Python 3.14.7, Node 24.19, Playwright 1.66.1.
+
+| Command | Where | Result |
+|---|---|---|
+| `pytest -n 8` | local | 492 passed in 66 s |
+| `npx playwright test --project e2e --project bdd` | local | 291 passed (235 browser tests, 56 BDD scenarios) |
+| `python scripts/coverage_report.py` | local | branch coverage of `booking/` under pytest 949 of 972; requirement citation 161 of 161 |
+
+First CI runs, on the commit before the E-33 fix: [main checks](https://github.com/altlv/test-automation-room-booker/actions/runs/52097096530) passed; the [nightly set](https://github.com/altlv/test-automation-room-booker/actions/runs/52097099098) failed in
+one of 11 jobs. On Windows 290 of 291 browser and BDD tests passed; AUD-01 found that "New token" on Settings did nothing
+until the page had loaded (E-33). After the fix, with a test that holds the page's first answer back: 292 passed locally
+(236 browser tests, 56 BDD scenarios), and that test fails on the old page.
+
+CI after the fix, commit `e23bf04`: [main checks](https://github.com/altlv/test-automation-room-booker/actions/runs/52098818337) passed (492 pytest, 292 browser and BDD). In the
+[nightly set](https://github.com/altlv/test-automation-room-booker/actions/runs/52098820978) 10 of 11 jobs passed, browser and BDD on Windows and macOS among them. pytest on macOS did not run: GitHub had
+no free macOS machine, twice. It passed on macOS (492) on the commit before, `de00f84`.
+
+One earlier pytest run had 1 failure: `test_hackathon_verifier_passes` checks that the app folder does not change, and
+the tour pictures were being retaken into it at the same time. Run alone, it passes.
+
+Proof that the new tests can fail, by breaking one rule at a time on temporary copies: `tests/test_owner_rules.py` noticed
+32 of 32 broken server rules, `admin-panels.spec.ts` with `explore-fixes.spec.ts` 17 of 17 broken page behaviours. These
+were chosen by hand for the new rules, so they say nothing about the rest of the app. The Cancel gap found on 2026-12-26 is
+one of them. No random sample has been taken since.
+
+## 2026-12-26 and 27: tests written from the requirements, and how many random bugs they notice
+
+Branch `requirement-tests`, commit `ad47ecf`. Local: Windows 11, Python 3.14.7, Node 24.19, Playwright 1.66.1.
+
+| Command | Where | Result |
+|---|---|---|
+| `pytest -n 8` | local | 414 passed in 72 s |
+| `npx playwright test --project e2e --project bdd` | local | 266 passed |
+| Main checks | CI | passed; burn-in skipped (pull requests only): [run](https://github.com/altlv/test-automation-room-booker/actions/runs/51986020530) |
+| Nightly (Windows, macOS, Firefox, WebKit, ZAP, dev container, load check) | CI | all 11 jobs passed: [run](https://github.com/altlv/test-automation-room-booker/actions/runs/51986023515) |
+
+Random bugs noticed (`python scripts/mutation_test.py --sample 240 --seed N`, pytest only;
+`node scripts/mutation-test.mjs --sample=60 --seed=N`, Chromium and BDD only), each on this machine:
+
+| Code | Seed 1, before the new tests | Seed 2, after them |
+|---|---|---|
+| Server, `booking/` | 209 of 240 (95 % interval 82 % to 91 %) | 195 of 240 (76 % to 86 %) |
+| Pages, `static/js/` | 25 of 60 (30 % to 54 %) | 35 of 60 (46 % to 70 %) |
+
+**This does not show an improvement.** The samples are different bugs, and each change is within what chance alone can
+produce. What is shown: the new tests notice 41 of the 44 real gaps from seed 1 when those bugs are put back.
+
+The 70 misses of seed 2, judged by reading the code (a judgement, not a measurement):
+
+| | Server | Pages |
+|---|---|---|
+| No user would notice | 13 | 5 |
+| Demo data only | 6 | - |
+| No written rule | - | 2 |
+| Real gaps, still open | 26 | 18 |
+
+The server's 26 were not tried against the browser tests, which may notice some. One page gap was confirmed separately:
+with the cancel request removed from the Cancel dialog, all 266 browser and BDD tests pass.
+
+## 2026-12-26: nightly failure on Windows, and the fix
+
+The scheduled nightly run on `main` (`bce8058`) failed: [run](https://github.com/altlv/test-automation-room-booker/actions/runs/51917750531). On Windows, 382 pytest cases
+passed and `test_hackathon_verifier_passes` failed, because two database resets took longer than the verifier's 20
+seconds. A reset wrote to disk separately for each of 26 tables and indexes; it now does so once. (The scheduled run of
+2026-12-25 was red only because GitHub had no free macOS machine: [run](https://github.com/altlv/test-automation-room-booker/actions/runs/51752470559).)
+
+After the fix, branch `fix-slow-reset`, commit `b46cdfb`:
+
+| Command | Where | Result |
+|---|---|---|
+| `pytest -n auto` | CI, Windows, Python 3.11 | 383 passed in 4:00 (2026-12-26 before the fix: 10:06) |
+| `pytest -n auto` | CI, Ubuntu (Python 3.11 and 3.14) and macOS | 383 passed in each |
+| `pytest -n 8` | local, Windows 11, Python 3.14.7 | 383 passed in 60 s (before: 82 s) |
+| `npx playwright test --project e2e --project bdd` | local; CI on Ubuntu, Windows and macOS | 228 passed in each; Windows CI took 2.9 minutes (8.7 on 2026-12-24) |
+| `npm run test:cross-browser` | CI | 366 passed |
+| ZAP scan, dev container, load check, dependency audit, container build | CI | passed |
+
+CI runs: [gate](https://github.com/altlv/test-automation-room-booker/actions/runs/51939877764), [nightly](https://github.com/altlv/test-automation-room-booker/actions/runs/51939874761).
+
 ## 2026-12-24: exercises with solutions, and the Codespaces start
 
 Branch `exercises-codespaces`, commit `2a38cee`. Local: Windows 11, Python 3.14.7, Node 24.19, Playwright 1.66.1.
