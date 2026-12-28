@@ -8,17 +8,17 @@ recorded runs are in [e2e/RESULTS.md](e2e/RESULTS.md).
 
 | Layer | Where | Tool | Count | Cheapest place to catch |
 |---|---|---|---:|---|
-| API and rules | `tests/test_bookings.py`, `test_rooms.py`, `test_auth.py`, `test_time_based.py`, `test_workshops.py`, `test_platform.py`, `test_support.py`, `test_explore_fixes.py`, `test_tour.py`, `test_coverage_gaps.py`, `test_malformed_input.py`, `test_scripts.py`, `test_requirements.py`, `test_owner_rules.py`, `test_room_availability.py`, `test_preconditions.py`, `test_search.py`, `test_leavers.py`, `test_permissions.py`, `test_who_is_told.py`, `test_configuration.py`, `test_measured_gaps.py`, `test_measured_gaps_3.py`, `test_calendar_link.py`, `test_audit_events.py`, `test_accounts.py` | pytest + FastAPI TestClient | 948 pytest cases in all (including parametrised ones; 8 for what a calendar link holds, 19 for the kinds of audit event, 13 for accounts, 102 for who may do what, 40 for who is told, 23 for the configuration, 73 for the measured gaps, 48 for search by name, 6 for people who leave, 91 in the precondition grid, 31 for room availability and the chain, 79 for the owner's other decisions of 2026-12-27, 31 from the requirement checks, 57 from the coverage report, 32 for support, 4 for the exploratory fixes, 8 that keep TOUR.md true), run in random order and in parallel | Every booking rule (BR-*), roles and permissions, time-based rules with a moved clock, the hackathon workshop API |
+| API and rules | `tests/test_bookings.py`, `test_rooms.py`, `test_auth.py`, `test_time_based.py`, `test_workshops.py`, `test_platform.py`, `test_support.py`, `test_explore_fixes.py`, `test_tour.py`, `test_coverage_gaps.py`, `test_malformed_input.py`, `test_scripts.py`, `test_requirements.py`, `test_owner_rules.py`, `test_room_availability.py`, `test_preconditions.py`, `test_search.py`, `test_leavers.py`, `test_permissions.py`, `test_who_is_told.py`, `test_configuration.py`, `test_measured_gaps.py`, `test_measured_gaps_3.py`, `test_calendar_link.py`, `test_audit_events.py`, `test_accounts.py` | pytest + FastAPI TestClient | 948 pytest cases in all (including parametrised ones; 8 for what a calendar link holds, 19 for the kinds of audit event, 13 for accounts, 103 for who may do what, 40 for who is told, 23 for the configuration, 73 for the measured gaps, 48 for search by name, 6 for people who leave, 91 in the precondition grid, 31 for room availability and the chain, 79 for the owner's other decisions of 2026-12-27, 31 from the requirement checks, 57 from the coverage report, 32 for support, 4 for the exploratory fixes, 8 that keep TOUR.md true), run in random order and in parallel | Every booking rule (BR-*), roles and permissions, time-based rules with a moved clock, the hackathon workshop API |
 | OWASP, server side | `tests/test_owasp.py` | pytest | 33 | Headers, CSRF, Host allow-list, mass assignment, limits, injection, error hygiene, rate limits (SEC-*) |
 | API contract | `tests/test_contract.py`, the `api_contract` hook in `tests/conftest.py`, `docs/openapi.json` | pytest + jsonschema | 22, plus every response of every other pytest test | A response that changes shape: a missing, renamed or extra field, a wrong type or format, an undocumented status, an error without the Error body (API-11) |
 | Process | `tests/test_process.py` | pytest, real `run.py` | 8 | Restart keeps data; two servers share nothing; reset only touches the marked fixture; the kit verifier passes |
 | Browser | `e2e/tests/*.spec.ts` | Playwright, Chromium | 341 | The kinds of event in the audit log, the page gaps of the third random sample, rights that change while the page is open, accounts, the menu, permissions, configuration, search by name, room dates and the booking switch, the admin lists (floors, rooms, waitlist, counts), the original booker, the floor view, the day view and My bookings, a 360 px phone, the removed filter, WebMCP tools (page and server side), help and support (both sides), the exploratory fixes, accessibility, browser-enforced security |
 | BDD acceptance | `e2e/features/*.feature` | playwright-bdd | 89 scenarios (9 for support) | That the business rules hold end to end, in words a product owner can review |
-| Dynamic security scan | `scripts/zap_scan.py`, nightly | OWASP ZAP in Docker | the documented operations (73 when last counted, before v3.2) | What a generic attacker's tool finds in the running app: injection, missing headers, a weak content policy (E-23). Not business rules or who may do what; pytest covers those |
+| Dynamic security scan | `scripts/zap_scan.py`, nightly | OWASP ZAP in Docker | 81 of the 89 documented operations (not the test API, nor the call that would sign the scanner out) | What a generic attacker's tool finds in the running app: injection, missing headers, a weak content policy (E-23). Not business rules or who may do what; pytest covers those |
 | Load | `scripts/perf.py` | stdlib | 1 | NFR-03 latency with 5 000 bookings |
 | Cross-browser | the same `e2e/tests/*.spec.ts` | Playwright, Firefox and WebKit | 341 each | What only another engine does differently: E-13, clicks landing on the wrong room in WebKit, and E-18, a keyboard click treated as a mouse click |
 | Planted defects | `e2e/scripts/negative-controls.mjs`, an audit run on demand, not in normal CI | Node | 44 defects | That the browser and BDD tests go red when the code is wrong |
-| Doc check | `scripts/check_docs.py`, every push | Python | 16 docs | That links, test names, requirement IDs and stated totals in the docs match the code; that the feature map explains every reason a slot cannot be booked, every feedback row has a status, and the README's structure is complete |
+| Doc check | `scripts/check_docs.py`, every push | Python | 17 docs | That links, test names, requirement IDs and stated totals in the docs match the code; that the feature map explains every reason a slot cannot be booked, every feedback row has a status, the README's structure is complete, and the architecture page names every module, table and the current schema version |
 | Lint | `e2e/eslint.config.mjs`, `e2e/eslint.pages.mjs` | ESLint, eslint-plugin-playwright | all specs and steps, and the app's pages (undefined names, such as a forgotten import) | Sleeps, `networkidle`, missing `await`, one-shot page reads: the habits that make browser tests flaky |
 | Burn-in | `.github/workflows/room-booking.yml` (`burn-in`) | Playwright `--repeat-each 10` | changed specs in a pull request, on Linux | A new or changed test that passes only most of the time |
 
@@ -124,36 +124,36 @@ coverage, and faults of omission.
 
 ## Coverage gaps: tested and accepted
 
-On 2026-12-27 branch coverage of `booking/` under pytest is 1 049 of 1 070. The groups below were last reviewed on 2026-12-22, when it was 880 of 906. It was 845 of 900 before
-`test_no_operation_answers_500_to_a_malformed_value` (2026-12-22) started sending hostile values to every field of every
-operation. That test runs most of the input checks, but only proves that the answer is not a 500, not that the message
-names the right field. The 26 branch outcomes no test takes are listed here, each with the reason it is accepted, so
-the next reader can disagree with a reason instead of guessing. Line numbers move; function names are given instead.
+On 2026-12-28 branch coverage of `booking/` under pytest is 1 058 of 1 078. The 20 branch outcomes no test takes are listed
+here, each with the reason it is accepted, so the next reader can disagree with a reason instead of guessing. Line numbers
+move; function names are given instead. `test_no_operation_answers_500_to_a_malformed_value` sends hostile values to every
+field of every operation. It runs most of the input checks, but only proves that the answer is not a 500, not that the
+message names the right field.
 
-**Type and shape checks on input (14).** Each refuses a malformed request with `VALIDATION_ERROR`, before anything is
+**Type and shape checks on input (7).** Each refuses a malformed request with `VALIDATION_ERROR`, before anything is
 stored. They matter to someone calling the API directly; the neighbouring checks on the same fields are tested.
 
 | Where | Not tested |
 |---|---|
-| Rooms and buildings (`rooms.py`, 7) | building name or address that is not text; opening hours that are not a pair; ranges of the maximum duration, roles, buffer and yes/no policies; empty change of a room |
-| Bookings (`bookings.py`, 2) | organizer ID that is not text; `private` that is not a boolean on change |
-| Users (`users.py`, 2) | empty change; `active` that is not a boolean |
-| Closures, notification preferences, support inbox (1 each) | a span off the 15-minute grid; body that is not an object; unknown topic filter |
+| Rooms and buildings (`rooms.py`, 3) | building name or address that is not text; opening hours that are not a pair; a yes/no policy that is neither |
+| Bookings (`bookings.py`, 1) | `private` that is not a boolean, on change |
+| Users (`users.py`, 1) | `active` that is not a boolean |
+| Notification preferences, support inbox (1 each) | a body that is not an object; an unknown topic filter |
 
 **Test-only hooks (4).** `set_clock` with minutes that are not a whole number; `Clock.advance` on a real, unfrozen
 clock; the contract's `KeyError` for an operation without a response schema (it stops a developer, and
 `test_api11_every_operation_has_a_response_contract_and_none_is_stale` guards the same thing); the second read of the
 cached OpenAPI document.
 
-**Start-up code (2).** `_json_logger` when the handler is already there, and the app starting its own scheduler: tests
-run jobs one at a time, and `test_chk02_the_background_scheduler_releases_a_no_show_on_its_own` starts the same
-scheduler directly.
+**Start-up code (1).** `_json_logger` when the handler is already there.
 
-**Code nothing can reach today, kept on purpose (2).** An API key of an inactive user is refused although deactivation revokes it
-(AUTH-07). `UserService.authenticate` refuses a session of an inactive user.
-Deactivation deletes the user's sessions, so this never runs; if a session ever survived, it is what refuses it.
+**Code nothing can reach today, kept on purpose (3).** `UserService.authenticate` refuses a session and an API key of an
+inactive user, because `load_actor` finds nobody. Deactivation deletes the sessions and revokes the keys (AUTH-07), so this
+never runs; if one ever survived, it is what refuses it.
 
-**Search suggestions (2).** The cap of three: no test asks for equipment that more than two rooms nearly have. The search for another time runs out of steps only in a building open 00:00 to 24:00, for a search from midnight;
+**An admin's own password (1).** An admin who gives themselves a new password on the Users page gets no message about it.
+
+**Search for another time (1).** It runs out of steps only in a building open 00:00 to 24:00, for a search from midnight;
 tried by hand on 2026-12-22, it gives the right answer (no suggestion).
 
 **Seed calendar helpers (3).** Skipping weekends and holidays in `next_weekday`, `busy_week` and `edge_cases` depends on

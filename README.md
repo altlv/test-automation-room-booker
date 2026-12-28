@@ -3,7 +3,7 @@
 A test automation demo. The app under test is a realistic meeting-room booking product, built to practise and
 demonstrate test automation against: UI, API,
 contract, BDD, accessibility, security, time-dependent and exploratory testing. Three buildings in three time zones,
-five roles, approvals, check-in and no-shows, recurring bookings, a waitlist, closures, reports, an audit log, help
+four roles plus permissions for one person, approvals, check-in and no-shows, recurring bookings, a waitlist, closures, reports, an audit log, help
 and support messages, and agent tools (WebMCP). All data is fictional and nothing ever leaves the app.
 
 > **Origin.** This project was built on top of the challenge of the

@@ -68,19 +68,21 @@ create a token under *Settings → API tokens* and send `Authorization: Bearer <
 
 ## The product in one screen
 
-- **Buildings** with their own time zone and opening hours: Harbour HQ (Berlin, 07–20), North Office (Helsinki, 08–18), West Lab (London, 07–19, Fri to 15).
+- **Buildings** with their own time zone and opening hours: Harbour HQ (Berlin), North Office (Helsinki), West Lab (London); all open 07:00–21:30, Monday to Friday, until an admin changes it.
 - **Search** by building, floor, seats, equipment and accessibility; best fit first; suggestions when nothing is free; "find a time" across days.
-- **Booking rules** BR-01…BR-23: 15-minute slots, opening hours, weekdays, holidays and closures, 60-day horizon, no overlaps,
+- **Booking rules** BR-01…BR-26: 15-minute slots, opening hours, weekdays, holidays and closures, 60-day horizon, no overlaps,
   cleaning buffers, per-room maximum length, quotas (10 upcoming, one whole day of 14.5 h a day), attendees, private bookings, approval above 12 people
   or in approval rooms, idempotent `requestKey`, optimistic locking with `If-Match`, a strict status model.
 - **Recurring bookings** (daily or weekly, all-or-nothing or skip conflicts; change or cancel one, following or all).
 - **Check-in** from 10 minutes before to 15 minutes after the start; no-shows are released automatically; end a meeting early.
 - **Waitlist** with 30-minute offers; **notifications** in an inbox with preferences; **ICS** downloads and a private feed.
-- **Admin**: rooms and policies, maintenance blocks, closures, users, roles and delegation. **Reports** (utilization, no-shows,
+- **Admin**: floors, rooms and policies, maintenance blocks, closures, everyone's waitlist entries, users, roles and delegation,
+  **permissions** for one person, and the **configuration** (booking rules, buildings, opening hours). **Reports** (utilization, no-shows,
   room-size fit, CSV) and an append-only **audit log** for admins and auditors, filtered by kind of event.
 - **Help and support**: anyone signed in writes to the facility team (about a room, a booking, their account) and follows
   the answer; facility admins work from a **support inbox** (open and answered by default, closed on request), reply and close.
   Conversations are private to the person and the team, never deleted, and audited without their text.
+- **Search by name or title** that forgives small typing mistakes.
 - English and German UI, responsive down to 360 px, keyboard operable.
 
 ## Tests

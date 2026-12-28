@@ -70,13 +70,13 @@ Dune, Boreal and Ember are free. **Atlas** and **Cedar** are booked: Ada's own p
 **Try:**
 - Tick equipment or accessibility filters, or raise the number of people: rooms that don't fit drop out.
 - Open **Find a time** to search across several days.
-- Change the building to North Office (Helsinki) or West Lab (London). Each building has its own time zone and
-  opening hours, and the times you see are that building's local time.
+- Change the building to North Office (Helsinki) or West Lab (London). Each building has its own time zone, and
+  the times you see are that building's local time.
 
 ## 3. Try to break the rules
 
-Click **Book** on a room and fill in the dialog. These are the rules the tour checks; the app has 23
-(see [REQUIREMENTS.md](REQUIREMENTS.md), BR-01 to BR-23).
+Click **Book** on a room and fill in the dialog. These are the rules the tour checks; the app has 26
+(see [REQUIREMENTS.md](REQUIREMENTS.md), BR-01 to BR-26).
 
 ![Booking refused: too many people](docs/tour/03-booking-refused.png)
 
@@ -216,5 +216,5 @@ decided. The notifications they send can be read with **GET /api/v1/test/outbox*
 
 Fran can give Ada, Bo or Cy single permissions (Admin → Users → Change → May manage); each then also sees the page for it.
 
-The pages and their requirements are listed in [REQUIREMENTS.md](REQUIREMENTS.md) (VIEW-01 to VIEW-16). Next: how to
+The pages and their requirements are listed in [REQUIREMENTS.md](REQUIREMENTS.md) (VIEW-01 to VIEW-17). Next: how to
 automate all this, in [TESTING-GUIDE.md](TESTING-GUIDE.md).

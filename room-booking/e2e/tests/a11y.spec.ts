@@ -4,7 +4,7 @@ import { expect, settled, test, TODAY, type Username } from '../support/fixtures
 
 // NFR (accessibility): axe-core against WCAG 2.2 A and AA on every page each audience can open, with the demo data
 // loaded, in English and German, and with dialogs open. axe finds roughly a third of WCAG problems; a manual check with
-// a screen reader is still needed (see e2e/RESULTS.md, "Not covered").
+// a screen reader is still needed (see TEST-STRATEGY.md, "Not tested").
 const WCAG = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 
 async function scan(page: Page, label: string) {

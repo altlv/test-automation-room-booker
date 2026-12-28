@@ -1,6 +1,6 @@
 # Room Booking — Product Requirements
 
-Document version 1.1 · 19 December 2026 · Status as of app version 3.0 · `room-booking/`
+Status as of release v3.5 (section 8), 28 December 2026 · `room-booking/`
 
 This is the requirements baseline for the Room Booking demo app. It describes what a
 production-grade office room booking product needs, so the app can serve as a realistic
@@ -25,7 +25,7 @@ All data is fictional. The product never handles real people, real email or paym
 
 **Requirement IDs** are stable. Rules already implemented keep their `BR-xx` IDs from the
 README. New areas use a prefix: `VIEW`, `SEC`, `AUTH`, `ROOM`, `SRCH`, `BR`, `REC`, `CHK`, `CAL`, `NOTIF`,
-`CLOS`, `AUD`, `RPT`, `WS`, `API`, `TEST`, and `NFR` for non-functional requirements.
+`CLOS`, `AUD`, `RPT`, `WS`, `SUP`, `AGENT`, `CONF`, `API`, `TEST`, and `NFR` for non-functional requirements.
 
 **Acceptance criteria** are written as Given / When / Then, or as checkable bullets.
 "Now" means the application clock, which tests can freeze with `APP_NOW`.
@@ -423,8 +423,8 @@ Tests: pytest `tests/test_support.py` (one or more per SUP item), browser `e2e/t
 
 Compliance with the **OWASP API Security Top 10 (2023)** and the **OWASP Top 10 (2021)** is a Must. Each item names the
 control and the automated test that fails when the control breaks (`tests/test_owasp.py` unless noted). "Not applicable"
-is a claim too, so it has a test where one is possible. Last checked 19 December 2026, on Windows 11, Python 3.14.7, in
-Chromium for the UI checks; the browser security checks also pass in Firefox and WebKit since 21 December 2026.
+is a claim too, so it has a test where one is possible. The tests run in CI on every push, the browser ones also in Firefox and
+WebKit every night; the last recorded runs are in [e2e/RESULTS.md](e2e/RESULTS.md).
 
 | ID | OWASP item | Control in this app | Test | Status |
 | --- | --- | --- | --- | --- |
@@ -485,15 +485,15 @@ The product exists to be tested, so these are first-class requirements.
 | NFR-05 | Security | Passwords hashed with a slow algorithm (PBKDF2-SHA256, ≥ 600 000 iterations, or scrypt). Session cookies are `HttpOnly`, `SameSite=Lax`, and `Secure` when served over HTTPS. State-changing requests from the UI carry a CSRF token. | M | ✅ |
 | NFR-06 | Security (see also 4.1) | All user-supplied text is escaped in the UI; responses send `Content-Security-Policy` (no inline script), `X-Content-Type-Options: nosniff` and `Referrer-Policy: same-origin`. | M | ✅ |
 | NFR-07 | Security (see also 4.1) | Authorization is checked on the server for every request; hiding a button in the UI is never the only protection. IDs are not guessable sequences (except under TEST-09). | M | ✅ |
-| NFR-08 | Accessibility | WCAG 2.2 level AA: full keyboard operation, visible focus, labels on all inputs, errors announced via live regions, colour contrast ≥ 4.5:1, no information conveyed by colour alone, dialogs trap and restore focus. | M | 🟡 (automated: axe WCAG 2.2 A/AA on 23 page states, 3 roles, English and German, phone width, dialogs open, in `e2e/tests/a11y.spec.ts`; it found and fixed a label-in-name defect on the floor tiles (2.5.3) and small checkboxes in Settings (2.5.8). Keyboard, live regions and focus return checked by hand. Still open: a screen-reader session) |
+| NFR-08 | Accessibility | WCAG 2.2 level AA: full keyboard operation, visible focus, labels on all inputs, errors announced via live regions, colour contrast ≥ 4.5:1, no information conveyed by colour alone, dialogs trap and restore focus. | M | 🟡 (automated: axe WCAG 2.2 A/AA on every page, 3 roles, English and German, phone width, dialogs open, in `e2e/tests/a11y.spec.ts`; it found and fixed a label-in-name defect on the floor tiles (2.5.3) and small checkboxes in Settings (2.5.8). Keyboard, live regions and focus return checked by hand. Still open: a screen-reader session) |
 | NFR-09 | Usability | Responsive from 360 px wide; on narrow screens the day view scrolls horizontally and tables become cards. | S | ✅ |
 | NFR-10 | Compatibility | Current and previous major versions of Chrome, Edge, Firefox and Safari. Server runs on Windows and Linux with Python 3.11+. The project is developed on Windows; macOS is not a supported platform and is tested only on demand (owner, 2026-12-27). | M | 🟡 (server tests in CI on Windows and Ubuntu; pages in Chromium on both, and in Firefox and WebKit on Ubuntu. Not tested: previous browser versions, Edge, and Safari itself) |
 | NFR-11 | Internationalization | UI available in English and German; dates and times formatted by locale; all user-visible text in resource files. | C | ✅ |
 | NFR-12 | Time zones | Each building has a time zone. Bookings are stored as local wall-clock time plus zone; "now" comparisons use that zone. Bookings across a daylight-saving change keep their wall-clock times. | S | ✅ |
 | NFR-13 | Privacy | Only fictional data. Bookings older than 12 months are anonymized (title and attendees removed) by a job. Deactivated users' names are replaced by "Former user" after 30 days. | C | ✅ |
 | NFR-14 | Observability | Structured JSON logs with request ID, user ID, method, path, status and duration; no passwords or tokens in logs. `/health` checks the database; `/metrics` exposes request counts and latencies. | S | ✅ |
-| NFR-15 | Maintainability | Domain rules covered by automated tests (line coverage ≥ 90 % for `booking/`); each requirement in this document is referenced by at least one test name or docstring. | S | 🟡 (statement coverage of `booking/` under pytest: 2 787 of 2 856 on 2026-12-22; every implemented requirement is cited by an automated test or check since 2026-12-26) |
-| NFR-16 | Deployability | Runs with `python run.py` and also as a container image (`docker run -p 8765:8765`) with data on a mounted volume. | C | 🟡 (Dockerfile written; not built here because Docker is not installed on the development machine) |
+| NFR-15 | Maintainability | Domain rules covered by automated tests (line coverage ≥ 90 % for `booking/`); each requirement in this document is referenced by at least one test name or docstring. | S | 🟡 (statement coverage of `booking/` under pytest: 3 329 of 3 354 on 2026-12-28; every implemented requirement is cited by an automated test or check since 2026-12-26) |
+| NFR-16 | Deployability | Runs with `python run.py` and also as a container image (`docker run -p 8765:8765`) with data on a mounted volume. | C | 🟡 (the nightly run builds the image, starts it and asks for `/health`; data on a mounted volume is not tested, and the development machine has no Docker) |
 | NFR-17 | Reliability | Database errors return `503 STORAGE_UNAVAILABLE` and change nothing; the process keeps serving afterwards. | S | ✅ |
 | NFR-18 | Deployability | The page and its static files are sent with `Cache-Control: no-cache` (revalidated by ETag), so after an update nobody keeps running old scripts against the new API. | S | ✅ (pytest `test_nfr18_static_files_are_revalidated`; finding E-08) |
 
@@ -504,8 +504,9 @@ The product exists to be tested, so these are first-class requirements.
 ```
 Building(id, name, address, timeZone, openingHours[weekday → open, close])
 Floor(buildingId, id [whole number], name, active)
-Room(id, buildingId, name, floor → Floor, capacity, sizeM2?, notes, equipment[], accessibility[], policies, active)
-User(id, username, displayName, role, active, passwordHash, delegates[])
+Room(id, buildingId, name, floor → Floor, capacity, sizeM2?, notes, equipment[], accessibility[], policies, active, activeFrom?, activeTo?, bookable)
+User(id, username, displayName, role, permissions[], active, passwordHash, delegates[], lastSignIn?)
+Configuration(rule, value): only the booking rules changed from their default
 Booking(id, roomId, organizerId, createdBy, title, private, attendeeCount, attendees[],
         date, start, end, status, version, requestKey, seriesId?, cancelReason?,
         createdAt, updatedAt, checkedInAt?, releasedAt?)
@@ -517,7 +518,7 @@ Notification(id, recipientId, type, bookingId?, supportRequestId?, subject, body
 SupportRequest(id, requesterId, topic, subject, status, bookingId? | roomId?, requestKey, resolution?,
         createdAt, updatedAt, closedAt?, closedBy?, version)
 SupportMessage(id, requestId, authorId, fromAdmin, body, createdAt) — never edited or deleted
-AuditEntry(id, at, actor, via, requestId, action, entity, entityId, before, after)
+AuditEntry(id, at, actor, via, requestId, action, category, entity, entityId, before, after)
 ApiToken(id, userId, name, hash, createdAt, lastUsedAt?, revokedAt?)
 Session(id) / Reservation(id) — workshop seat desk, unchanged
 ```

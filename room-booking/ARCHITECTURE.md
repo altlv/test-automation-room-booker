@@ -1,6 +1,6 @@
 # Architecture: Room Booking
 
-How the app is built, in UML diagrams drawn from the code (December 2026, schema version 4). The diagrams are
+How the app is built, in UML diagrams drawn from the code (December 2026, schema version 9). The diagrams are
 [Mermaid](https://mermaid.js.org/) source, so GitHub shows them in place; the same diagrams are exported as SVG in
 [docs/architecture/](docs/architecture/) for slides and for viewers without Mermaid. Requirement IDs refer to
 [REQUIREMENTS.md](REQUIREMENTS.md).
@@ -91,6 +91,7 @@ flowchart TB
     end
     rooms["rooms.py<br/>buildings, rooms, search,<br/>opening hours, overlap"]
     floors["floors.py<br/>floors of a building"]
+    configuration["configuration.py<br/>booking rules changed<br/>in the app"]
     reports["reports.py<br/>utilization, CSV"]
     workshops["workshops.py<br/>hackathon seat desk<br/>(own tables only)"]
     uses -- "call" --> bookings
@@ -106,6 +107,7 @@ flowchart TB
     errors["errors.py<br/>AppError"]
     db["db.py<br/>Store, schema, IDs"]
     config["config.py<br/>Settings, Clock"]
+    helpers["timeutil.py, paging.py, matching.py,<br/>security.py: dates, lists,<br/>search by name, passwords"]
   end
   api -- "one instance of each,<br/>built in create_app()" --> domain
   domain -- "write audit and notifications<br/>in the same transaction" --> shared
@@ -113,7 +115,8 @@ flowchart TB
 
 `bookings.py` is the centre: series, closures, support, users, the jobs and the calendar export import it, and the
 waitlist is handed the booking service, so all of them reuse its rules (quotas, approval, status changes) rather than
-repeat them. That is why a planted defect there fails tests across many features. The room rules themselves (opening
+repeat them. Not shown: `contract.py` (the response schemas in the published API contract) and `seeds.py` (the demo data and
+its profiles). That is why a planted defect there fails tests across many features. The room rules themselves (opening
 hours, overlap, closures) live in `rooms.py`, which bookings and reports both use. `workshops.py` touches only its own
 two tables.
 
@@ -124,19 +127,21 @@ nothing is assumed to succeed (`core.js`).
 
 ```mermaid
 flowchart TB
-  app["app.js<br/>session, menu by role, hash routes,<br/>clock, unread count, sign-out cleanup"]
+  app["app.js<br/>session, menu by role and permissions, hash routes,<br/>clock, unread count, sign-out cleanup"]
   core["core.js<br/>api() with CSRF, t() translations,<br/>office-time formatting, forms, dialogs"]
   dialog["booking-dialog.js<br/>book, change, cancel, history"]
   rooms["views-rooms.js<br/>Find a room, Day, Week"]
   floors["views-floors.js<br/>Floor view (CSS 3D)"]
   bookings["views-bookings.js<br/>My bookings, All bookings,<br/>Approvals, Waitlist, Notifications"]
   support["views-support.js<br/>Help and support, Support inbox"]
-  admin["views-admin.js<br/>rooms, closures, users"]
+  admin["views-admin.js<br/>floors, rooms, closures, waitlist,<br/>users, configuration"]
   other["views-other.js<br/>Settings, Reports, Audit log,<br/>Workshop seats, sign-in"]
   webmcp["webmcp.js<br/>agent tools"]
+  match["match.js<br/>search by name"]
   app --> rooms & floors & bookings & support & admin & other & webmcp
   rooms & floors & bookings --> dialog
   other --> webmcp
+  rooms & bookings & admin --> match
   app & dialog & rooms & floors & bookings & support & admin & other & webmcp --> core
 ```
 
@@ -146,11 +151,11 @@ flowchart TB
 | `#/floors` | views-floors.js | everyone |
 | `#/bookings`, `#/notifications` | views-bookings.js | everyone (own items) |
 | `#/waitlist` | views-bookings.js | employee, assistant, admin |
-| `#/all`, `#/approvals` | views-bookings.js | admin, auditor |
+| `#/all`, `#/approvals` | views-bookings.js | admin, auditor, or anyone with the permission (AUTH-08) |
 | `#/help` | views-support.js | everyone (own requests) |
-| `#/support` | views-support.js | admin |
+| `#/support` | views-support.js | admin, or anyone with the permission |
 | `#/admin` | views-admin.js | admin, or anyone with a permission for one of its sections (AUTH-08) |
-| `#/reports`, `#/audit` | views-other.js | admin, auditor |
+| `#/reports`, `#/audit` | views-other.js | admin, auditor, or anyone with the permission |
 | `#/settings`, `#/workshops` | views-other.js | everyone |
 
 ## 5. Data model
@@ -401,7 +406,7 @@ sequenceDiagram
   BS->>DB: INSERT booking (pending if approval is needed, else active) + attendees
   BS->>AU: BOOKING_CREATED, with a snapshot
   alt pending
-    BS->>NO: BOOKING_PENDING to the organizer and every admin
+    BS->>NO: BOOKING_PENDING to the organizer and everyone who may approve
   else active
     BS->>NO: BOOKING_CREATED to the organizer and attendees
   end
@@ -431,7 +436,7 @@ sequenceDiagram
     SS-->>Ada: 429 SUPPORT_LIMIT, Retry-After
   end
   SS->>DB: INSERT request (open) + first message, audit SUPPORT_CREATED
-  SS->>NO: SUPPORT_NEW to every active admin (subject only)
+  SS->>NO: SUPPORT_NEW to everyone who may answer (subject only)
   SS-->>Ada: 201 request
   Fran->>API: GET /support/inbox (open and answered, closed hidden)
   Fran->>API: POST /support/requests/{id}/messages {message}, If-Match "version"

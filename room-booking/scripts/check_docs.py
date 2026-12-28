@@ -72,6 +72,33 @@ def structure() -> list[str]:
            [f'README.md: the structure names {f}, which does not exist' for f in listed if not (REPO / f).exists()]
 
 
+def facts(defined: set[str]) -> list[str]:
+    """Facts the docs repeat in words: the last ID of a range, the schema version, modules and tables, the feature count."""
+    problems, read = [], lambda name: (APP / name).read_text(encoding='utf-8')
+    last = {p: max(int(i.split('-')[1]) for i in defined if re.fullmatch(p + r'-\d+', i)) for p in ('BR', 'VIEW')}
+    for doc in ('README.md', 'TOUR.md', 'TESTING-GUIDE.md', 'ARCHITECTURE.md'):
+        for prefix, end in re.findall(r'\b(BR|VIEW)-01(?: to |…)(?:BR|VIEW)-(\d+)', read(doc)):
+            if int(end) != last[prefix]:
+                problems.append(f'{doc}: says {prefix}-01 to {prefix}-{end}, the last one is {prefix}-{last[prefix]:02}')
+    architecture, db = read('ARCHITECTURE.md'), read('booking/db.py')
+    version = re.search(r"SCHEMA_VERSION = '(\d+)'", db)[1]
+    if f'schema version {version})' not in architecture:
+        problems.append(f'ARCHITECTURE.md: does not say schema version {version}')
+    modules = [p.name for d, kind in (('booking', '*.py'), ('static/js', '*.js')) for p in (APP / d).glob(kind) if p.stem != '__init__']
+    problems += [f'ARCHITECTURE.md: does not mention {m}' for m in modules if m not in architecture]
+    drawn = set(re.findall(r'^  class (\w+)', architecture, re.M))
+    names = {'maintenance': 'MaintenanceBlock', 'waitlist': 'WaitlistEntry', 'audit': 'AuditEntry'}
+    links = {'delegations': 'delegates to', 'booking_attendees': ': attends'}
+    for table in re.findall(r'CREATE TABLE IF NOT EXISTS (\w+)', db):
+        name = names.get(table) or ''.join(w.capitalize() for w in table.split('_'))
+        if name not in drawn and name.rstrip('s') not in drawn and f'`{table}`' not in architecture and links.get(table, '\0') not in architecture:
+            problems.append(f'ARCHITECTURE.md: table {table} is neither drawn nor listed as not shown')
+    features = len(list((APP / 'e2e/features').glob('*.feature')))
+    problems += [f'README.md: says {n} features, there are {features}' for n in re.findall(r'(\d+) features,', read('README.md')) if int(n) != features]
+    problems += [f'TEST-STRATEGY.md: says {n} docs, this check reads {len(DOCS)}' for n in re.findall(r'\| (\d+) docs \|', read('TEST-STRATEGY.md')) if int(n) != len(DOCS)]
+    return problems
+
+
 def main() -> int:
     py_tests = set(re.findall(r'^def (test_\w+)', '\n'.join(p.read_text(encoding='utf-8') for p in (APP / 'tests').glob('test_*.py')), re.M))
     spec_files = {p.name for p in (APP / 'e2e/tests').glob('*.ts')} | {p.name for p in (APP / 'e2e/features').glob('*.feature')}
@@ -117,7 +144,7 @@ def main() -> int:
             if n != len(defects):
                 problems.append(f'{name}: says {n} planted defects, defects.mjs has {len(defects)}')
 
-    problems += feature_map() + feedback(defined, spec_files) + structure()
+    problems += feature_map() + feedback(defined, spec_files) + structure() + facts(defined)
 
     for p in sorted(set(problems)):
         print(p)
