@@ -2,7 +2,6 @@
 
 While an offer is open, other people can still book the slot directly: the offer is a head start, not a hold."""
 from datetime import datetime, timedelta
-import json
 from zoneinfo import ZoneInfo
 
 from . import audit
@@ -131,17 +130,15 @@ class WaitlistService:
             raise forbidden('You can only wait for yourself or for people who delegated to you')
         return user_id
 
-    def _busy_slot(self, connection, actor, contact, room, date, start_text, end_text):
-        """BR-26: (date, start, end) of a slot worth waiting for. The contact person (or the assistant asking for them) could
-        book it if only it were not taken by someone else's booking. The booking rules themselves decide, so that a new
-        rule for bookings holds for the waitlist too."""
+    def _busy_slot(self, connection, contact, room, date, start_text, end_text):
+        """BR-26: (date, start, end) of a slot worth waiting for. The contact person could book it if only it were not
+        taken by someone else's booking. The booking rules themselves decide, so that a new rule for bookings holds for the
+        waitlist too."""
         day, start, end = parse_date(date).isoformat(), parse_time(start_text, 'start'), parse_time(end_text, 'end')
         person = load_actor(connection, contact)
-        allowed = json.loads(room['allowed_roles']) if room['allowed_roles'] else None
-        books = actor if allowed and person.role not in allowed and contact in actor.delegators else person
         organizer = connection.execute('SELECT * FROM users WHERE id = ?', (contact,)).fetchone()
         try:
-            self.bookings._check(connection, books, room, organizer, date, start_text, end_text, 1, [])
+            self.bookings._check(connection, person, room, organizer, date, start_text, end_text, 1, [])
         except AppError as exc:
             taken = exc.details[0] if exc.code == 'BOOKING_CONFLICT' else {}
             if taken.get('conflictType') == 'booking':
@@ -150,7 +147,7 @@ class WaitlistService:
                 if own:
                     raise conflict('ALREADY_YOURS', f"This person already has {room['name']} then", [{'bookingId': taken['conflictingBookingId']}]) from None
                 return day, start, end
-            if exc.status in (400, 403):
+            if exc.status == 400:
                 raise
             if exc.code not in ('BOOKING_LIMIT_REACHED', 'DAILY_QUOTA_EXCEEDED'):            # those two are only checked for a free slot
                 raise rule('SLOT_NOT_BOOKABLE', f'There is no waitlist for this time, because it cannot be booked: {exc.message}',
@@ -170,7 +167,7 @@ class WaitlistService:
         with self.store.write() as connection:
             room = room_row(connection, payload.get('roomId') or '', include_inactive=False)
             contact = self._contact(connection, actor, payload.get('userId'))
-            day, start, end = self._busy_slot(connection, actor, contact, room, payload.get('date'), payload.get('start'), payload.get('end'))
+            day, start, end = self._busy_slot(connection, contact, room, payload.get('date'), payload.get('start'), payload.get('end'))
             existing = self._same(connection, room['id'], contact, day, start, end)
             if existing:
                 return entry_json(load_entry(connection, existing['id'])), False
@@ -235,7 +232,7 @@ class WaitlistService:
                 raise conflict('WAITLIST_ENTRY_NOT_WAITING', f"Only a waiting entry can be changed; this one is {row['status']}")
             before = entry_json(row)
             contact = self._contact(connection, actor, payload['userId']) if 'userId' in payload else row['user_id']
-            day, start, end = self._busy_slot(connection, actor, contact, room_row(connection, row['room_id']), payload.get('date', before['date']),
+            day, start, end = self._busy_slot(connection, contact, room_row(connection, row['room_id']), payload.get('date', before['date']),
                                               payload.get('start', before['start']), payload.get('end', before['end']))
             same = self._same(connection, row['room_id'], contact, day, start, end)
             if same and same['id'] != entry_id:

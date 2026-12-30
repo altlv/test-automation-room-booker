@@ -30,7 +30,6 @@
  "admin.newRoom": "Neuer Raum",
  "admin.newUser": "Neue:r Benutzer:in",
  "admin.noCheckIn": "Ohne Check-in",
- "admin.onlyRoles": "nur {roles}",
  "admin.passwordHelp": "10 bis 128 Zeichen.",
  "admin.policies": "Regeln",
  "admin.proceed": "Fortfahren",

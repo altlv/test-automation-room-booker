@@ -96,7 +96,7 @@ class SeriesService:
                 try:
                     created.append(self.bookings.create_in(connection, actor, occurrence, series_id=series_id)[0])
                 except AppError as exc:
-                    if exc.status in (400, 403, 404) and not created and n == 1:
+                    if exc.status in (400, 404) and not created and n == 1:
                         raise           # the request itself is invalid, not one date
                     skipped.append({'date': day.isoformat(), 'code': exc.code, 'message': exc.message})
             if skipped and (mode == 'all_or_nothing' or not created):

@@ -55,3 +55,4 @@ or says Done without naming both.
 | 36 | No rule without a clear business value: nobody ends a right they did not grant; no rule of its own for what an admin books for someone | both dropped, questions 12 and 14 in [REQUIREMENTS.md, section 9](REQUIREMENTS.md#9-open-questions) | Done |
 | 37 | Only assistants book for others; private titles hidden in the audit log; day and week view show whose meeting it is | AUTH-06, BR-17, CAL-01, CAL-03; `test_book_for_others.py`, `measured-gaps-5.spec.ts` | Done |
 | 38 | Vetting is a step that runs, not a page to remember | [VETTING.md](VETTING.md), `scripts/vetting.py`, `test_scripts.py`, the "Static checks" job in CI | Done |
+| 39 | No rooms limited to roles; keep "available for booking" | ROOM-07, ROOM-11, question 11 in [REQUIREMENTS.md, section 9](REQUIREMENTS.md#9-open-questions); `test_bookings.py`, `test_measured_gaps.py`, `approval.feature`, `agent.feature` | Done |

@@ -73,11 +73,11 @@ def test_stop4_my_bookings_and_check_in_times(ada):
 
 
 def test_stop5_cy_books_for_ada_and_the_boardroom_needs_approval(ada, cy):
-    assert book(ada, 'R-AURORA', '14:00', '15:00').status_code == 403  # employees may not book the boardroom
     created = book(cy, 'R-AURORA', '14:00', '15:00', people=10, organizerId='U-ADA')
     assert created.status_code == 201, created.text
     assert created.json()['status'] == 'pending'
     assert mine(ada, 'Tour')['id'] == created.json()['id']  # Ada owns it, Cy made it
+    assert book(ada, 'R-AURORA', '15:00', '16:00', key='tour-ada').json()['status'] == 'pending'  # Ada may ask for it herself, too
 
 
 def test_stop6_fran_approves_and_sees_removed_bookings(ada, as_user):

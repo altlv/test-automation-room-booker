@@ -7508,24 +7508,6 @@
           "requiresApproval": {
             "type": "boolean"
           },
-          "allowedRoles": {
-            "anyOf": [
-              {
-                "type": "array",
-                "items": {
-                  "enum": [
-                    "employee",
-                    "assistant",
-                    "admin",
-                    "auditor"
-                  ]
-                }
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
           "bufferMinutes": {
             "type": "integer"
           },
@@ -7534,7 +7516,6 @@
           }
         },
         "required": [
-          "allowedRoles",
           "bufferMinutes",
           "checkInRequired",
           "maxDurationMinutes",

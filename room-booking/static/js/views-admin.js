@@ -144,7 +144,7 @@ async function rooms() {
 
 function policyText(p) {
   return [p.requiresApproval ? t('admin.approval') : '', p.bufferMinutes ? t('booking.buffer', { m: p.bufferMinutes }) : '',
-    p.checkInRequired ? '' : t('admin.noCheckIn'), p.allowedRoles ? t('admin.onlyRoles', { roles: p.allowedRoles.join(', ') }) : '',
+    p.checkInRequired ? '' : t('admin.noCheckIn'),
     p.maxDurationMinutes !== state.config.rules.maxDurationMinutes ? t('admin.maxDuration', { m: durationText(p.maxDurationMinutes) }) : ''].filter(Boolean).join(' · ');
 }
 

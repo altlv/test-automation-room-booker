@@ -25,7 +25,7 @@
     {"id": "R-EMBER",  "buildingId": "B-HQ", "name": "Ember",  "floor": 3, "capacity": 20, "sizeM2": 62, "notes": "Catering by the side door.", "equipment": ["projector", "video", "whiteboard"], "accessibility": ["step-free", "hearing-loop"], "policies": {"bufferMinutes": 15}},
     {"id": "R-FJORD",  "buildingId": "B-NORTH", "name": "Fjord", "floor": 1, "capacity": 6, "sizeM2": 18, "equipment": ["screen", "video"], "accessibility": ["step-free"]},
     {"id": "R-AURORA", "buildingId": "B-NORTH", "name": "Aurora boardroom", "floor": 4, "capacity": 16, "sizeM2": 45, "equipment": ["projector", "video", "whiteboard"], "accessibility": ["step-free", "hearing-loop", "adjustable-table"],
-     "policies": {"requiresApproval": true, "allowedRoles": ["assistant", "admin"]}},
+     "policies": {"requiresApproval": true}},
     {"id": "R-MILL",   "buildingId": "B-WEST", "name": "Mill", "floor": 0, "capacity": 10, "sizeM2": 30, "equipment": ["projector", "whiteboard"], "accessibility": ["step-free"]},
     {"id": "R-KILN",   "buildingId": "B-WEST", "name": "Kiln", "floor": 1, "capacity": 3, "sizeM2": 10, "equipment": ["screen"], "accessibility": [], "policies": {"maxDurationMinutes": 120}}
   ],

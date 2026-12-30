@@ -251,8 +251,8 @@ When('the agent books the first free room it found as {string}', async ({ agent,
 When('the agent books {string} today from {word} to {word} for {int} people as {string}', async ({ agent, world }, r: string, s: string, e: string, n: number, title: string) => {
   world.toolResult = await agent.call('book_room', { roomId: room(r), date: TODAY, start: s, end: e, title, attendeeCount: n });
 });
-Then('the agent is told the room is restricted', ({ world }) => {
-  expect([world.toolResult!.isError, world.toolResult!.data.error?.code]).toEqual([true, 'ROOM_RESTRICTED']);
+Then('the agent is told the room is not available for booking', ({ world }) => {
+  expect([world.toolResult!.isError, world.toolResult!.data.error?.code]).toEqual([true, 'ROOM_NOT_BOOKABLE']);
 });
 When('the agent asks to cancel {string}', async ({ agent, page, world }, title: string) => {
   await page.reload();

@@ -1,6 +1,6 @@
 # Architecture: Room Booking
 
-How the app is built, in UML diagrams drawn from the code (December 2026, schema version 9). The diagrams are
+How the app is built, in UML diagrams drawn from the code (December 2026, schema version 10). The diagrams are
 [Mermaid](https://mermaid.js.org/) source, so GitHub shows them in place; the same diagrams are exported as SVG in
 [docs/architecture/](docs/architecture/) for slides and for viewers without Mermaid. Requirement IDs refer to
 [REQUIREMENTS.md](REQUIREMENTS.md).
@@ -189,7 +189,6 @@ classDiagram
     equipment, accessibility
     maxDurationMin
     requiresApproval
-    allowedRoles
     bufferMin
     checkInRequired
     active

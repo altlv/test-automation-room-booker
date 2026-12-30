@@ -55,7 +55,6 @@ def longest(row, settings):
 def room_policies(row, settings):
     return {'maxDurationMinutes': longest(row, settings),
             'requiresApproval': bool(row['requires_approval']),
-            'allowedRoles': json.loads(row['allowed_roles']) if row['allowed_roles'] else None,
             'bufferMinutes': row['buffer_min'], 'checkInRequired': bool(row['check_in_required'])}
 
 
@@ -420,15 +419,12 @@ class RoomService:
             if not isinstance(payload['policies'], dict):
                 raise validation('policies must be an object', 'policies')
             policies.update(payload['policies'])
-        unknown = set(policies) - {'maxDurationMinutes', 'requiresApproval', 'allowedRoles', 'bufferMinutes', 'checkInRequired'}
+        unknown = set(policies) - {'maxDurationMinutes', 'requiresApproval', 'bufferMinutes', 'checkInRequired'}
         if unknown:
-            raise validation('Unknown policy. Known: allowedRoles, bufferMinutes, checkInRequired, maxDurationMinutes, requiresApproval', 'policies')
+            raise validation('Unknown policy. Known: bufferMinutes, checkInRequired, maxDurationMinutes, requiresApproval', 'policies')
         max_duration = policies.get('maxDurationMinutes')
         if max_duration is not None and (type(max_duration) is not int or max_duration < 15 or max_duration % 15 or max_duration > self.settings.max_duration_minutes):
             raise validation(f'policies.maxDurationMinutes must be 15 to {self.settings.max_duration_minutes} in 15-minute steps', 'policies')
-        roles = policies.get('allowedRoles')
-        if roles is not None and (not isinstance(roles, list) or not roles or any(r not in ROLES for r in roles)):
-            raise validation(f"policies.allowedRoles must be a non-empty list drawn from: {', '.join(ROLES)}", 'policies')
         buffer = policies.get('bufferMinutes', 0)
         if type(buffer) is not int or buffer < 0 or buffer > 60 or buffer % 5:
             raise validation('policies.bufferMinutes must be 0 to 60 in 5-minute steps', 'policies')
@@ -438,7 +434,7 @@ class RoomService:
         return {'name': name.strip(), 'floor': floor, 'capacity': capacity, 'size_m2': size, 'notes': notes.strip(), 'equipment': list(dict.fromkeys(equipment)),
                 'accessibility': list(dict.fromkeys(accessibility)),
                 'max_duration_min': None if max_duration in (None, self.settings.max_duration_minutes) else max_duration,
-                'requires_approval': int(policies.get('requiresApproval', False)), 'allowed_roles': json.dumps(roles) if roles else None,
+                'requires_approval': int(policies.get('requiresApproval', False)),
                 'buffer_min': buffer, 'check_in_required': int(policies.get('checkInRequired', True)),
                 'active_from': span['activeFrom'], 'active_to': span['activeTo'], 'bookable': int(bookable)}
 
@@ -465,10 +461,10 @@ class RoomService:
                 raise validation('id must start with "R-" and be at most 24 characters', 'id')
             if connection.execute('SELECT 1 FROM rooms WHERE id = ?', (room_id,)).fetchone():
                 raise conflict('ROOM_EXISTS', 'A room with this ID already exists')
-            connection.execute('INSERT INTO rooms VALUES (?,?,?,?,?,?,?,?,?,?,?,?,1,?,?,?,?,?)',
+            connection.execute('INSERT INTO rooms VALUES (?,?,?,?,?,?,?,?,?,?,?,1,?,?,?,?,?)',
                                (room_id, payload['buildingId'], values['name'], values['floor'], values['capacity'],
                                 json.dumps(values['equipment']), json.dumps(values['accessibility']), values['max_duration_min'],
-                                values['requires_approval'], values['allowed_roles'], values['buffer_min'], values['check_in_required'],
+                                values['requires_approval'], values['buffer_min'], values['check_in_required'],
                                 values['size_m2'], values['notes'], values['active_from'], values['active_to'], values['bookable']))
             room = room_json(room_row(connection, room_id), self.settings)
             record(connection, self.settings, actor, 'ROOM_CREATED', 'room', room_id, None, room)
@@ -509,11 +505,11 @@ class RoomService:
                                f"{len(outside)} future booking(s) fall outside these dates; repeat with cancelOutside=true to cancel them",
                                [{'bookingId': b['id'], 'date': b['date'], 'start': to_text(b['start_min']), 'end': to_text(b['end_min'])} for b in outside])
             connection.execute('UPDATE rooms SET name=?, floor=?, capacity=?, equipment=?, accessibility=?, max_duration_min=?, '
-                               'requires_approval=?, allowed_roles=?, buffer_min=?, check_in_required=?, size_m2=?, notes=?, '
+                               'requires_approval=?, buffer_min=?, check_in_required=?, size_m2=?, notes=?, '
                                'active_from=?, active_to=?, bookable=? WHERE id=?',
                                (values['name'], values['floor'], values['capacity'], json.dumps(values['equipment']),
                                 json.dumps(values['accessibility']), values['max_duration_min'], values['requires_approval'],
-                                values['allowed_roles'], values['buffer_min'], values['check_in_required'],
+                                values['buffer_min'], values['check_in_required'],
                                 values['size_m2'], values['notes'], values['active_from'], values['active_to'], values['bookable'], room_id))
             updated = room_row(connection, room_id)
             after = room_json(updated, self.settings)

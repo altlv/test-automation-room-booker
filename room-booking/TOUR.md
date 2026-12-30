@@ -50,7 +50,7 @@ The demo accounts are listed on the page. Every password is `<username>-demo-pas
 | --- | --- | --- | --- |
 | Ada Lindqvist | `ada` | employee | Book rooms for herself, manage her own bookings |
 | Bo Marsh | `bo` | employee | The same; Ada's colleague |
-| Cy Okafor | `cy` | assistant | Book for Ada, and book the boardroom |
+| Cy Okafor | `cy` | assistant | Book for Ada |
 | Fran Duval | `fran` | facility admin | Everything: approvals, rooms, closures, users, reports, support |
 | Aud Kaur | `aud` | auditor | See everything, change nothing |
 
@@ -129,13 +129,13 @@ happen:
 - The booking is **waiting for approval**: the boardroom always needs a facility admin's yes.
 - It belongs to **Ada**: it appears in Ada's bookings, and Cy only made it.
 
-**Try:** as Ada, try to book the boardroom yourself. It's refused: only assistants and admins may book it.
+**Try:** as Ada, ask for the boardroom yourself, on Tuesday 15:00–16:00. It waits for approval in the same way.
 
 ## 6. Running the place (as Fran)
 
 Sign in as `fran`. The menu grows: All bookings, Approvals, Admin, Reports, Audit log and Support inbox.
 
-**Approvals** has the demo's boardroom booking for Wednesday (and Cy's, if you did stop 5):
+**Approvals** has the demo's boardroom booking for Wednesday (and those from stop 5, if you did it):
 
 ![Approvals](docs/tour/08-approvals.png)
 

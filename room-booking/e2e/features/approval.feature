@@ -1,22 +1,23 @@
 @bdd @approval
 Feature: Approval for the boardroom
-  The Aurora boardroom can only be booked by assistants and admins, and every booking needs a facility admin's
+  Everybody who books rooms can ask for the Aurora boardroom, and every booking of it needs a facility admin's
   approval. The organiser is told the outcome.
-  Requirements: BR-18, NOTIF-01.
+  Requirements: ROOM-07, BR-18, NOTIF-01.
 
   Background:
     Given it is Monday 4 January 2027, 08:00 at Harbour HQ
 
-  Scenario: An employee may not book the boardroom
-    When Ada books "Aurora boardroom" today from 11:00 to 12:00 for 4 people as "Board prep"
-    Then the booking is refused with reason "ROOM_RESTRICTED"
-
-  Scenario: An assistant's booking waits for approval and is approved
-    When Cy books "Aurora boardroom" today from 11:00 to 12:00 for 10 people as "Board meeting"
+  Scenario Outline: <who>'s booking waits for approval and is approved
+    When <who> books "Aurora boardroom" today from 11:00 to 12:00 for 10 people as "Board meeting"
     Then the booking is waiting for approval
     When Fran approves "Board meeting"
     Then "Board meeting" is active
-    And Cy is told the booking was approved
+    And <who> is told the booking was approved
+
+    Examples:
+      | who |
+      | Ada |
+      | Cy  |
 
   Scenario: A rejected booking keeps the reason and frees the slot
     When Cy books "Aurora boardroom" today from 11:00 to 12:00 for 10 people as "Board meeting"

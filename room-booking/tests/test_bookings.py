@@ -268,9 +268,11 @@ def test_br18_approval_room_policy_and_approve(cy, fran):
     assert_error(fran.post(f"/bookings/{created['id']}/approve"), 409, 'INVALID_STATUS_TRANSITION')
 
 
-def test_room07_restricted_room(ada, cy):
-    assert_error(ada.post('/bookings', json=booking(roomId='R-AURORA', attendeeCount=4)), 403, 'ROOM_RESTRICTED')
-    assert cy.post('/bookings', json=booking(roomId='R-AURORA', attendeeCount=4)).status_code == 201
+def test_room07_everyone_who_may_book_can_ask_for_a_room_that_needs_approval(ada, cy, fran):
+    for person, start, end in ((ada, '09:00', '10:00'), (cy, '10:00', '11:00'), (fran, '11:00', '12:00')):
+        created = person.post('/bookings', json=booking(roomId='R-AURORA', attendeeCount=4, start=start, end=end, requestKey=f'K-{start}'))
+        assert created.status_code == 201, created.text
+        assert fran.get(f"/bookings/{created.json()['id']}").json()['status'] == 'pending'
 
 
 def test_br18_moving_an_approved_booking_needs_new_approval(cy, fran):

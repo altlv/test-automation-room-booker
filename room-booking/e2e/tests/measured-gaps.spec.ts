@@ -92,7 +92,7 @@ test('ROOM-01, ROOM-07: a new room starts with check-in on, no approval and the 
   await save(page, 'room-dialog');
   await expect(page.locator('[data-room-id="R-PLAIN"]')).toBeVisible();
   expect((await (await as('fran')).json('GET', '/rooms/R-PLAIN')).body.policies).toEqual(
-    { checkInRequired: true, requiresApproval: false, allowedRoles: null, bufferMinutes: 0, maxDurationMinutes: 870 });
+    { checkInRequired: true, requiresApproval: false, bufferMinutes: 0, maxDurationMinutes: 870 });
   await page.locator('[data-room-id="R-PLAIN"]').getByTestId('edit-room').click();
   await expect(page.getByRole('dialog').getByRole('heading')).toHaveText('Change Plain');
 });

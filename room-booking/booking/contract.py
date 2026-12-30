@@ -74,7 +74,7 @@ SCHEMAS = {
     'Building': obj({'id': STR, 'name': STR, 'address': STR, 'timeZone': STR,
                      'openingHours': obj({d: null({'type': 'array', 'items': TIME, 'minItems': 2, 'maxItems': 2})
                                           for d in ('mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun')})}),
-    'RoomPolicies': obj({'maxDurationMinutes': INT, 'requiresApproval': BOOL, 'allowedRoles': null(arr(ROLE)),
+    'RoomPolicies': obj({'maxDurationMinutes': INT, 'requiresApproval': BOOL,
                          'bufferMinutes': INT, 'checkInRequired': BOOL}),
     'Floor': obj({'buildingId': STR, 'buildingName': STR, 'id': INT, 'name': STR, 'active': BOOL, 'roomCount': INT}),
     'Room': obj({'id': STR, 'buildingId': STR, 'buildingName': STR, 'timeZone': STR, 'name': STR, 'floor': INT, 'floorName': STR,

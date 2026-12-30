@@ -211,9 +211,6 @@ class BookingService:
             raise rule('ROOM_INACTIVE', f"{room['name']} is out of service")
         if new_slot and not room['bookable']:                                                     # ROOM-11
             raise rule('ROOM_NOT_BOOKABLE', f"{room['name']} is not available for booking at the moment")
-        allowed = json.loads(room['allowed_roles']) if room['allowed_roles'] else None
-        if allowed and actor.role not in allowed and not actor.may('bookings'):                          # ROOM-07
-            raise AppError(403, 'ROOM_RESTRICTED', f"{room['name']} can only be booked by: {', '.join(allowed)}")
         if type(count) is not int or count < 1:
             raise validation('attendeeCount must be a whole number of at least 1', 'attendeeCount')
         if count > room['capacity']:                                                              # BR-04
