@@ -327,11 +327,15 @@ class BookingService:
         row = load_row(connection, booking_id)
         if not (allowed or (lambda a, r: a.acts_for(r['organizer_id'])))(actor, row):             # AUTH-03
             raise forbidden(f'Only the organizer, their delegates or facility admins can {verb} this booking')
+        self._same_version(row, if_match)
+        return row
+
+    @staticmethod
+    def _same_version(row, if_match):
         expected = parse_version(if_match)
         if expected is not None and expected != row['version']:                                   # BR-19
             raise AppError(412, 'PRECONDITION_FAILED', 'The booking was changed by someone else; reload it and try again',
                            [{'currentVersion': row['version']}])
-        return row
 
     def update(self, actor, booking_id, changes, if_match=None):
         with self.store.write() as connection:
@@ -368,7 +372,9 @@ class BookingService:
         moved = (day, start, end) != (row['date'], row['start_min'], row['end_min'])
         status = row['status']
         limit = self.settings.approval_attendee_threshold
-        grown = row['attendee_count'] <= limit < merged['attendeeCount']                          # BR-18: as if it were made that large
+        # BR-18: as if it were made that large. Also when it was already above a limit lowered since, and nobody approved it.
+        grown = merged['attendeeCount'] > limit and (row['attendee_count'] <= limit or (
+            merged['attendeeCount'] > row['attendee_count'] and row['decided_by'] is None))
         if needs_approval and (moved or grown) and status == 'active':
             status = 'pending'          # open question 3: a new time needs new approval
         elif not needs_approval and status == 'pending':
@@ -385,6 +391,8 @@ class BookingService:
         old = f"{before['date']} {before['start']}-{before['end']}"
         new = f"{after['date']} {after['start']}-{after['end']}"
         body = f'{title} in {room["name"]} moved from {old} to {new}.' if moved else f'{title} in {room["name"]} on {new} was updated.'
+        if status == 'pending' and row['status'] == 'active':
+            body += ' It needs approval again.'
         body += by_whom(actor, row, 'Changed')
         notify(connection, self.settings, [row['organizer_id']] + attendees, 'BOOKING_CHANGED', booking_id, f'Changed: {title}', body)
         # Whoever was taken off reads what they knew, never a title that is private to the others now (BR-17).
@@ -422,13 +430,14 @@ class BookingService:
         return booking_json(connection, updated, actor, self.settings)
 
     # ---------- approval (BR-18) ----------
-    def decide(self, actor, booking_id, approve, reason=None):
+    def decide(self, actor, booking_id, approve, reason=None, if_match=None):
         actor.require('approvals')
         reason = optional_note(reason)
         if not approve and not reason:
             raise validation('A reason is required when rejecting', 'reason')
         with self.store.write() as connection:
             row = load_row(connection, booking_id)
+            self._same_version(row, if_match)          # the request the approver read, not one changed since
             return self._decide(connection, actor, row, approve, reason)
 
     def _decide(self, connection, actor, row, approve, reason):

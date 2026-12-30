@@ -230,6 +230,7 @@ export function toast(message) {
 export function errorText(error) {
   if (!error) return '';
   if (error.code === 'BOOKING_CONFLICT' && error.details[0]) return error.message;
+  if (error.code === 'SERIES_CONFLICT') return `${error.message}: ${error.details.map((d) => `${formatDay(d.date)} (${d.message})`).join(', ')}`;     // REC-02: which dates, and why
   return error.message || String(error);
 }
 

@@ -56,6 +56,24 @@ What went wrong in the tests or in CI, and what changed because of it. The dated
 | 2026-12-20 | WCAG 2.5.8 Target Size: the notification checkboxes in Settings were smaller than 24 px with too little space around them | axe, `a11y.spec.ts` | Checkboxes are 24 px |
 | 2026-12-20 | With `prefers-reduced-motion: reduce`, the floor view kept its 3D transform; VIEW-08 requires the flat layout. The earlier hand check missed it | floors › reduced motion and small screens get the flat layout | `static/styles.css`: reduced motion now gets the same flat rules as small screens |
 
+## 2026-12-31: no room limited to roles, and a third review by three agents
+
+Branch `no-role-restriction`. Windows 11, Python 3.14.7, Node 24.19, Playwright 1.66.1. `b0e9521` removes the restriction; the
+reviewers worked on that. What they found is in [VETTING.md](../VETTING.md); E-67 to E-76 are fixed on top of it.
+
+| Command | `b0e9521` | With the fixes |
+|---|---|---|
+| `pytest`, without `test_process.py` | 1 054 passed | 1 084 passed in 80 s |
+| `pytest tests/test_process.py` | 8 passed | 8 passed in 48 s |
+| `npx playwright test --project=e2e --project=bdd` | 508 passed | 519 passed (425 browser tests, 94 BDD scenarios) in 4.7 min |
+| the five changed browser files, `--repeat-each=6` | not run | 384 of 384 passed |
+| `npm run lint`, `npm run typecheck` | clean | clean |
+| Rules broken by hand, one at a time, in copies | 7 of 7 noticed | 24 of 24 noticed (13 on the server, 11 on the pages); unchanged copies passed |
+
+The tests for the attacker's findings were written first: all 11 failed on `b0e9521`.
+
+CI on `b0e9521`: the vetting check stopped the main checks, as it should, because no review was on record.
+
 ## 2026-12-30: a second review by three agents, on the new permission and privacy rules
 
 Branch `close-gaps`, on top of `7342edd`. Windows 11, Python 3.14.7, Node 24.19, Playwright 1.66.1. What the reviewers found

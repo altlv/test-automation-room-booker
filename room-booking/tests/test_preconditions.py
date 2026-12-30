@@ -32,6 +32,7 @@ BLOCKED = {
     'outside-opening-hours': (lambda fran: None, SLOT | {'start': '06:00', 'end': '07:00'}, 'OUTSIDE_OPENING_HOURS'),
     'closure': (lambda fran: ok(fran.post('/buildings/B-HQ/closures', params={'confirm': 'true'}, json={'name': 'Fire drill', **SLOT})), SLOT, 'BUILDING_CLOSED'),
     'past': (lambda fran: None, {'date': MONDAY, 'start': '07:00', 'end': '08:00'}, 'BOOKING_IN_PAST'),
+    'too-long': (patch_room(policies={'maxDurationMinutes': 30}), SLOT, 'DURATION_TOO_LONG'),
     'maintenance': (lambda fran: ok(fran.post(f'/rooms/{ROOM}/maintenance', params={'cancelOverlapping': 'true'}, json={'reason': 'Paint', **SLOT})), SLOT, 'BOOKING_CONFLICT'),
     'booked': (lambda fran: ok(fran.post('/bookings', json=booking(**SLOT, requestKey='taken'))), SLOT, 'BOOKING_CONFLICT'),
 }
@@ -109,8 +110,8 @@ def test_srch07_find_a_time_never_proposes_it(ada, fran, reason, block, slot, co
     assert not [s for s in found if s['start'] < slot['end'] and s['end'] > slot['start']]
 
 
-# Not past: the day view shows the whole day; booking an earlier hour is refused (first test).
-@pytest.mark.parametrize('reason, block, slot, code', [c for c in CASES if c.id != 'past'])
+# Not past: the day view shows the whole day; booking an earlier hour is refused (first test). Not too long: a shorter one fits.
+@pytest.mark.parametrize('reason, block, slot, code', [c for c in CASES if c.id not in ('past', 'too-long')])
 def test_cal01_the_day_view_does_not_show_it_as_free(fran, reason, block, slot, code):
     block(fran)
     free = ok(fran.get(f'/rooms/{ROOM}/schedule', params={'date': slot['date']}))['free']

@@ -50,6 +50,29 @@ wrote the code. For risky changes a person still reads the change and decides.
 
 ## Records
 
+### 2026-12-31: no room is limited to roles, and who gets which room
+
+| # | Evidence |
+| --- | --- |
+| 1 | ROOM-07 and BR-26 were changed first; the owner decided it on 2026-12-31 ([question 11](REQUIREMENTS.md#9-open-questions)). The sentences written with the fixes (BR-18, BR-19, BR-26, SRCH-02, REC-02) still need the owner |
+| 2 | `test_approval_everywhere.py`, `test_room_access_review.py`, `approval-rooms.spec.ts`, `room-access-review.spec.ts`, `approval.feature`: each name says the requirement |
+| 3 | 31 rules broken one at a time in copies, all noticed: 7 for the change itself, 8 for the gaps the test sceptic found, 16 for the fixes ([RESULTS.md](e2e/RESULTS.md)) |
+| 4 | `approval-rooms.spec.ts` and `room-access-review.spec.ts` ask the server after every click |
+| 5 | Offers made and run out are in the audit log now (E-74); no operation was added, so the grid in `test_permissions.py` is unchanged |
+| 6 | Not done: CI has not run on this version yet |
+| 7 | `git revert` of one commit. `SCHEMA_VERSION` changed from 9 to 10, so the data needs a reset, both for this version and for going back |
+| 8 | Not done: a person's review. The reviewers did not check German, phone width, simultaneous requests, or data from an older version (it needs a reset) |
+| 9 | 10 defects in the app, all older than this change, and 7 gaps in the tests: [EXPLORATORY.md](EXPLORATORY.md) E-67 to E-76, and the table below |
+
+**The three reviewers** worked from `b0e9521`. No weak spot was left in for them this time. None of them found a role limit that had
+survived, and all said that the "available for booking" switch works.
+
+| Reviewer | Found | Outcome |
+| --- | --- | --- |
+| Requirements | 4 findings, 3 unclear points | 3 confirmed and fixed (E-75, E-76); the fourth follows BR-18 as written and is question 16. Unclear points: question 18, and admins' own requests wait too, which is BR-18 |
+| Attacker | 8 findings, 4 unclear points | All 8 repeated as failing tests and fixed (E-67 to E-74). Unclear points: questions 16 and 17; growing an approved booking stays as BR-18 says; offers that run out are logged with E-74 |
+| Test sceptic | 7 gaps, 2 titles that promise too much, 2 unclear points | All 7 closed, and the suspected gap for a changed series; the app was right in each |
+
 ### 2026-12-30: who may book for others, private titles in the audit log, and the gaps of the fifth random sample
 
 | # | Evidence |

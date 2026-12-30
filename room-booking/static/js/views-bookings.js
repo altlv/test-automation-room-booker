@@ -1,5 +1,5 @@
 // My bookings (CAL-04), approvals (BR-18), waitlist (BR-22) and the notification inbox (NOTIF-03).
-import { $, countText, dateInput, dateLabel, readDate, api, can, esc, formatDay, formatStamp, openForm, roomById, showError, state, statusBadge, t, toast } from './core.js';
+import { closeDialog, $, countText, dateInput, dateLabel, readDate, api, can, esc, formatDay, formatStamp, openForm, roomById, showError, state, statusBadge, t, toast } from './core.js';
 import { MAX_LENGTH } from './match.js';
 import { bookingWhen, openCancelDialog, openEditDialog, openHistoryDialog } from './booking-dialog.js';
 
@@ -205,7 +205,7 @@ export async function renderApprovals(main) {
     <tbody id="approval-rows"></tbody></table><p class="muted" id="approvals-empty" hidden data-testid="approvals-empty">${esc(t('approvals.none'))}</p>`;
   const reload = async () => {
     const { data } = await api('GET', '/bookings?status=pending&limit=200');
-    $('#approval-rows').innerHTML = data.bookings.map((b) => `<tr data-testid="approval-row" data-booking-id="${esc(b.id)}">
+    $('#approval-rows').innerHTML = data.bookings.map((b) => `<tr data-testid="approval-row" data-booking-id="${esc(b.id)}" data-version="${b.version}">
       <td data-label="${esc(t('when'))}">${esc(bookingWhen(b))}</td><td data-label="${esc(t('room'))}">${esc(b.roomName)}</td>
       <td data-label="${esc(t('booking.title'))}">${esc(b.title ?? t('private'))}</td><td data-label="${esc(t('booking.organizer'))}">${esc(b.organizerAlias)}<br><span class="muted">${esc(t('booking.bookedBy', { name: b.createdByName }))}</span></td>
       <td data-label="${esc(t('booking.people'))}">${b.attendeeCount}</td>
@@ -214,16 +214,30 @@ export async function renderApprovals(main) {
     $('#approvals-empty').hidden = data.bookings.length > 0;
     $('#approvals-count').textContent = countText(data.bookings.length, data.total, data.total);    // of all that wait
   };
+  // The request as it is now, with the message above it.
+  const changedMeanwhile = async (error) => { await reload(); showError('#approvals-error', error); };
   $('#approval-rows').addEventListener('click', async (event) => {
     const { approve, reject } = event.target.dataset;
+    if (!approve && !reject) return;
+    const seen = { 'If-Match': `"${event.target.closest('tr').dataset.version}"` };      // BR-19: decide on what this row shows
+    showError('#approvals-error');
     try {
-      if (approve) { await api('POST', `/bookings/${encodeURIComponent(approve)}/approve`); toast(t('approved')); reload(); }
+      if (approve) { await api('POST', `/bookings/${encodeURIComponent(approve)}/approve`, undefined, seen); toast(t('approved')); reload(); }
       if (reject) {
         openForm({ title: t('reject'), testid: 'reject-dialog', submitLabel: t('reject'),
           fields: [{ name: 'reason', label: t('cancel.reason'), type: 'textarea', required: true, testid: 'reject-reason' }],
-          onSubmit: async ({ reason }) => { await api('POST', `/bookings/${encodeURIComponent(reject)}/reject`, { reason }); toast(t('rejected')); reload(); } });
+          onSubmit: async ({ reason }) => {
+            try { await api('POST', `/bookings/${encodeURIComponent(reject)}/reject`, { reason }, seen); toast(t('rejected')); reload(); } catch (error) {
+              if (error.status !== 412) throw error;
+              closeDialog();
+              await changedMeanwhile(error);
+              return true;
+            }
+          } });
       }
-    } catch (error) { showError('#approvals-error', error); }
+    } catch (error) {
+      if (error.status === 412) await changedMeanwhile(error); else showError('#approvals-error', error);
+    }
   });
   try { await reload(); } catch (error) { showError('#approvals-error', error); }
 }
@@ -252,7 +266,7 @@ export async function renderWaitlist(main) {
             { name: 'attendeeCount', label: t('booking.people'), type: 'number', value: 1, min: 1, testid: 'claim-people' }],
           onSubmit: async (values) => {
             const { data } = await api('POST', `/waitlist/${encodeURIComponent(claim)}/claim`, { ...values, requestKey: `claim-${claim}` });
-            toast(t('booking.created', { room: data.roomName, start: data.start, end: data.end }));
+            toast(t(data.status === 'pending' ? 'booking.createdPending' : 'booking.created', { room: data.roomName, start: data.start, end: data.end }));
             reload();
           } });
       }

@@ -94,6 +94,11 @@ def closure_on(connection, building_id, day, start=None, end=None):
     return None
 
 
+def maintenance_on(connection, room, day, start, end):
+    return connection.execute('SELECT id, start_min, end_min FROM maintenance WHERE room_id = ? AND date = ? AND active = 1 '
+                              'AND start_min < ? AND end_min > ? ORDER BY start_min LIMIT 1', (room['id'], day, end, start)).fetchone()
+
+
 def clash(connection, room, day, start, end, ignore_id=None):
     """First booking (respecting the room's cleaning buffer, BR-20) or maintenance block overlapping the slot."""
     buffer = room['buffer_min'] or 0
@@ -103,8 +108,7 @@ def clash(connection, room, day, start, end, ignore_id=None):
         (room['id'], day, end + buffer, buffer, start, ignore_id)).fetchone()
     if row is not None:
         return {'conflictType': 'booking', 'conflictingBookingId': row['id'], 'start': to_text(row['start_min']), 'end': to_text(row['end_min'])}
-    row = connection.execute('SELECT id, start_min, end_min FROM maintenance WHERE room_id = ? AND date = ? AND active = 1 '
-                             'AND start_min < ? AND end_min > ? ORDER BY start_min LIMIT 1', (room['id'], day, end, start)).fetchone()
+    row = maintenance_on(connection, room, day, start, end)
     if row is not None:
         return {'conflictType': 'maintenance', 'maintenanceId': row['id'], 'start': to_text(row['start_min']), 'end': to_text(row['end_min'])}
     return None
@@ -112,11 +116,11 @@ def clash(connection, room, day, start, end, ignore_id=None):
 
 # Every reason slot_problem can give. tests/test_preconditions.py tries each one against every way of getting a booking,
 # and fails when a reason is added here without a row there.
-REASONS = ('inactive', 'outside-dates', 'not-bookable', 'closed-day', 'outside-opening-hours', 'closure', 'past', 'maintenance', 'booked')
+REASONS = ('inactive', 'outside-dates', 'not-bookable', 'closed-day', 'outside-opening-hours', 'closure', 'past', 'too-long', 'maintenance', 'booked')
 
 
-def slot_problem(connection, room, day, start, end, now_local, ignore_id=None):
-    """Why a room cannot be used for a slot (None when it can), without format or attendee checks."""
+def slot_problem(connection, room, day, start, end, now_local, most):
+    """Why a room cannot be used for a slot (None when it can), without format or attendee checks. `most`: see longest()."""
     closed = room_closed(room, day)
     if closed:
         return closed
@@ -129,7 +133,9 @@ def slot_problem(connection, room, day, start, end, now_local, ignore_id=None):
         return 'closure'
     if local_dt(day, start) <= now_local:
         return 'past'
-    found = clash(connection, room, day.isoformat(), start, end, ignore_id)
+    if end - start > most:
+        return 'too-long'
+    found = clash(connection, room, day.isoformat(), start, end)
     return None if found is None else 'maintenance' if found['conflictType'] == 'maintenance' else 'booked'
 
 
@@ -254,7 +260,7 @@ class RoomService:
             for row in rows:
                 room = room_json(row, self.settings)
                 if window:
-                    problem = slot_problem(connection, row, *window, self.settings.clock.local(row['time_zone']))
+                    problem = slot_problem(connection, row, *window, self.settings.clock.local(row['time_zone']), longest(row, self.settings))
                     room['available'] = problem is None
                     room['unavailableReason'] = problem
                     if only_available and problem:
@@ -274,12 +280,12 @@ class RoomService:
         rows, _ = self._filtered_rooms(connection, actor, building_id, floor, min_capacity, ','.join(wanted_eq), accessibility, room_ids=named)
         for row in rows:
             hours = opening(row, day)
-            if hours is None:
+            if hours is None or length > longest(row, self.settings):
                 continue
             now_local = self.settings.clock.local(row['time_zone'])
             for step in range(15, 24 * 60, 15):
                 hit = next((c for c in (start + step, start - step)   # later first on a tie
-                            if slot_problem(connection, row, day, c, c + length, now_local) is None), None)
+                            if slot_problem(connection, row, day, c, c + length, now_local, length) is None), None)
                 if hit is not None:
                     found.append((step, {'type': 'other-time', 'roomId': row['id'], 'roomName': row['name'],
                                          'date': day.isoformat(), 'start': to_text(hit), 'end': to_text(hit + length)}))
@@ -292,7 +298,7 @@ class RoomService:
             others, _ = self._filtered_rooms(connection, actor, building_id, floor, min_capacity, None, accessibility, room_ids=named)
             for row in others:
                 missing = wanted_eq - set(json.loads(row['equipment']))
-                if len(missing) == 1 and slot_problem(connection, row, day, start, end, self.settings.clock.local(row['time_zone'])) is None:
+                if len(missing) == 1 and slot_problem(connection, row, day, start, end, self.settings.clock.local(row['time_zone']), longest(row, self.settings)) is None:
                     result.append({'type': 'missing-feature', 'roomId': row['id'], 'roomName': row['name'], 'date': day.isoformat(),
                                    'start': to_text(start), 'end': to_text(end), 'missing': sorted(missing)[0]})
                     if len(result) == 3:
@@ -321,7 +327,7 @@ class RoomService:
                         continue
                     now_local = self.settings.clock.local(row['time_zone'])
                     for start in range(hours[0], hours[1] - duration + 1, 15):
-                        if slot_problem(connection, row, day, start, start + duration, now_local) is None:
+                        if slot_problem(connection, row, day, start, start + duration, now_local, duration) is None:
                             found.append((start, row['capacity'], row['id'], row['name']))
                 for start, _, room_id, name in sorted(found)[:10 - len(slots)]:
                     slots.append({'roomId': room_id, 'roomName': name, 'date': day.isoformat(),
@@ -484,9 +490,10 @@ class RoomService:
             before = room_json(row, self.settings)
             current = dict(before)
             current['policies'] = dict(before['policies'])
-            if row['max_duration_min'] is None:
-                current['policies'].pop('maxDurationMinutes')
+            current['policies'].pop('maxDurationMinutes')
             values = self._room_values(payload, current)
+            if 'maxDurationMinutes' not in (payload.get('policies') or {}):
+                values['max_duration_min'] = row['max_duration_min']          # its own limit, also while the general one is shorter
             if values['floor'] != row['floor']:
                 self._require_floor(connection, row['building_id'], values['floor'])
             if values['capacity'] < row['capacity']:

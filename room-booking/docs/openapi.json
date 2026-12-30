@@ -4074,6 +4074,22 @@
               "type": "string",
               "title": "Booking Id"
             }
+          },
+          {
+            "name": "if-match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
+            }
           }
         ],
         "responses": {
@@ -4115,6 +4131,22 @@
             "schema": {
               "type": "string",
               "title": "Booking Id"
+            }
+          },
+          {
+            "name": "if-match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
             }
           }
         ],
@@ -6542,6 +6574,8 @@
                                 "WAITLIST_CLOSED",
                                 "WAITLIST_JOINED",
                                 "WAITLIST_LEFT",
+                                "WAITLIST_OFFERED",
+                                "WAITLIST_OFFER_EXPIRED",
                                 "WAITLIST_OFFER_WITHDRAWN",
                                 "WAITLIST_UPDATED"
                               ]
@@ -7652,6 +7686,7 @@
                   "outside-opening-hours",
                   "closure",
                   "past",
+                  "too-long",
                   "maintenance",
                   "booked"
                 ]
@@ -8634,6 +8669,8 @@
               "WAITLIST_CLOSED",
               "WAITLIST_JOINED",
               "WAITLIST_LEFT",
+              "WAITLIST_OFFERED",
+              "WAITLIST_OFFER_EXPIRED",
               "WAITLIST_OFFER_WITHDRAWN",
               "WAITLIST_UPDATED"
             ]

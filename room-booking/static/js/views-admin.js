@@ -148,6 +148,15 @@ function policyText(p) {
     p.maxDurationMinutes !== state.config.rules.maxDurationMinutes ? t('admin.maxDuration', { m: durationText(p.maxDurationMinutes) }) : ''].filter(Boolean).join(' · ');
 }
 
+// Only what the form changed is sent, so saving a note cannot undo what someone else changed while the form was open.
+function changedOnly(body, opened) {
+  const same = (a, b) => JSON.stringify(Array.isArray(a) ? [...a].sort() : a ?? null) === JSON.stringify(Array.isArray(b) ? [...b].sort() : b ?? null);
+  const pick = (now, then) => Object.fromEntries(Object.entries(now).filter(([k, v]) => !same(v, then[k])));
+  const { policies, ...rest } = body;
+  const changed = pick(policies, opened.policies);
+  return { ...pick(rest, opened), ...(Object.keys(changed).length ? { policies: changed } : {}) };
+}
+
 function roomForm(room, floorList) {
   const longest = state.config.rules.maxDurationMinutes;
   const floorsOf = (building) => floorList.filter((f) => f.buildingId === building).map((f) => [String(f.id), `${f.id} · ${f.name}`]);
@@ -175,7 +184,8 @@ function roomForm(room, floorList) {
     const body = { name: values.name, floor: Number(values.floor), activeFrom: values.activeFrom || null, activeTo: values.activeTo || null, bookable: values.bookable, capacity: values.capacity, sizeM2: values.sizeM2, notes: values.notes, equipment: values.equipment, accessibility: values.accessibility,
       policies: { requiresApproval: values.requiresApproval, checkInRequired: values.checkInRequired, bufferMinutes: values.bufferMinutes, maxDurationMinutes: Number(values.maxDurationMinutes) } };
     if (room) {
-      try { await api('PATCH', `/rooms/${encodeURIComponent(room.id)}?${new URLSearchParams(agreed)}`, body); } catch (error) {
+      const changes = changedOnly(body, room);
+      try { if (Object.keys(changes).length) await api('PATCH', `/rooms/${encodeURIComponent(room.id)}?${new URLSearchParams(agreed)}`, changes); } catch (error) {
         if (error.code === 'CAPACITY_BELOW_BOOKINGS' && await confirmDialog(error.message, t('admin.proceed'), 'capacity-confirm')) return submit(values, { ...agreed, confirm: true });
         if (error.code === 'BOOKINGS_OUTSIDE_DATES') {      // ROOM-10: which bookings, before anything is cancelled
           const list = error.details.map((b) => `${formatDay(b.date)} ${b.start}–${b.end}`).join(', ');

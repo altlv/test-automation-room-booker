@@ -8,10 +8,10 @@ from . import audit
 from .config import DEFAULT_TZ
 from .db import new_id
 from .errors import AppError, conflict, forbidden, not_found, rule, unknown_fields, validation
-from .model import load_actor
+from .model import SYSTEM, load_actor
 from .notifications import notify
 from .paging import page
-from .rooms import dates_text, room_closed, room_row, slot_problem
+from .rooms import BLOCKING, dates_text, maintenance_on, room_closed, room_row
 from .timeutil import iso_utc, local_dt, parse_date, parse_time, to_text
 
 OFFER_MINUTES = 30
@@ -44,23 +44,39 @@ def office_time(iso):
     return datetime.fromisoformat(iso).astimezone(ZoneInfo(DEFAULT_TZ)).strftime('%H:%M')
 
 
+def can_book(connection, settings, room, entry):
+    """BR-26: could the person who waits book this slot now? The booking rules decide, the person's own limits included."""
+    from .bookings import BookingService
+    person = connection.execute('SELECT * FROM users WHERE id = ?', (entry['user_id'],)).fetchone()
+    try:
+        BookingService(None, settings)._check(connection, load_actor(connection, person['id']), room, person, entry['date'],
+                                              to_text(entry['start_min']), to_text(entry['end_min']), 1, [])
+    except AppError:
+        return False
+    return True
+
+
+def set_offer(connection, settings, entry_id, status, until, action):
+    """An offer made or run out, with its line in the audit log (AUD-01)."""
+    before = entry_json(load_entry(connection, entry_id))
+    connection.execute('UPDATE waitlist SET status = ?, offered_until = ? WHERE id = ?', (status, until, entry_id))
+    audit.record(connection, settings, SYSTEM, action, 'waitlist', entry_id, before, entry_json(load_entry(connection, entry_id)))
+
+
 def offer_free_slots(connection, settings, room_id, day):
-    """Offer each newly free waitlisted slot of this room and day to the first person in line for it. Only a slot that can
-    really be booked is offered: not while the room or the building is closed, and not once it has started."""
+    """Offer each newly free waitlisted slot of this room and day to the first person in line who can book it now."""
     room = room_row(connection, room_id)
     now = settings.clock.now()
     offered = []
     waiting = connection.execute("SELECT * FROM waitlist WHERE room_id = ? AND date = ? AND status = 'waiting' ORDER BY seq",
                                  (room_id, day)).fetchall()
     for entry in waiting:
-        if slot_problem(connection, room, parse_date(day), entry['start_min'], entry['end_min'], settings.clock.local(room['time_zone'])):
-            continue
         open_offer = connection.execute("SELECT 1 FROM waitlist WHERE room_id = ? AND date = ? AND status = 'offered' "
                                         "AND start_min < ? AND end_min > ?", (room_id, day, entry['end_min'], entry['start_min'])).fetchone()
-        if open_offer:
+        if open_offer or not can_book(connection, settings, room, entry):
             continue
         until = iso_utc(now + timedelta(minutes=OFFER_MINUTES))
-        connection.execute("UPDATE waitlist SET status = 'offered', offered_until = ? WHERE id = ?", (until, entry['id']))
+        set_offer(connection, settings, entry['id'], 'offered', until, 'WAITLIST_OFFERED')
         notify(connection, settings, [entry['user_id']], 'WAITLIST_OFFER', None, f"{room['name']} is free",
                f"{room['name']} on {day} {to_text(entry['start_min'])}-{to_text(entry['end_min'])} is free. Claim it in your waitlist "
                f"before {office_time(until)}.", mandatory=True)                       # VIEW-10, NOTIF-06
@@ -94,7 +110,7 @@ def settle_waitlist(connection, settings, actor, room):
 
 
 def close_for_user(connection, settings, actor, user):
-    """AUTH-06: someone who can no longer sign in cannot claim an offer, so the next in line gets it."""
+    """AUTH-06, AUTH-09: who can no longer sign in, or became an auditor, cannot claim an offer, so the next in line gets it."""
     rows = connection.execute(ENTRY_SQL + " WHERE w.user_id = ? AND w.status IN ('waiting','offered') ORDER BY w.seq", (user['id'],)).fetchall()
     for row in rows:
         connection.execute("UPDATE waitlist SET status = 'left', offered_until = NULL WHERE id = ?", (row['id'],))
@@ -107,7 +123,7 @@ def expire_offers(connection, settings):
     now = iso_utc(settings.clock.now())
     expired = connection.execute("SELECT * FROM waitlist WHERE status = 'offered' AND offered_until < ?", (now,)).fetchall()
     for entry in expired:
-        connection.execute("UPDATE waitlist SET status = 'expired' WHERE id = ?", (entry['id'],))
+        set_offer(connection, settings, entry['id'], 'expired', entry['offered_until'], 'WAITLIST_OFFER_EXPIRED')
     for room_id, day in {(e['room_id'], e['date']) for e in expired}:
         offer_free_slots(connection, settings, room_id, day)
     return [e['id'] for e in expired]
@@ -142,10 +158,14 @@ class WaitlistService:
         except AppError as exc:
             taken = exc.details[0] if exc.code == 'BOOKING_CONFLICT' else {}
             if taken.get('conflictType') == 'booking':
-                own = connection.execute('SELECT 1 FROM bookings WHERE id = ? AND organizer_id = ? AND start_min <= ? AND end_min >= ?',
-                                         (taken['conflictingBookingId'], contact, start, end)).fetchone()
+                # The first clash is a booking; another part of the slot may still be the person's own, or under maintenance.
+                own = connection.execute(f'SELECT id FROM bookings WHERE room_id = ? AND date = ? AND status IN {BLOCKING} AND organizer_id = ? '
+                                         'AND start_min < ? AND end_min > ?', (room['id'], day, contact, end, start)).fetchone()
                 if own:
-                    raise conflict('ALREADY_YOURS', f"This person already has {room['name']} then", [{'bookingId': taken['conflictingBookingId']}]) from None
+                    raise conflict('ALREADY_YOURS', f"This person already has {room['name']} then", [{'bookingId': own['id']}]) from None
+                if maintenance_on(connection, room, day, start, end):
+                    raise rule('SLOT_NOT_BOOKABLE', f"There is no waitlist for this time: {room['name']} is under maintenance for part of it",
+                               [{'reason': 'BOOKING_CONFLICT'}]) from None
                 return day, start, end
             if exc.status == 400:
                 raise

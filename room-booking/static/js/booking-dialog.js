@@ -62,7 +62,9 @@ export function openBookingDialog({ roomId, date, start, end, people = 1, onDone
         const recurrence = values.repeat === 'daily' ? { frequency: 'daily', count: values.count }
           : { frequency: 'weekly', weekdays: [(weekday(values.date) + 6) % 7], count: values.count };
         const { data } = await api('POST', '/series', { ...body, recurrence, mode: values.mode });
-        toast(t('booking.seriesCreated', { n: data.bookings.length, skipped: data.skipped.length }));
+        const waiting = data.bookings.some((b) => b.status === 'pending');
+        const skipped = data.skipped.length ? ` ${t('booking.seriesSkipped', { dates: data.skipped.map((s) => `${formatDay(s.date)} (${s.message})`).join(', ') })}` : '';
+        toast(t(waiting ? 'booking.seriesRequested' : 'booking.seriesCreated', { n: data.bookings.length }) + skipped);
       }
       if (onDone) onDone();
     },
@@ -114,12 +116,13 @@ export async function openEditDialog(bookingId, onDone, notice = '') {
         if (scope && scope !== 'one') {            // only what was changed here, so each date keeps what is its own
           const changes = Object.fromEntries(Object.entries(values).filter(([k, v]) => asText(v) !== asText(was[k])));
           const { data } = await api('PATCH', seriesUrl(booking, scope), changes);
-          toast(t('series.saved', { n: data.bookings.length }));
+          toast(t(data.bookings.some((b) => b.status === 'pending') ? 'series.savedPending' : 'series.saved', { n: data.bookings.length }));
           if (onDone) onDone();
           return;
         }
         const { data } = await api('PATCH', `/bookings/${encodeURIComponent(bookingId)}`, values, { 'If-Match': `"${booking.version}"` });
-        toast(t('edit.saved', { room: data.roomName, date: formatDay(data.date), start: data.start, end: data.end }));
+        const again = data.status === 'pending' && booking.status === 'active';        // BR-18: the change needs a new decision
+        toast(t(again ? 'edit.savedPending' : 'edit.saved', { room: data.roomName, date: formatDay(data.date), start: data.start, end: data.end }));
         if (onDone) onDone();
       } catch (error) {
         if (error.code === 'PRECONDITION_FAILED') {        // BR-19: someone else changed it; show the fresh version

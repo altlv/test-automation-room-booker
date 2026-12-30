@@ -53,6 +53,7 @@ The one question most features share. `slot_problem` in `booking/rooms.py` answe
 | `outside-opening-hours` | Before opening or after closing | BR-07 |
 | `closure` | A holiday or partial closure | CLOS-02 |
 | `past` | The time has started or gone | BR-09 |
+| `too-long` | Longer than the room, or the office, allows | ROOM-07, CONF-01 |
 | `maintenance` | A maintenance block | ROOM-06 |
 | `booked` | Someone else has it: the only reason that has a waitlist | BR-10, BR-26 |
 
