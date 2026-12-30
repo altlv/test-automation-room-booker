@@ -85,7 +85,7 @@ class SeriesService:
                     raise conflict('IDEMPOTENCY_KEY_REUSED', 'This requestKey was already used for a different series')
                 return self._result(connection, actor, existing, []), False
             series_id = new_id(connection, 'SR', self.settings)
-            organizer = payload.get('organizerId') or actor.id
+            organizer = self.bookings._organizer(connection, actor, payload.get('organizerId'))['id']
             connection.execute('INSERT INTO series VALUES (?,?,?,?,?,?,?,?)',
                                (series_id, organizer, actor.id, key, fingerprint,
                                 json.dumps(recurrence | {'start': payload.get('start'), 'end': payload.get('end')}), mode,
@@ -104,7 +104,7 @@ class SeriesService:
                                skipped)
             row = connection.execute('SELECT * FROM series WHERE id = ?', (series_id,)).fetchone()
             audit.record(connection, self.settings, actor, 'SERIES_CREATED', 'series', series_id, None,
-                         {'occurrences': [b['id'] for b in created], 'skipped': skipped})
+                         {'organizerId': organizer, 'occurrences': [b['id'] for b in created], 'skipped': skipped})
             return self._result(connection, actor, row, skipped), True
 
     def _result(self, connection, actor, row, skipped):

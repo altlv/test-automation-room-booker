@@ -25,7 +25,7 @@ SUPPORT_STATUS = {'enum': ['open', 'answered', 'closed']}
 TOPIC = {'enum': ['BOOKING', 'ROOM', 'ACCOUNT', 'OTHER']}
 NOTIFICATION_TYPE = {'enum': ['BOOKING_CREATED', 'BOOKING_CHANGED', 'BOOKING_CANCELLED', 'BOOKING_APPROVED', 'BOOKING_REJECTED',
                               'BOOKING_PENDING', 'BOOKING_RELEASED', 'BOOKING_REMINDER', 'WAITLIST_OFFER', 'WAITLIST_CHANGED', 'SUPPORT_NEW',
-                              'SUPPORT_REPLY', 'PERMISSIONS_CHANGED', 'PASSWORD_RESET']}
+                              'SUPPORT_REPLY', 'PERMISSIONS_CHANGED', 'PASSWORD_RESET', 'DELEGATION_CHANGED']}
 
 
 def null(schema):
@@ -171,7 +171,7 @@ RESPONSES = {
     ('get', '/api/v1/me/calendar-feed'): {200: obj({'feedUrl': {'type': 'string', 'pattern': r'^/calendar/[^/]+\.ics$'}})},
     ('post', '/api/v1/me/calendar-feed'): {200: obj({'feedUrl': {'type': 'string', 'pattern': r'^/calendar/[^/]+\.ics$'}})},
     ('get', '/api/v1/me/waitlist'): {200: obj({'entries': arr(ref('WaitlistEntry'))})},
-    ('get', '/api/v1/users/directory'): {200: obj({'users': arr(ref('UserRef'))})},
+    ('get', '/api/v1/users/directory'): {200: obj({'users': arr(obj({'id': STR, 'username': STR, 'displayName': STR}, {'canBook': BOOL}))})},
     ('get', '/api/v1/users'): {200: page('users', ref('User'))},
     ('post', '/api/v1/users'): {201: ref('User')},
     ('patch', '/api/v1/users/{user_id}'): {200: ref('UserUpdate')},

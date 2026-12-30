@@ -8,6 +8,7 @@ It fails (exit 1) when a doc
   - cites a requirement ID (VIEW-15, SEC-A06, ...) that REQUIREMENTS.md does not define;
   - leaves a reason a slot cannot be booked out of FEATURE-MAP.md, or a folder or file out of the README's structure;
   - has a feedback row (FEEDBACK.md) without a status, or a product row that is Done without a requirement and a test;
+  - has a vetting record (VETTING.md) that leaves out one of the nine lines, or gives no evidence for it;
   - names a planted defect, on a line about planted defects, that e2e/scripts/defects.mjs (or, for the API
     contract, scripts/contract_negative_controls.py) does not have.
 It also checks the totals the docs state against what the code holds (planted defects, browser and BDD test counts
@@ -23,7 +24,7 @@ from pathlib import Path
 APP = Path(__file__).resolve().parent.parent          # room-booking/
 REPO = APP.parent
 DOCS = [APP / name for name in ('README.md', 'REQUIREMENTS.md', 'TEST-STRATEGY.md', 'EXPLORATORY.md', 'TOUR.md',
-                                'TESTING-GUIDE.md', 'EXERCISES.md', 'SOLUTIONS.md', 'ARCHITECTURE.md', 'FEATURE-MAP.md', 'FEEDBACK.md', 'e2e/RESULTS.md',
+                                'TESTING-GUIDE.md', 'EXERCISES.md', 'SOLUTIONS.md', 'ARCHITECTURE.md', 'FEATURE-MAP.md', 'FEEDBACK.md', 'VETTING.md', 'e2e/RESULTS.md',
                                 'e2e/RESULTS-ARCHIVE.md')] + \
        [REPO / name for name in ('README.md', 'SECURITY.md', 'tools/README.md', 'docs/README.md')]
 
@@ -59,6 +60,19 @@ def feedback(defined: set[str], spec_files: set[str]) -> list[str]:
         if len(cells) == 5 and cells[-1] == 'Done' and not (named and set(REQ_ID.findall(cells[2])) & defined):
             problems.append(f'FEEDBACK.md: row {cells[0]} is Done without a requirement and a test')
     return problems
+
+
+def vetting(text: str) -> list[str]:
+    """Every record answers all nine questions, each with something a reader can follow, or says why it was not done."""
+    problems = []
+    records = re.split(r'^### ', text.split('\n## Records')[1], flags=re.M)[1:]
+    for record in records:
+        title, rows = record.split('\n', 1)[0].strip(), dict(re.findall(r'^\| ([1-9]) \| ?(.*?) ?\|$', record, re.M))
+        for n in '123456789':
+            evidence = rows.get(n, '')
+            if not re.search(r'`[^`]+`|\]\([^)]+\)|Not done: \S|Not risky: \S', evidence):
+                problems.append(f'VETTING.md: record "{title}" has no evidence for question {n}')
+    return problems if records else ['VETTING.md: no records']
 
 
 def structure() -> list[str]:
@@ -144,7 +158,7 @@ def main() -> int:
             if n != len(defects):
                 problems.append(f'{name}: says {n} planted defects, defects.mjs has {len(defects)}')
 
-    problems += feature_map() + feedback(defined, spec_files) + structure() + facts(defined)
+    problems += vetting((APP / 'VETTING.md').read_text(encoding='utf-8')) + feature_map() + feedback(defined, spec_files) + structure() + facts(defined)
 
     for p in sorted(set(problems)):
         print(p)

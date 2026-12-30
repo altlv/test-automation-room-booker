@@ -1,0 +1,98 @@
+# Vetting: is this change good enough to rely on?
+
+[FEATURE-MAP.md](FEATURE-MAP.md) has eight questions to answer **before** building. This page has nine to answer
+**before relying on it**. They exist because one person, or one AI agent, often writes the requirement, the code and the
+tests: a misunderstanding then passes all three, and every test is green.
+
+## The checklist, for every change
+
+Copy the table into [Records](#records) and fill the last column. Evidence is a link, a test or a command with its result, not a
+tick. What was not done is written as "Not done: why". `scripts/check_docs.py` fails when a record leaves a line out or gives no
+evidence. It cannot tell whether the evidence is any good; that takes a reader.
+
+| # | Question | Good evidence |
+| --- | --- | --- |
+| 1 | Was the rule written down before the code, and who agreed to it? | the requirement, and the owner's decision or the open question |
+| 2 | Does each expected result come from the rule, not from what the app does? | tests that name their requirement |
+| 3 | Did each new test fail when the rule was broken on purpose? | what was broken, and how many were noticed |
+| 4 | Is each button and form checked for its **result**, not only that it appears? | a browser test that reads the stored data afterwards |
+| 5 | Is it clear who may do it, who is told, and what is logged? | the rows in `test_permissions.py` and `test_who_is_told.py` |
+| 6 | Did CI pass on exactly this version? | the run |
+| 7 | How is it undone, and does the data need a reset? | the command, and whether `SCHEMA_VERSION` changed |
+| 8 | What was not checked? | a list; "nothing" is hardly ever true |
+| 9 | If it is risky: what did the three reviewers find, and what came of it? | the table of findings; otherwise "Not risky: why" |
+
+## Three reviewers, for risky changes
+
+Risky means: permissions, sign-in, privacy, deleting, or the database. The files that decide those are listed in
+`scripts/vetting.py` (`RISKY`). When one of them changes, CI fails unless a new record says in line 9 what the reviewers found;
+"Not done" and "Not risky" do not count there. Before pushing: `python scripts/vetting.py check`. Three agents look at the change, each without the
+author's reasoning and without the others' results. They change nothing in the project, and every finding comes with steps to repeat it.
+
+| Reviewer | Is given | Is not given | Asks |
+| --- | --- | --- | --- |
+| **Requirements** | REQUIREMENTS.md and the running app | code, tests, notes | Does it do what was agreed, on the pages too? |
+| **Attacker** | the code and the running app | tests, notes | How do I get in, see too much, hide what I did, or break it? |
+| **Test sceptic** | the tests and REQUIREMENTS.md | the code | What could break without a test failing? |
+
+How to run it:
+
+1. **One area at a time**, such as "booking for someone else". "The whole app" gives shallow answers.
+2. `python scripts/vetting.py prepare --area "booking for someone else" --out ../../review` makes a **clean copy** for each, with only
+   its own material and a `BRIEF.md`, and runs two throwaway copies of the app until Ctrl+C. Give each agent its folder and nothing else.
+3. The brief asks for findings with steps, what was unclear, what was tried and held, and what was not checked. "Nothing found" is a valid answer.
+4. **Repeat every finding yourself**, best as a test that fails, before changing anything. Record the rejected ones as well.
+5. What the requirements do not settle goes to the owner ([section 9](REQUIREMENTS.md#9-open-questions)). The agents don't decide it, and neither does the code.
+6. Now and then, leave in a gap you know of and don't mention it. A reviewer that misses it needs a better brief.
+
+**What this is not:** an independent review. Agents of the same kind share blind spots, with each other and with an agent that
+wrote the code. For risky changes a person still reads the change and decides.
+
+## Records
+
+### 2026-12-30: who may book for others, private titles in the audit log, and the gaps of the fifth random sample
+
+| # | Evidence |
+| --- | --- |
+| 1 | AUTH-06, BR-17, CAL-01, CAL-03; decided by the owner in [questions 9, 10, 12, 13 and 14](REQUIREMENTS.md#9-open-questions) |
+| 2 | `test_measured_gaps_5.py`, `test_book_for_others.py`, `test_private_bookings.py`, `measured-gaps-5.spec.ts`, `private-bookings.spec.ts`: each name says the requirement |
+| 3 | 53 bugs put back or made by hand, all noticed; unchanged copies passed. Details in [RESULTS.md](e2e/RESULTS.md) |
+| 4 | `accounts.spec.ts` reads the stored assistants, `measured-gaps-5.spec.ts` the stored booking after rejecting |
+| 5 | An assistant who loses the role, and the person, are told: `test_book_for_others.py`. No operation was added |
+| 6 | CI on `b6ff2ae`: [main checks](https://github.com/altlv/test-automation-room-booker/actions/runs/52838426226) and [nightly set](https://github.com/altlv/test-automation-room-booker/actions/runs/52838430530), all green; only documents changed since |
+| 7 | `git revert` of one commit; `SCHEMA_VERSION` did not change. |
+| 8 | Not done: a person's review. The reviewers did not check German, phone width, the floor view, the WebMCP tools, a waitlist offer claimed by an assistant, or several assistants at once |
+| 9 | 4 defects in the app and 7 gaps in the tests: [EXPLORATORY.md](EXPLORATORY.md) E-62 to E-65, and the table below |
+
+**The three reviewers** worked from `783ead4`. A weak spot was left in for them, without telling: older data in which an employee may
+book for someone. **None of them found it** (E-66). It cannot be set up through the running app, and the brief did not ask about
+old data; it does now.
+
+| Reviewer | Found | Outcome |
+| --- | --- | --- |
+| Requirements | 4 findings, 3 unclear points | All 4 confirmed and fixed (E-62 to E-65); a wrong hint in the user form corrected; 2 points are in question 12, or allowed by the matrix |
+| Attacker | 1 finding, 1 suspicion | The same as E-63; that an admin keeps an assistant is allowed. The suspicion was not reproduced: every stored version has those fields |
+| Test sceptic | 7 gaps, 4 smaller points | All 7 closed; the app was right in each. One of the smaller points was a defect (E-65), the other 3 are tested now |
+
+### 2026-12-30: booking for someone else, and the gaps of the fourth random sample
+
+| # | Evidence |
+| --- | --- |
+| 1 | BR-14, BR-17, BR-18, AUTH-03 and REC-03 were there before. The new sentences of v3.6 were written with the fixes and still need the owner: [open questions 9 to 15](REQUIREMENTS.md#9-open-questions) |
+| 2 | `test_book_for_others.py`, `test_measured_gaps_4.py`, `book-for-others.spec.ts`, `measured-gaps-4.spec.ts`, `series-scope.spec.ts`, `booking-for-others.feature`: each name says the requirement |
+| 3 | Broken one at a time in copies: the 15 noticeable bugs of the sample on the server and 14 of its 17 on the pages are noticed (the other 3 make no difference to anyone); of 28 more, chosen by hand for the new rules, 26 (the other 2 change nothing either). Details in [RESULTS.md](e2e/RESULTS.md) |
+| 4 | `book-for-others.spec.ts` and `series-scope.spec.ts` read the stored bookings after every click |
+| 5 | Four new rows in `test_who_is_told.py`; no operation was added, so the grid in `test_permissions.py` is unchanged |
+| 6 | CI on `45ba4e5`: [main checks](https://github.com/altlv/test-automation-room-booker/actions/runs/52784890333) and [nightly set](https://github.com/altlv/test-automation-room-booker/actions/runs/52784896946), all green; only documents changed since |
+| 7 | `git revert` of one commit; `SCHEMA_VERSION` did not change, so the data stays usable |
+| 8 | Not done: a person's review. The reviewers did not check German, phone width, the WebMCP tools, an offer still open when a delegation ends, or two people editing at once |
+| 9 | 25 findings and suspicions, 11 defects fixed (E-51 to E-61): [EXPLORATORY.md](EXPLORATORY.md), and the table below |
+
+**The three reviewers** worked from version `cb967e7`. The gap left in for the test sceptic (no test noticed when the page
+dropped the chosen organizer) was its first finding.
+
+| Reviewer | Found | Outcome |
+| --- | --- | --- |
+| Requirements | 4 findings, 7 unclear points | All 4 confirmed and fixed (E-55, E-59, E-60, E-61); 1 unclear point fixed (E-56), 1 already found by the attacker (E-57), 5 to the owner |
+| Attacker | 10 findings, 1 suspicion | 7 confirmed and fixed (E-51 to E-55, E-57, E-58), the suspicion too (E-56); 3 true, but the rules do not settle them (questions 9 to 11) |
+| Test sceptic | 10 gaps, 6 weak tests | The gaps on the server and in the booking dialog are closed, and "Booked by" is tested on every page that lists bookings. The unclear points it listed are questions 9 to 14 |

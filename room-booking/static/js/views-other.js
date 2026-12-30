@@ -175,6 +175,16 @@ export async function renderSettings(main) {
   main.innerHTML = `
     <h2>${esc(t('settings.heading'))}</h2>
     <p class="error" role="alert" id="settings-error"></p>
+    <div id="settings-body"></div>`;
+  // Everything is drawn at once, when the answers are there (VIEW-18). Drawn earlier, the list of notifications arrived
+  // above the buttons and pushed them away under the mouse, so a click did nothing (E-50).
+  const body = main.querySelector('#settings-body');
+  let [prefs, tokens, feed] = [{ preferences: [] }, { tokens: [] }, null];
+  try {
+    [prefs, tokens, feed] = (await Promise.all([api('GET', '/me/notification-preferences'), api('GET', '/me/tokens'), api('GET', '/me/calendar-feed')])).map((r) => r.data);
+  } catch (error) { if (body.isConnected) showError('#settings-error', error); }
+  if (!body.isConnected) return;          // another page was opened meanwhile
+  body.innerHTML = `
     <section class="panel" aria-labelledby="prefs-h"><h3 id="prefs-h">${esc(t('settings.notifications'))}</h3><form id="prefs" data-testid="prefs-form"></form></section>
     <section class="panel" aria-labelledby="tokens-h"><h3 id="tokens-h">${esc(t('settings.tokens'))}</h3>
       <p class="muted">${esc(t('settings.tokensHelp'))}</p>
@@ -188,43 +198,35 @@ export async function renderSettings(main) {
       <p>${esc(registeredTools.length ? t('agent.on', { tools: registeredTools.join(', ') }) : t('agent.off'))}</p></section>
     <section class="panel" aria-labelledby="pw-h"><h3 id="pw-h">${esc(t('settings.password'))}</h3>
       <button type="button" id="change-pw" data-testid="change-password">${esc(t('settings.changePassword'))}</button></section>`;
-  // The buttons work from the moment they are visible (E-33). If one is used while the page still loads, the older answer
-  // that arrives afterwards must not replace the newer one.
-  let tokensShown = false;
-  let feedShown = false;
-  try {
-    $('#prefs').addEventListener('change', async (event) => {
-      try { await api('PUT', '/me/notification-preferences', { [event.target.name]: event.target.checked }); toast(t('saved')); } catch (error) { showError('#settings-error', error); }
-    });
-    const renderTokens = (list) => {
-      tokensShown = true;
-      $('#tokens').innerHTML = list.map((k) => `<li data-testid="token">${esc(k.name)} · ${esc(formatStamp(k.createdAt))} ${k.revokedAt ? `<span class="badge cancelled">${esc(t('settings.revoked'))}</span>`
-        : `<button type="button" class="danger" data-revoke="${esc(k.id)}" data-testid="revoke-token">${esc(t('settings.revoke'))}</button>`}</li>`).join('');
-    };
-    $('#tokens').addEventListener('click', async (event) => {
-      if (event.target.dataset.revoke) { await api('DELETE', `/me/tokens/${encodeURIComponent(event.target.dataset.revoke)}`); renderTokens((await api('GET', '/me/tokens')).data.tokens); }
-    });
-    $('#new-token').addEventListener('click', () => openForm({ title: t('settings.newToken'), testid: 'token-dialog', submitLabel: t('save'),
-      fields: [{ name: 'name', label: t('admin.name'), required: true, testid: 'token-name' }],
-      onSubmit: async ({ name }) => {
-        const { data } = await api('POST', '/me/tokens', { name });
-        const note = $('#token-once');
-        note.hidden = false;
-        note.textContent = t('settings.tokenOnce', { token: data.token });
-        renderTokens((await api('GET', '/me/tokens')).data.tokens);
-      } }));
-    const showFeed = (url) => { feedShown = true; $('#feed-url').textContent = `${location.origin}${url}`; };
-    $('#regen-feed').addEventListener('click', async () => { showFeed((await api('POST', '/me/calendar-feed')).data.feedUrl); toast(t('settings.regenerated')); });
-    $('#change-pw').addEventListener('click', () => openForm({ title: t('settings.changePassword'), testid: 'password-dialog', submitLabel: t('save'),
-      fields: [{ name: 'currentPassword', label: t('settings.current'), type: 'password', required: true, autocomplete: 'current-password', testid: 'pw-current' },
-        { name: 'newPassword', label: t('settings.new'), type: 'password', required: true, autocomplete: 'new-password', help: t('admin.passwordHelp'), testid: 'pw-new' }],
-      onSubmit: async (v) => { await api('POST', '/auth/password', v); toast(t('saved')); } }));
-    const [{ data: prefs }, { data: tokens }, { data: feed }] = await Promise.all([api('GET', '/me/notification-preferences'), api('GET', '/me/tokens'), api('GET', '/me/calendar-feed')]);
-    $('#prefs').innerHTML = prefs.preferences.map((p) => `<label class="check"><input type="checkbox" name="${esc(p.type)}" ${p.enabled ? 'checked' : ''} ${p.mandatory ? 'disabled' : ''}
-      data-testid="pref-${esc(p.type)}"> ${esc(t(`notif.${p.type}`))}${p.mandatory ? ` <span class="muted">(${esc(t('settings.mandatory'))})</span>` : ''}</label>`).join('');
-    if (!tokensShown) renderTokens(tokens.tokens);
-    if (!feedShown) showFeed(feed.feedUrl);
-  } catch (error) { showError('#settings-error', error); }
+  $('#prefs').addEventListener('change', async (event) => {
+    try { await api('PUT', '/me/notification-preferences', { [event.target.name]: event.target.checked }); toast(t('saved')); } catch (error) { showError('#settings-error', error); }
+  });
+  const renderTokens = (list) => {
+    $('#tokens').innerHTML = list.map((k) => `<li data-testid="token">${esc(k.name)} · ${esc(formatStamp(k.createdAt))} ${k.revokedAt ? `<span class="badge cancelled">${esc(t('settings.revoked'))}</span>`
+      : `<button type="button" class="danger" data-revoke="${esc(k.id)}" data-testid="revoke-token">${esc(t('settings.revoke'))}</button>`}</li>`).join('');
+  };
+  $('#tokens').addEventListener('click', async (event) => {
+    if (event.target.dataset.revoke) { await api('DELETE', `/me/tokens/${encodeURIComponent(event.target.dataset.revoke)}`); renderTokens((await api('GET', '/me/tokens')).data.tokens); }
+  });
+  $('#new-token').addEventListener('click', () => openForm({ title: t('settings.newToken'), testid: 'token-dialog', submitLabel: t('save'),
+    fields: [{ name: 'name', label: t('admin.name'), required: true, testid: 'token-name' }],
+    onSubmit: async ({ name }) => {
+      const { data } = await api('POST', '/me/tokens', { name });
+      const note = $('#token-once');
+      note.hidden = false;
+      note.textContent = t('settings.tokenOnce', { token: data.token });
+      renderTokens((await api('GET', '/me/tokens')).data.tokens);
+    } }));
+  const showFeed = (url) => { $('#feed-url').textContent = `${location.origin}${url}`; };
+  $('#regen-feed').addEventListener('click', async () => { showFeed((await api('POST', '/me/calendar-feed')).data.feedUrl); toast(t('settings.regenerated')); });
+  $('#change-pw').addEventListener('click', () => openForm({ title: t('settings.changePassword'), testid: 'password-dialog', submitLabel: t('save'),
+    fields: [{ name: 'currentPassword', label: t('settings.current'), type: 'password', required: true, autocomplete: 'current-password', testid: 'pw-current' },
+      { name: 'newPassword', label: t('settings.new'), type: 'password', required: true, autocomplete: 'new-password', help: t('admin.passwordHelp'), testid: 'pw-new' }],
+    onSubmit: async (v) => { await api('POST', '/auth/password', v); toast(t('saved')); } }));
+  $('#prefs').innerHTML = prefs.preferences.map((p) => `<label class="check"><input type="checkbox" name="${esc(p.type)}" ${p.enabled ? 'checked' : ''} ${p.mandatory ? 'disabled' : ''}
+    data-testid="pref-${esc(p.type)}"> ${esc(t(`notif.${p.type}`))}${p.mandatory ? ` <span class="muted">(${esc(t('settings.mandatory'))})</span>` : ''}</label>`).join('');
+  renderTokens(tokens.tokens);
+  if (feed) showFeed(feed.feedUrl);
 }
 
 // ---------- workshop seat desk ----------
@@ -234,6 +236,7 @@ export async function renderWorkshops(main) {
     <table class="list" data-testid="session-list"><caption class="sr-only">${esc(t('workshops.heading'))}</caption>
       <thead><tr><th scope="col">${esc(t('workshops.session'))}</th><th scope="col">${esc(t('booking.title'))}</th><th scope="col">${esc(t('workshops.capacity'))}</th><th scope="col">${esc(t('workshops.reserved'))}</th><th scope="col">${esc(t('workshops.remaining'))}</th></tr></thead>
       <tbody id="session-rows"></tbody></table>
+    <div id="workshop-forms" hidden>
     <h3>${esc(t('workshops.reserve'))}</h3>
     <form id="reserve-form" class="filters" data-testid="reserve-form" novalidate>
       <label>${esc(t('workshops.session'))}<select name="sessionId" id="reserve-session" data-testid="reserve-session"></select></label>
@@ -248,7 +251,9 @@ export async function renderWorkshops(main) {
       <button type="submit" data-testid="lookup-submit">${esc(t('workshops.lookupButton'))}</button>
     </form>
     <p class="error" role="alert" id="lookup-error" data-testid="lookup-error"></p>
-    <div id="lookup-result" data-testid="lookup-result"></div>`;
+    <div id="lookup-result" data-testid="lookup-result"></div>
+    </div>`;
+  const forms = $('#workshop-forms');          // below the list: shown once it no longer pushes them down (VIEW-18)
   const loadSessions = async () => {
     const { data } = await api('GET', '/sessions');
     $('#session-rows').innerHTML = data.sessions.map((s) => `<tr data-testid="session-row" data-session-id="${esc(s.id)}"><td data-label="${esc(t('workshops.session'))}">${esc(s.id)}</td><td data-label="${esc(t('booking.title'))}">${esc(s.title)}</td><td data-label="${esc(t('workshops.capacity'))}">${s.capacity}</td>
@@ -285,5 +290,6 @@ export async function renderWorkshops(main) {
     if (!event.target.dataset.cancel) return;
     try { show((await api('POST', `/reservations/${encodeURIComponent(event.target.dataset.cancel)}/cancel`, {})).data); loadSessions(); } catch (error) { showError('#lookup-error', error); }
   });
-  try { await loadSessions(); } catch (error) { showError('#reserve-error', error); }
+  try { await loadSessions(); } catch (error) { if (forms.isConnected) showError('#reserve-error', error); }
+  forms.hidden = false;
 }

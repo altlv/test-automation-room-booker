@@ -11,11 +11,18 @@ function hoursFor(roomId, date) {
 
 function organizerOptions() {
   const me = [[state.user.id, `${state.user.displayName} (${t('me')})`]];
-  if (can('bookings')) return me.concat(state.directory.filter((u) => u.id !== state.user.id).map((u) => [u.id, u.displayName]));
+  if (can('bookings')) return me.concat(state.directory.filter((u) => u.canBook && u.id !== state.user.id).map((u) => [u.id, u.displayName]));
   return me.concat((state.user.delegators || []).map((u) => [u.id, u.displayName]));
 }
 
-const attendeeOptions = () => state.directory.filter((u) => u.id !== state.user.id).map((u) => [u.id, u.displayName]);
+const attendeeOptions = (withMe) => state.directory.filter((u) => withMe || u.id !== state.user.id).map((u) => [u.id, u.displayName]);
+
+// REC-03: one date of a series, this and the later ones, or all still to come. Only for those who act for the organizer.
+const actsFor = (id) => id === state.user.id || can('bookings') || (state.user.delegators || []).some((u) => u.id === id);
+const scopeField = (booking) => (booking.seriesId && actsFor(booking.organizerId)
+  ? [{ name: 'scope', label: t('series.scope'), type: 'select', value: 'one', testid: 'series-scope',
+    options: [['one', t('series.one')], ['following', t('series.following')], ['all', t('series.all')]] }] : []);
+const seriesUrl = (booking, scope, path = '') => `/series/${encodeURIComponent(booking.seriesId)}${path}?${new URLSearchParams({ scope, fromBookingId: booking.id })}`;
 
 export function openBookingDialog({ roomId, date, start, end, people = 1, onDone }) {
   const room = roomById(roomId);
@@ -28,7 +35,7 @@ export function openBookingDialog({ roomId, date, start, end, people = 1, onDone
     { name: 'start', label: t('from'), type: 'select', value: start, options: timeOptions(open, close).slice(0, -1).map((v) => [v, v]), testid: 'book-start' },
     { name: 'end', label: t('to'), type: 'select', value: end, options: timeOptions(open, close).slice(1).map((v) => [v, v]), testid: 'book-end' },
     { name: 'attendeeCount', label: t('booking.people'), type: 'number', value: people, min: 1, max: room.capacity, required: true, testid: 'book-attendees' },
-    { name: 'attendees', label: t('booking.invite'), type: 'multiselect', value: [], options: attendeeOptions(), testid: 'book-invitees', help: t('booking.inviteHelp') },
+    { name: 'attendees', label: t('booking.invite'), type: 'multiselect', value: [], options: attendeeOptions(organizers.length > 1), testid: 'book-invitees', help: t('booking.inviteHelp') },
     { name: 'private', label: t('booking.private'), type: 'checkbox', value: false, testid: 'book-private' },
   ];
   if (organizers.length > 1) fields.push({ name: 'organizerId', label: t('booking.organizer'), type: 'select', value: state.user.id, options: organizers, testid: 'book-organizer' });
@@ -67,6 +74,16 @@ export function openBookingDialog({ roomId, date, start, end, people = 1, onDone
       form.elements[name].previousElementSibling.classList.toggle('dim', !repeating);
     }
   };
+  // BR-16: anyone but the organizer can be invited, so the list follows who that is.
+  const organizer = form.elements.organizerId;
+  const follow = () => {
+    for (const box of form.querySelectorAll('[data-testid="book-invitees"] input')) {
+      const isOrganizer = box.value === organizer.value;
+      box.closest('label').hidden = isOrganizer;
+      if (isOrganizer) box.checked = false;
+    }
+  };
+  if (organizer) { organizer.addEventListener('change', follow); follow(); }
   form.elements.repeat.addEventListener('change', toggle);
   toggle();
 }
@@ -75,6 +92,9 @@ export async function openEditDialog(bookingId, onDone, notice = '') {
   const { data: booking } = await api('GET', `/bookings/${encodeURIComponent(bookingId)}`);
   const room = roomById(booking.roomId) || { capacity: 50 };
   const [open, close] = hoursFor(booking.roomId, booking.date);
+  const was = { title: booking.title, date: booking.date, start: booking.start, end: booking.end, attendeeCount: booking.attendeeCount,
+    attendees: (booking.attendees || []).map((a) => a.id), private: booking.private };
+  const asText = (value) => JSON.stringify(Array.isArray(value) ? [...value].sort() : value);
   openForm({
     title: t('edit.title'), testid: 'edit-dialog', submitLabel: t('edit.save'),
     intro: `${notice ? `<strong data-testid="edit-notice">${esc(notice)}</strong> ` : ''}${esc(t('edit.version', { v: booking.version }))}`,
@@ -87,9 +107,17 @@ export async function openEditDialog(bookingId, onDone, notice = '') {
       { name: 'attendees', label: t('booking.invite'), type: 'multiselect', value: (booking.attendees || []).map((a) => a.id),
         options: state.directory.filter((u) => u.id !== booking.organizerId).map((u) => [u.id, u.displayName]), testid: 'edit-invitees' },
       { name: 'private', label: t('booking.private'), type: 'checkbox', value: booking.private, testid: 'edit-private' },
+      ...scopeField(booking),
     ],
-    onSubmit: async (values) => {
+    onSubmit: async ({ scope, ...values }) => {
       try {
+        if (scope && scope !== 'one') {            // only what was changed here, so each date keeps what is its own
+          const changes = Object.fromEntries(Object.entries(values).filter(([k, v]) => asText(v) !== asText(was[k])));
+          const { data } = await api('PATCH', seriesUrl(booking, scope), changes);
+          toast(t('series.saved', { n: data.bookings.length }));
+          if (onDone) onDone();
+          return;
+        }
         const { data } = await api('PATCH', `/bookings/${encodeURIComponent(bookingId)}`, values, { 'If-Match': `"${booking.version}"` });
         toast(t('edit.saved', { room: data.roomName, date: formatDay(data.date), start: data.start, end: data.end }));
         if (onDone) onDone();
@@ -109,8 +137,14 @@ export function openCancelDialog(booking, onDone) {
   openForm({
     title: t('cancel.title'), testid: 'cancel-dialog', submitLabel: t('cancel.confirm'),
     intro: esc(t('cancel.intro', { title: booking.title || t('private'), when: `${formatDay(booking.date)} ${booking.start}–${booking.end}` })),
-    fields: [{ name: 'reason', label: t('cancel.reason'), type: 'textarea', max: 200, testid: 'cancel-reason' }],
-    onSubmit: async ({ reason }) => {
+    fields: [{ name: 'reason', label: t('cancel.reason'), type: 'textarea', max: 200, testid: 'cancel-reason' }, ...scopeField(booking)],
+    onSubmit: async ({ reason, scope }) => {
+      if (scope && scope !== 'one') {
+        const { data } = await api('POST', seriesUrl(booking, scope, '/cancel'), reason ? { reason } : {});
+        toast(t('series.cancelled', { n: data.bookings.length }));
+        if (onDone) onDone();
+        return;
+      }
       await api('POST', `/bookings/${encodeURIComponent(booking.id)}/cancel`, reason ? { reason } : {}, { 'If-Match': `"${booking.version}"` });
       toast(t('cancel.done', { room: booking.roomName, date: formatDay(booking.date), start: booking.start, end: booking.end }));
       if (onDone) onDone();
@@ -129,8 +163,9 @@ export async function openHistoryDialog(bookingId) {
 /** What changed, value by value; every value when something is new or gone. */
 export function diff(before, after) {
   if (!before || !after) return Object.entries(after || before || {}).map(([k, v]) => `${k}: ${JSON.stringify(v)}`).join('; ');
+  // A value the server left out of the older version was private then (BR-17): show the new one alone.
   return Object.keys(after).filter((k) => JSON.stringify(before[k]) !== JSON.stringify(after[k]) && k !== 'version')
-    .map((k) => `${k}: ${JSON.stringify(before[k])} → ${JSON.stringify(after[k])}`).join('; ');
+    .map((k) => (k in before ? `${k}: ${JSON.stringify(before[k])} → ${JSON.stringify(after[k])}` : `${k}: ${JSON.stringify(after[k])}`)).join('; ');
 }
 
 export function bookingWhen(b) {

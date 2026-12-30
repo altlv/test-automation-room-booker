@@ -95,6 +95,7 @@ test('buttons follow too: who may now book for Ada can change her booking on the
   const fran = await as('fran');
   await (await as('ada')).book({ title: 'Planning', date: '2027-01-05', start: '10:00', end: '11:00', attendees: ['U-BO'] });
   await page.clock.install();
+  await give(fran, { role: 'assistant' });
   await signIn('bo', '#/bookings');
   await expect(page.getByTestId('booking-row')).toHaveCount(1);
   await expect(page.getByTestId('edit-booking')).toHaveCount(0);

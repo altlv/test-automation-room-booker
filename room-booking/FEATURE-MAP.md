@@ -93,7 +93,8 @@ A meeting under way always goes on. Buildings cannot be removed.
 | Check in (CHK-01) | active booking | 10 min before to 15 min after the start | `active` → `checked_in` | no release |
 | Release a no-show (CHK-02) | active booking | nobody checked in 15 min after the start | `active` → `released` | the rest of the slot is free |
 | Waitlist (BR-22, BR-25, BR-26) | a booking by someone else, person | the person could book the slot if it were free | `waiting` → `offered` → `claimed`, `expired`, `left` | an offer for 30 minutes |
-| Series (REC) | room, person | each date can be booked, or is skipped and named | one booking per date | as for booking |
+| Series (REC) | room, person | each date can be booked, or is skipped and named; to change several, the date itself stays | one booking per date | as for booking |
+| Acting for someone (BR-14, AUTH-06) | both people | an admin gave the right; the organizer may book at all | given → taken away, or ended by leaving or a role as auditor | both are told; bookings already made stay; old private titles close again |
 | Search by name (SRCH-08) | rooms, bookings | the person may read what is searched | – | nothing; it only shows |
 | Closure (CLOS) | building | an admin confirms when bookings are hit | – | see the chain |
 | Room and floor admin (ROOM) | building, floor | an admin; the floor exists and is not removed | in service, out of service; on, off; dates | see the chain |

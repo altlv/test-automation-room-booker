@@ -871,7 +871,8 @@
                               "SUPPORT_NEW",
                               "SUPPORT_REPLY",
                               "PERMISSIONS_CHANGED",
-                              "PASSWORD_RESET"
+                              "PASSWORD_RESET",
+                              "DELEGATION_CHANGED"
                             ]
                           },
                           "enabled": {
@@ -961,7 +962,8 @@
                               "SUPPORT_NEW",
                               "SUPPORT_REPLY",
                               "PERMISSIONS_CHANGED",
-                              "PASSWORD_RESET"
+                              "PASSWORD_RESET",
+                              "DELEGATION_CHANGED"
                             ]
                           },
                           "enabled": {
@@ -1142,7 +1144,27 @@
                     "users": {
                       "type": "array",
                       "items": {
-                        "$ref": "#/components/schemas/UserRef"
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "username": {
+                            "type": "string"
+                          },
+                          "displayName": {
+                            "type": "string"
+                          },
+                          "canBook": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "displayName",
+                          "id",
+                          "username"
+                        ],
+                        "additionalProperties": false
                       }
                     }
                   },
@@ -8326,7 +8348,8 @@
               "SUPPORT_NEW",
               "SUPPORT_REPLY",
               "PERMISSIONS_CHANGED",
-              "PASSWORD_RESET"
+              "PASSWORD_RESET",
+              "DELEGATION_CHANGED"
             ]
           },
           "bookingId": {

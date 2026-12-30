@@ -1,11 +1,15 @@
 // Find a room (SRCH), day view (CAL-01/02) and week view (CAL-03).
-import { $, DAY_CLOSE, DAY_OPEN, dateInput, durationText, dateLabel, readDate, roomDates, $$, OFFICE_TZ, addDays, api, buildingById, can, esc, formatDay, nextWorkday, renderStyled, roomById, showError, state, t, timeOptions, toMinutes, toTime, toast, weekday } from './core.js';
+import { $, DAY_CLOSE, DAY_OPEN, dateInput, durationText, dateLabel, readDate, roomDates, $$, OFFICE_TZ, addDays, api, buildingById, can, esc, formatDay, nextWorkday, openForm, renderStyled, roomById, showError, state, t, timeOptions, toMinutes, toTime, toast, weekday } from './core.js';
 import { MAX_LENGTH } from './match.js';
 import { openBookingDialog } from './booking-dialog.js';
 
 const EQUIPMENT = ['projector', 'screen', 'whiteboard', 'video', 'phone'];
 const ACCESS = ['step-free', 'hearing-loop', 'adjustable-table'];
 const remembered = { building: 'B-HQ', date: null };
+
+// CAL-01, BR-24: a block has room for one name, the organizer's. If somebody else made the booking, its tooltip and screen
+// readers say who; the lists of bookings always do.
+const madeByOther = (b) => (b.createdBy === b.organizerId ? '' : `<span class="sr-only" data-testid="schedule-booker">${esc(t('booking.bookedBy', { name: b.createdByName }))}</span>`);
 
 function defaultDate() {
   if (!remembered.date) remembered.date = nextWorkday(state.config.today, [0, 6].includes(weekday(state.config.today)) ? 1 : 0);
@@ -47,7 +51,7 @@ export function renderFind(main) {
     </form>
     <p class="error" role="alert" id="search-error" data-testid="search-error"></p>
     <div id="results" aria-live="polite"></div>
-    <details class="panel" id="find-time" data-testid="find-time">
+    <details class="panel" id="find-time" data-testid="find-time" hidden>
       <summary data-testid="find-time-toggle">${esc(t('findTime.heading'))}</summary>
       <form id="find-time-form" class="filters" novalidate>
         <label>${dateLabel('dateFrom')}${dateInput({ name: 'from', value: date, required: true, testid: 'ft-from' })}</label>
@@ -67,7 +71,8 @@ export function renderFind(main) {
   $('#find-time-form').addEventListener('submit', findTime);
   $('#results').addEventListener('click', onResultClick);
   $('#ft-results').addEventListener('click', onResultClick);
-  search();
+  const findTimePanel = $('#find-time');
+  search().finally(() => { findTimePanel.hidden = false; });      // below the results: shown once they no longer push it down (VIEW-18)
 }
 
 function criteria() {
@@ -122,10 +127,21 @@ async function onResultClick(event) {
     openBookingDialog({ roomId: target.dataset.book, date: target.dataset.date || remembered.date, start: target.dataset.start || form.start.value,
       end: target.dataset.end || form.end.value, people: Number(form.minCapacity.value) || 1, onDone: search });
   } else if (target.dataset.wait) {
-    try {
-      const { data, status } = await api('POST', '/waitlist', { roomId: target.dataset.wait, date: remembered.date, start: form.start.value, end: form.end.value });
-      toast(t(status === 201 ? 'waitlist.joined' : 'waitlist.already', { position: data.position, room: roomById(data.roomId).name }));
-    } catch (error) { showError('#search-error', error); }
+    const slot = { roomId: target.dataset.wait, date: remembered.date, start: form.start.value, end: form.end.value };
+    const join = async (userId) => {
+      const { data, status } = await api('POST', '/waitlist', userId === state.user.id ? slot : { ...slot, userId });
+      const values = { position: data.position, room: roomById(data.roomId).name, name: data.contactName };
+      toast(t(userId !== state.user.id ? 'waitlist.joinedFor' : status === 201 ? 'waitlist.joined' : 'waitlist.already', values));
+    };
+    const others = state.user.delegators || [];
+    if (others.length) {                               // BR-26: an assistant can wait for the people they act for
+      openForm({ title: t('waitlist.join'), testid: 'wait-dialog', submitLabel: t('waitlist.join'),
+        fields: [{ name: 'userId', label: t('waitlist.for'), type: 'select', value: state.user.id, testid: 'wait-for',
+          options: [[state.user.id, `${state.user.displayName} (${t('me')})`], ...others.map((u) => [u.id, u.displayName])] }],
+        onSubmit: ({ userId }) => join(userId) });
+      return;
+    }
+    try { await join(state.user.id); } catch (error) { showError('#search-error', error); }
   }
 }
 
@@ -200,7 +216,7 @@ async function loadDay(buildingId, date) {
               aria-label="${esc(t('schedule.freeLabel', { room: day.room.name, start: f.start, end: f.end }))}"></button>` : '').join('')}
             ${day.bookings.map((bk) => `<div class="block ${esc(bk.status)}" data-testid="schedule-block" data-booking-id="${esc(bk.id)}"
               data-style="left:${pct(toMinutes(bk.start))}%;width:${pct(toMinutes(bk.end)) - pct(toMinutes(bk.start))}%"
-              title="${esc(`${bk.start}–${bk.end} ${bk.title || t('private')} (${bk.organizerAlias}). ${t('booking.bookedBy', { name: bk.createdByName })}`)}"><span>${esc(bk.start)} ${esc(bk.title || t('private'))}</span><span data-testid="schedule-booker">${esc(bk.createdByName)}</span></div>`).join('')}
+              title="${esc(`${bk.start}–${bk.end} ${bk.title || t('private')} (${bk.organizerAlias})${bk.createdBy === bk.organizerId ? '' : `. ${t('booking.bookedBy', { name: bk.createdByName })}`}`)}"><span>${esc(bk.start)} ${esc(bk.title || t('private'))}</span><span data-testid="schedule-organizer">${esc(bk.organizerAlias)}</span>${madeByOther(bk)}</div>`).join('')}
             ${day.maintenance.map((m) => `<div class="block maintenance" data-testid="schedule-maintenance" data-style="left:${pct(toMinutes(m.start))}%;width:${pct(toMinutes(m.end)) - pct(toMinutes(m.start))}%"
               title="${esc(m.reason)}"><span>${esc(t('maintenance'))}</span></div>`).join('')}
           </div>
@@ -247,7 +263,7 @@ export async function renderWeek(main, params) {
         <h3>${esc(formatDay(d.date))}</h3>
         ${d.openingHours ? '' : `<p class="muted">${esc(t('schedule.closed'))}</p>`}
         ${d.openingHours && d.unavailableReason ? `<p class="muted" data-testid="week-unavailable">${esc(t(`reason.${d.unavailableReason}`))}</p>` : ''}
-        <ul>${d.bookings.map((b) => `<li data-testid="week-booking">${esc(`${b.start}–${b.end}`)} ${esc(b.title || t('private'))} <span class="muted">${esc(t('booking.bookedBy', { name: b.createdByName }))}</span></li>`).join('')}
+        <ul>${d.bookings.map((b) => `<li data-testid="week-booking">${esc(`${b.start}–${b.end}`)} ${esc(b.title || t('private'))} <span class="muted"><span data-testid="week-organizer">${esc(b.organizerAlias)}</span>${b.createdBy === b.organizerId ? '' : ` · ${esc(t('booking.bookedBy', { name: b.createdByName }))}`}</span></li>`).join('')}
             ${d.maintenance.map((m) => `<li class="muted">${esc(`${m.start}–${m.end} ${t('maintenance')}`)}</li>`).join('')}
             ${d.closures.map((c) => `<li class="muted">${esc(c.name)}</li>`).join('')}</ul>
       </section>`).join('');

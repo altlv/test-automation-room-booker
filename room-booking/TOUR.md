@@ -216,5 +216,5 @@ decided. The notifications they send can be read with **GET /api/v1/test/outbox*
 
 Fran can give Ada, Bo or Cy single permissions (Admin → Users → Change → May manage); each then also sees the page for it.
 
-The pages and their requirements are listed in [REQUIREMENTS.md](REQUIREMENTS.md) (VIEW-01 to VIEW-17). Next: how to
+The pages and their requirements are listed in [REQUIREMENTS.md](REQUIREMENTS.md) (VIEW-01 to VIEW-18). Next: how to
 automate all this, in [TESTING-GUIDE.md](TESTING-GUIDE.md).

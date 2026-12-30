@@ -52,7 +52,7 @@ TEST_NAME = re.compile(r'^\s*(?:async )?def test_(\w+)', re.M)
 NAME_ID = re.compile(rf'(?:^|_)({PREFIXES.lower()})_?((?:api|a)?\d+[a-z]?(?:_\d\d(?=_|$))*)(?=_|$)')
 # The checks in scripts/ that test the app itself and run in CI. Not check_docs.py or this file (they name IDs only as
 # examples), nor contract_negative_controls.py (it tests the tests).
-CHECK_SCRIPTS = ('perf.py', 'export_openapi.py', 'contract_coverage.py')
+CHECK_SCRIPTS = ('perf.py', 'export_openapi.py', 'contract_coverage.py', 'container_check.py')
 
 # State models: initial statuses and allowed single-step changes, with where each comes from.
 BOOKING_EDIT = {('active', 'pending'), ('pending', 'active')}   # PATCH /bookings: a new time may need (or lose) approval

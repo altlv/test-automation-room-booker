@@ -86,7 +86,7 @@ def demo(connection, settings):
                    'The ceiling projector in Ember stays on "no signal" with both HDMI cables.', room_id='R-EMBER')
     insert_support(connection, settings, 'SR-DEMO2', 'U-ADA', 'ACCOUNT', 'Can Cy book for me?',
                    'I would like Cy Okafor to be able to book rooms for me while I travel.',
-                   reply=('U-FRAN', 'Done: Cy is now your delegate. You can change this in Settings any time.'))
+                   reply=('U-FRAN', 'Done: Cy may now book for you. Write to us if you want to change this.'))
 
 
 def insert_support(connection, settings, request_id, requester, topic, subject, message, room_id=None, reply=None):

@@ -73,6 +73,28 @@ def can_see_details(actor, row, attendees):
     return actor.can_read_all or actor.acts_for(row['organizer_id']) or actor.id in attendees or (row['status'] == 'pending' and actor.may('approvals'))
 
 
+def readable(entry, actor, waiting):
+    """BR-17 for the history and the audit log: a version that was private stays so for whoever could not read it then,
+    whatever the booking is now. The permission to read the audit log does not change that (AUTH-08), and the one to approve
+    opens only the bookings in `waiting`, those still to be decided."""
+    def seen(values):
+        if not values or not values.get('private') or actor.can_read_all or actor.acts_for(values.get('organizerId')) or actor.id in values['attendees'] \
+                or (values['status'] == 'pending' and entry['entityId'] in waiting):
+            return values
+        return {k: v for k, v in values.items() if k not in ('title', 'attendees', 'cancelNote')}
+    return entry | {'before': seen(entry['before']), 'after': seen(entry['after'])}
+
+
+def waiting_for(connection, actor):
+    """The bookings this person could decide now."""
+    return {r['id'] for r in connection.execute("SELECT id FROM bookings WHERE status = 'pending'")} if actor.may('approvals') else set()
+
+
+def by_whom(actor, row, verb):
+    """NOTIF-01: names whoever acted, when it was not the organizer."""
+    return '' if actor.id == row['organizer_id'] else f' {verb} by {actor.display_name}.'
+
+
 def booking_json(connection, row, actor, settings):
     room = connection.execute('SELECT r.name, r.building_id, r.check_in_required, b.time_zone FROM rooms r '
                               'JOIN buildings b ON b.id = r.building_id WHERE r.id = ?', (row['room_id'],)).fetchone()
@@ -119,7 +141,7 @@ def room_name(connection, room_id):
 
 
 def snapshot(connection, row):
-    return {'status': row['status'], 'version': row['version'], 'roomId': row['room_id'], 'title': row['title'],
+    return {'status': row['status'], 'version': row['version'], 'organizerId': row['organizer_id'], 'roomId': row['room_id'], 'title': row['title'],
             'date': row['date'], 'start': to_text(row['start_min']), 'end': to_text(row['end_min']),
             'attendeeCount': row['attendee_count'], 'private': bool(row['private']), 'attendees': attendee_ids(connection, row['id']),
             'cancelReason': row['cancel_reason'], 'cancelNote': row['cancel_note']}
@@ -162,8 +184,8 @@ class BookingService:
         if not isinstance(organizer_id, str):
             raise validation('organizerId must be a user ID', 'organizerId')
         row = connection.execute('SELECT * FROM users WHERE id = ? AND active = 1', (organizer_id,)).fetchone()
-        if row is None:
-            raise rule('UNKNOWN_USER', 'The organizer does not exist or is inactive', [{'field': 'organizerId'}])
+        if row is None or (row['role'] == 'auditor' and organizer_id != actor.id):                # an auditor only reads
+            raise rule('UNKNOWN_USER', 'The organizer does not exist, is inactive or cannot book', [{'field': 'organizerId'}])
         if not actor.acts_for(organizer_id):                                                      # BR-14 / AUTH-03
             raise forbidden('You can only book for yourself or for people who delegated to you')
         return row
@@ -294,11 +316,12 @@ class BookingService:
         text = describe(row, room['name'])
         if status == 'pending':
             notify(connection, self.settings, [organizer['id']], 'BOOKING_PENDING', booking_id, f'Waiting for approval: {title}',
-                   f'{text} needs approval from facilities.')
+                   f'{text} needs approval from facilities.' + by_whom(actor, row, 'Requested'))
             notify(connection, self.settings, holders(connection, 'approvals'), 'BOOKING_PENDING', booking_id, f'Approval needed: {title}',
                    f"{text}, organized by {organizer['display_name']}, needs approval.")
         else:
-            notify(connection, self.settings, recipients(connection, row), 'BOOKING_CREATED', booking_id, f'Booked: {title}', f'{text} is booked.')
+            notify(connection, self.settings, recipients(connection, row), 'BOOKING_CREATED', booking_id, f'Booked: {title}',
+                   f'{text} is booked.' + by_whom(actor, row, 'Booked'))
         return booking_json(connection, row, actor, self.settings), True
 
     # ---------- change ----------
@@ -347,7 +370,9 @@ class BookingService:
                                                       new_slot=any(k in changes and changes[k] != before[k] for k in ('date', 'start', 'end')))
         moved = (day, start, end) != (row['date'], row['start_min'], row['end_min'])
         status = row['status']
-        if needs_approval and moved and status == 'active':
+        limit = self.settings.approval_attendee_threshold
+        grown = row['attendee_count'] <= limit < merged['attendeeCount']                          # BR-18: as if it were made that large
+        if needs_approval and (moved or grown) and status == 'active':
             status = 'pending'          # open question 3: a new time needs new approval
         elif not needs_approval and status == 'pending':
             status = 'active'
@@ -363,8 +388,11 @@ class BookingService:
         old = f"{before['date']} {before['start']}-{before['end']}"
         new = f"{after['date']} {after['start']}-{after['end']}"
         body = f'{title} in {room["name"]} moved from {old} to {new}.' if moved else f'{title} in {room["name"]} on {new} was updated.'
-        notify(connection, self.settings, [row['organizer_id']] + sorted(set(before['attendees']) | set(attendees)),
-               'BOOKING_CHANGED', booking_id, f'Changed: {title}', body)
+        body += by_whom(actor, row, 'Changed')
+        notify(connection, self.settings, [row['organizer_id']] + attendees, 'BOOKING_CHANGED', booking_id, f'Changed: {title}', body)
+        # Whoever was taken off reads what they knew, never a title that is private to the others now (BR-17).
+        notify(connection, self.settings, sorted(set(before['attendees']) - set(attendees)), 'BOOKING_CHANGED', booking_id,
+               f"No longer invited: {before['title']}", f"{describe(row, room['name'])}: you are no longer invited." + by_whom(actor, row, 'Changed'))
         if status == 'pending' and row['status'] == 'active':
             notify(connection, self.settings, holders(connection, 'approvals'), 'BOOKING_PENDING', booking_id, f'Approval needed: {title}', body)
         if moved:
@@ -476,6 +504,9 @@ class BookingService:
                                'updated_at = ? WHERE id = ?', (new_end, iso_utc(self.settings.clock.now()), booking_id))
             updated = load_row(connection, booking_id)
             audit.record(connection, self.settings, actor, 'BOOKING_ENDED_EARLY', 'booking', booking_id, before, snapshot(connection, updated))
+            if actor.id != row['organizer_id']:                                                   # CHK-03, NOTIF-01
+                notify(connection, self.settings, [row['organizer_id']], 'BOOKING_CHANGED', booking_id, f"Ended: {row['title']}",
+                       f"{describe(row, room['name'])} was ended by {actor.display_name}; the room is free from {to_text(new_end)}.")
             slot_freed(connection, self.settings, row['room_id'], row['date'])
             return booking_json(connection, updated, actor, self.settings)
 
@@ -490,7 +521,7 @@ class BookingService:
             row = load_row(connection, booking_id)
             if row['private'] and not can_see_details(actor, row, attendee_ids(connection, booking_id)):
                 raise forbidden('This booking is private')
-            return {'bookingId': booking_id, 'entries': audit.query(connection, entity='booking', entity_id=booking_id)}
+            return {'bookingId': booking_id, 'entries': [readable(e, actor, waiting_for(connection, actor)) for e in audit.query(connection, entity='booking', entity_id=booking_id)]}
 
     @staticmethod
     def _searchable(connection, actor, rest, params):

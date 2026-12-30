@@ -63,9 +63,9 @@ def test_auth06_deactivating_one_person_cancels_only_their_bookings(ada, bo, fra
 
 
 def test_auth06_a_person_shows_exactly_their_own_assistants(fran):
-    ok(fran.patch('/users/U-BO', json={'delegates': ['U-ADA']}))
+    ok(fran.patch('/users/U-FRAN', json={'delegates': ['U-CY']}))
     people = {u['id']: ([d['id'] for d in u['delegates']], [d['id'] for d in u['delegators']]) for u in ok(fran.get('/users'))['users']}
-    assert people == {'U-ADA': (['U-CY'], ['U-BO']), 'U-BO': (['U-ADA'], []), 'U-CY': ([], ['U-ADA']), 'U-FRAN': ([], []), 'U-AUD': ([], [])}
+    assert people == {'U-ADA': (['U-CY'], []), 'U-BO': ([], []), 'U-CY': ([], ['U-ADA', 'U-FRAN']), 'U-FRAN': (['U-CY'], []), 'U-AUD': ([], [])}
 
 
 @pytest.mark.parametrize('path', ['/users/U-BO', '/rooms/R-CEDAR', '/buildings/B-HQ', '/settings', '/buildings/B-HQ/floors/1'])
@@ -184,7 +184,7 @@ def test_notif03_mark_all_read_empties_the_unread_count_of_that_person_only(ada,
 
 def test_notif04_the_preferences_say_which_types_cannot_be_switched_off(ada):
     shown = {p['type']: (p['enabled'], p['mandatory']) for p in ok(ada.get('/me/notification-preferences'))['preferences']}
-    always = {'BOOKING_APPROVED', 'BOOKING_REJECTED', 'BOOKING_RELEASED', 'SUPPORT_REPLY', 'PERMISSIONS_CHANGED', 'PASSWORD_RESET'}
+    always = {'BOOKING_APPROVED', 'BOOKING_REJECTED', 'BOOKING_RELEASED', 'SUPPORT_REPLY', 'PERMISSIONS_CHANGED', 'PASSWORD_RESET', 'DELEGATION_CHANGED'}
     assert shown == {kind: (True, kind in always) for kind in shown} and always < set(shown)
     ok(ada.put('/me/notification-preferences', json={'BOOKING_CREATED': False}))
     assert {p['type'] for p in ok(ada.get('/me/notification-preferences'))['preferences'] if not p['enabled']} == {'BOOKING_CREATED'}

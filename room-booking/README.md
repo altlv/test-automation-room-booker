@@ -97,6 +97,7 @@ cd room-booking
 ../.venv/bin/python scripts/contract_coverage.py                # then: did every documented API operation get exercised?
 ../.venv/bin/python -m pytest --cov=booking --cov-report=json:../reports/coverage.json && ../.venv/bin/python scripts/coverage_report.py   # 8 named coverage measures (CI fails when statement coverage of booking/ is below 90 %)
 ../.venv/bin/python scripts/perf.py                             # NFR-03: 5 000 bookings, 20 rooms, 20 req/s for 30 s
+../.venv/bin/python scripts/container_check.py                  # NFR-16: bookings survive replacing the container (needs Docker and the image, see Container)
 ../.venv/bin/python ../tools/verify.py --source . --adapter adapter.json --evidence ../../evidence-run1   # hackathon kit verifier
 ```
 
@@ -120,6 +121,7 @@ npx playwright install firefox webkit && npm run test:cross-browser   # the brow
 npx playwright show-report reports/html       # HTML report with traces of failures; JUnit is in reports/junit.xml
 node scripts/negative-controls.mjs            # plants 44 defects one at a time and checks the suite catches each (an audit, on demand)
 python ../scripts/check_docs.py               # checks the docs' links, test names and IDs against the code
+python ../scripts/vetting.py check              # does a risky change have a record of its review? See VETTING.md
 npm run tour-screenshots                      # retakes the pictures in TOUR.md from a real app run
 npm run lint                                  # ESLint with the Playwright rules (no sleeps, no one-shot page reads)
 ```
@@ -147,7 +149,7 @@ npm run lint                                  # ESLint with the Playwright rules
   by the CSP; the app can't be framed; the session cookie is HttpOnly and SameSite and never in page storage; a
   copied cookie stops working after sign-out; writes without the CSRF token, and forms posted from another site, store
   nothing; markup an admin puts in a room name is shown as text.
-- **BDD** (`features/*.feature`, steps in `steps/`): 20 features, 89 scenarios in business language, among them booking a room,
+- **BDD** (`features/*.feature`, steps in `steps/`): 21 features, 94 scenarios in business language, among them booking a room, booking for someone else,
   booking rules, check-in and no-shows, boardroom approval, building closures, an AI agent booking for Ada, the
   floor plan, floors and rooms, the person who made a booking, the waitlist, and asking the facility team for help. People and rooms are named as the business names them ("Ada books Cedar today from 09:00 to 10:00").
   BDD covers acceptance only; rules and edge cases go deeper in pytest and the browser tests.
@@ -188,8 +190,10 @@ docker run -p 8765:8765 -v room-booking-data:/data room-booking
 ```
 
 The image resets the fixture on first start only, binds `0.0.0.0` inside the container and never enables the test API.
-Not built on the development machine (no Docker there). CI builds the image and checks that it serves; that job
-passed on the first CI run (2026-12-20).
+The data lives on the volume: a new container on the same volume has the same bookings. A version with a different
+database layout refuses to start on old data and asks for a reset, because there are no migrations.
+Every night CI builds the image, checks that it serves, and runs `python scripts/container_check.py`, which replaces the
+container and looks for the booking made before. It needs Docker, which the development machine doesn't have.
 
 ## Known gaps
 

@@ -64,10 +64,11 @@ def query(connection, date_from=None, date_to=None, actor=None, entity=None, ent
     return [entry_json(r) for r in connection.execute(f'{AUDIT_SQL} {where} ORDER BY a.seq', params)]
 
 
-def listing(connection, limit, cursor, **filters):
+def listing(connection, limit, cursor, readable, **filters):
     if filters.get('date_from') and filters.get('date_to') and filters['date_from'] > filters['date_to']:
         raise validation('from must not be after to', 'from')
     result = page(query(connection, **filters), limit, cursor, 'entries')
+    result['entries'] = [readable(e) for e in result['entries']]
     result['unfilteredTotal'] = connection.execute('SELECT COUNT(*) FROM audit').fetchone()[0]                # VIEW-16
     return result
 

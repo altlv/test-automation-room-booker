@@ -119,7 +119,8 @@ class UserService:
         delegates = [directory_json(r) for r in connection.execute(
             'SELECT u.* FROM delegations d JOIN users u ON u.id = d.assistant_id WHERE d.principal_id = ? ORDER BY u.username', (user_id,))]
         delegators = [directory_json(r) for r in connection.execute(
-            'SELECT u.* FROM delegations d JOIN users u ON u.id = d.principal_id WHERE d.assistant_id = ? AND u.active = 1 ORDER BY u.username',
+            "SELECT u.* FROM delegations d JOIN users u ON u.id = d.principal_id JOIN users a ON a.id = d.assistant_id AND a.role = 'assistant' "
+            'WHERE d.assistant_id = ? AND u.active = 1 ORDER BY u.username',
             (user_id,))]
         return user_json(row, delegates, delegators)
 
@@ -200,13 +201,15 @@ class UserService:
 
     # ---------- directory and admin (AUTH-06) ----------
     def directory(self, actor):
+        # Only who books or waits for anybody is told who cannot be chosen: it gives away who the auditors are (SEC-API3).
+        chooses = actor.may('bookings') or actor.may('waitlist')
         with self.store.read() as connection:
-            return {'users': [directory_json(r) for r in connection.execute('SELECT * FROM users WHERE active = 1 ORDER BY display_name')]}
+            return {'users': [directory_json(r) | ({'canBook': r['role'] != 'auditor'} if chooses else {}) for r in connection.execute('SELECT * FROM users WHERE active = 1 ORDER BY display_name')]}
 
-    def list_users(self, actor, limit=None, cursor=None, include_inactive=True):
+    def list_users(self, actor, limit=None, cursor=None):
         actor.require_admin()
         with self.store.read() as connection:
-            rows = connection.execute('SELECT * FROM users' + ('' if include_inactive else ' WHERE active = 1') + ' ORDER BY username').fetchall()
+            rows = connection.execute('SELECT * FROM users ORDER BY username').fetchall()
             return page([self._account(connection, r['id']) for r in rows], limit, cursor, 'users')
 
     def create_user(self, actor, payload):
@@ -247,6 +250,7 @@ class UserService:
             if row is None:
                 raise not_found('USER_NOT_FOUND', 'User not found')
             before = self.me_in(connection, user_id)
+            acted_for = self._pairs(connection)
             cancelled, ended = [], {}
             if 'displayName' in payload:
                 display = payload['displayName']
@@ -259,8 +263,10 @@ class UserService:
                 if user_id == actor.id and payload['role'] != 'admin':
                     raise conflict('CANNOT_DEMOTE_SELF', 'You cannot remove your own admin role')
                 connection.execute('UPDATE users SET role = ? WHERE id = ?', (payload['role'], user_id))
-                if payload['role'] == 'auditor':          # an auditor only reads, so books for nobody
+                if payload['role'] != 'assistant':          # only assistants book for others (AUTH-06); admins may anyway
                     connection.execute('DELETE FROM delegations WHERE assistant_id = ?', (user_id,))
+                if payload['role'] == 'auditor':          # and nobody books for an auditor (AUTH-09)
+                    connection.execute('DELETE FROM delegations WHERE principal_id = ?', (user_id,))
                 if payload['role'] in OF_ROLE:          # the role says it all; nothing granted earlier may linger
                     connection.execute("UPDATE users SET permissions = '[]' WHERE id = ?", (user_id,))
             if 'permissions' in payload:
@@ -279,9 +285,11 @@ class UserService:
                 delegates = payload['delegates']
                 if not isinstance(delegates, list) or any(not isinstance(d, str) or d == user_id for d in delegates):
                     raise validation('delegates must be a list of other users\' IDs', 'delegates')
+                if delegates and payload.get('role', row['role']) == 'auditor':
+                    raise validation('Nobody can book for an auditor, who has no bookings', 'delegates')
                 for d in delegates:
-                    if connection.execute("SELECT 1 FROM users WHERE id = ? AND active = 1 AND role != 'auditor'", (d,)).fetchone() is None:
-                        raise validation('A delegate does not exist, is inactive or is an auditor, who may not book', 'delegates')
+                    if connection.execute("SELECT 1 FROM users WHERE id = ? AND active = 1 AND role = 'assistant'", (d,)).fetchone() is None:
+                        raise validation('A delegate does not exist, is inactive or does not have the role assistant', 'delegates')
                 connection.execute('DELETE FROM delegations WHERE principal_id = ?', (user_id,))
                 connection.executemany('INSERT INTO delegations VALUES (?, ?)', [(user_id, d) for d in dict.fromkeys(delegates)])
             if 'active' in payload:
@@ -298,6 +306,7 @@ class UserService:
                 # Nobody can remove themself, but two admins could remove each other at the same moment.
                 raise conflict('LAST_ADMIN', 'This is the last facility admin; make someone else an admin first')
             after = self.me_in(connection, user_id)
+            self._tell_delegation(connection, actor, acted_for)
             if after['permissions'] != before['permissions'] and user_id != actor.id:
                 now_may = ', '.join(PERMISSIONS[p] for p in after['permissions']) or 'nothing beyond your own bookings'
                 notify(connection, self.settings, [user_id], 'PERMISSIONS_CHANGED', None, 'What you may manage was changed',
@@ -305,6 +314,22 @@ class UserService:
             audit.record(connection, self.settings, actor, 'USER_UPDATED', 'user', user_id, before,
                          after | {'cancelledBookings': cancelled, 'passwordReset': 'password' in payload} | ended)
             return self._account(connection, user_id) | {'cancelledBookings': cancelled}
+
+    @staticmethod
+    def _pairs(connection):
+        return {(r['principal_id'], r['assistant_id']) for r in connection.execute('SELECT principal_id, assistant_id FROM delegations')}
+
+    def _tell_delegation(self, connection, actor, before):
+        """AUTH-06: a person hears who may act for them from now on, or no longer; the assistant hears it too."""
+        now, names = self._pairs(connection), {r['id']: r['display_name'] for r in connection.execute('SELECT id, display_name FROM users')}
+        for pairs, may, read in ((now - before, 'may now', ', and read your private bookings'), (before - now, 'may no longer', '')):
+            for person in sorted({p for p, _ in pairs}):
+                who = ', '.join(sorted(names[a] for p, a in pairs if p == person))
+                notify(connection, self.settings, [person], 'DELEGATION_CHANGED', None, 'Who may act for you was changed',
+                       f'{actor.display_name} changed who may act for you. {who} {may} book, change and cancel for you{read}.')
+            for person, assistant in sorted(pairs):
+                notify(connection, self.settings, [assistant], 'DELEGATION_CHANGED', None, 'Whom you may act for was changed',
+                       f'{actor.display_name} changed whom you may act for. You {may} book, change and cancel for {names[person]}.')
 
     @staticmethod
     def _grant(connection, user_id, wanted):

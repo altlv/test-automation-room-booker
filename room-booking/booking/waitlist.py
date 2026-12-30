@@ -194,8 +194,10 @@ class WaitlistService:
         return row
 
     def mine(self, actor):
+        """BR-26: the caller's entries, and those of the people they act for, whose offers they can claim."""
+        people = [actor.id, *sorted(actor.delegators)]
         with self.store.read() as connection:
-            rows = connection.execute(ENTRY_SQL + ' WHERE w.user_id = ? ORDER BY w.date, w.start_min, w.seq', (actor.id,)).fetchall()
+            rows = connection.execute(f"{ENTRY_SQL} WHERE w.user_id IN ({','.join('?' * len(people))}) ORDER BY w.date, w.start_min, w.seq", people).fetchall()
             return {'entries': [entry_json(r) for r in rows]}
 
     def everyone(self, actor, status=None, building_id=None, contact=None, limit=None, cursor=None):

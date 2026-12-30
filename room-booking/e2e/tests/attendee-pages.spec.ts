@@ -261,24 +261,49 @@ test('SUP-03: a sent message is confirmed, appears in the conversation, and the 
   expect(stored.messages.map((m: { body: string }) => m.body)).toEqual(['It is down.', 'Still down.']);
 });
 
-test('AUTH-05: Settings buttons work as soon as they are visible, and a late answer does not hide the new key', async ({ page, signIn }) => {
+test('VIEW-18: on Settings a button appears only when it stays where it is and works', async ({ page, signIn }) => {
   let answerNow = () => {};
   const held = new Promise<void>((resolve) => { answerNow = resolve; });
-  let first = true;
-  await page.route('**/api/v1/me/tokens', async (route) => {                                      // the page's own first list is slow
-    if (!first || route.request().method() !== 'GET') { await route.continue(); return; }
-    first = false;
-    const old = await route.fetch();
-    await held;
-    await route.fulfill({ response: old });
-  });
+  await page.route('**/api/v1/me/notification-preferences', async (route) => { await held; await route.continue(); });   // the list above the buttons is slow
+  const asked = page.waitForRequest('**/api/v1/me/notification-preferences');
   await signIn('ada', '#/settings');
-  await page.getByTestId('new-token').click();
-  await page.getByTestId('token-name').fill('early');
-  await page.getByTestId('token-dialog-submit').click();
-  await expect(page.getByTestId('token').filter({ hasText: 'early' })).toBeVisible();
+  await asked;
+  const button = page.getByTestId('new-token');
+  await expect(page.getByRole('heading', { name: 'Settings', level: 2 })).toBeVisible();
+  await expect(button).toBeHidden();
   answerNow();
+  await button.click();
+  await page.getByTestId('token-name').fill('first try');
+  await page.getByTestId('token-dialog-submit').click();
+  await expect(page.getByTestId('token').filter({ hasText: 'first try' })).toBeVisible();
+});
+
+test('VIEW-18: when Settings cannot load, it says so and the password can still be changed', async ({ page, signIn }) => {
+  await page.route('**/api/v1/me/calendar-feed', (route) => route.fulfill({ status: 503, json: { error: { code: 'STORAGE_UNAVAILABLE', message: 'The database is unavailable; nothing was changed', requestId: 'r1' } } }));
+  await signIn('ada', '#/settings');
+  await expect(page.locator('#settings-error')).toContainText('The database is unavailable');
+  await page.getByTestId('change-password').click();
+  await expect(page.getByTestId('password-dialog')).toBeVisible();
+});
+
+test('VIEW-18: a slow first visit to Settings does not make a button act twice after coming back', async ({ page, signIn }) => {
+  let answerNow = () => {};
+  const held = new Promise<void>((resolve) => { answerNow = resolve; });
+  let visits = 0;
+  await page.route('**/api/v1/me/notification-preferences', async (route) => { if (++visits === 1) await held; await route.continue(); });
+  const asked = page.waitForRequest('**/api/v1/me/notification-preferences');
+  await signIn('ada', '#/settings');
+  await asked;
+  await page.getByTestId('nav-help').click();
+  await expect(page.getByRole('heading', { name: 'Help and support', level: 2 })).toBeVisible();
+  await page.getByTestId('nav-settings').click();
+  await expect(page.getByTestId('regen-feed')).toBeVisible();
+  answerNow();                                                                                     // the first visit gets its answer only now
   await settled(page);
-  await expect(page.getByTestId('pref-BOOKING_CREATED')).toBeVisible();                             // the late answer has been used
-  await expect(page.getByTestId('token').filter({ hasText: 'early' })).toBeVisible();
+  let newLinks = 0;
+  page.on('request', (request) => { if (request.method() === 'POST' && request.url().endsWith('/me/calendar-feed')) newLinks += 1; });
+  await page.getByTestId('regen-feed').click();
+  await expect(page.getByTestId('toast')).toBeVisible();
+  await settled(page);
+  expect(newLinks).toBe(1);
 });

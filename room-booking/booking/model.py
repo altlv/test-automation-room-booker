@@ -87,5 +87,5 @@ def load_actor(connection, user_id, via=None):
     if row is None:
         return None
     delegators = frozenset(r[0] for r in connection.execute(
-        'SELECT principal_id FROM delegations WHERE assistant_id = ?', (user_id,)))
+        'SELECT principal_id FROM delegations WHERE assistant_id = ?', (user_id,))) if row['role'] == 'assistant' else frozenset()
     return Actor(row['id'], row['username'], row['display_name'], row['role'], delegators, permissions_of(row), via)

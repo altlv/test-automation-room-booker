@@ -257,7 +257,7 @@ async function waitlist() {
   const body = $('#admin-body');
   const items = await allPages('/waitlist', 'entries');
   if (!body.isConnected) return;
-  const people = state.directory.map((u) => [u.id, u.displayName]);
+  const people = state.directory.filter((u) => u.canBook).map((u) => [u.id, u.displayName]);
   const slotFields = (e) => [
     { name: 'date', label: t('date'), type: 'date', value: e ? e.date : state.config.today, required: true, testid: 'wait-date' },
     { name: 'start', label: t('from'), type: 'select', value: e ? e.start : '09:00', options: timeOptions().slice(0, -1).map((v) => [v, v]), testid: 'wait-start' },
@@ -317,7 +317,7 @@ async function users() {
 function userForm(user, items = []) {
   const single = (role) => ['employee', 'assistant'].includes(role);               // only they can be given single permissions
   const self = user && user.id === state.user.id;                                  // nobody removes themself, so it is not offered
-  const helpers = items.filter((u) => user && u.id !== user.id && u.active && u.role !== 'auditor').map((u) => [u.id, u.displayName]);
+  const helpers = items.filter((u) => user && u.id !== user.id && u.active && u.role === 'assistant').map((u) => [u.id, u.displayName]);
   const roleField = { name: 'role', label: t('admin.role'), type: 'select', value: user ? user.role : 'employee', options: ROLES.map((r) => [r, t(`role.${r}`)]), testid: 'user-role', help: ' ' };
   const fields = user ? [
     { name: 'displayName', label: t('admin.name'), value: user.displayName, required: true, testid: 'user-name' }, roleField,
@@ -342,6 +342,7 @@ function userForm(user, items = []) {
     onSubmit: async (v) => {
       if (user && !v.password) delete v.password;
       if (user && !single(v.role)) delete v.permissions;                           // the role says it all
+      if (v.role === 'auditor') delete v.delegates;                                // nobody books for an auditor (AUTH-09)
       const ask = warnings(v);
       if (ask.length && !await confirmDialog(ask.join(' '), t('admin.proceed'), 'user-confirm')) return false;
       let data;
@@ -360,6 +361,7 @@ function userForm(user, items = []) {
     const role = form.elements.role.value;
     $('#f-role-help').textContent = t(self ? 'admin.ownRole' : `roleHelp.${role}`);
     for (const id of ['#f-permissions', '#f-permissions-help']) if ($(id)) $(id).hidden = !single(role);
+    for (const id of ['#f-delegates', '#f-delegates-help']) if ($(id)) $(id).hidden = role === 'auditor';
   };
   form.elements.role.addEventListener('change', follow);
   follow();

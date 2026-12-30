@@ -244,7 +244,7 @@ def test_auth06_admin_cannot_demote_themself_but_can_change_another_users_role_a
 def test_auth03_delegates_must_be_other_active_users(fran):
     assert_error(fran.patch('/users/U-ADA', json={'delegates': ['U-ADA']}), 400, 'VALIDATION_ERROR')
     assert_error(fran.patch('/users/U-ADA', json={'delegates': ['U-NOBODY']}), 400, 'VALIDATION_ERROR')
-    assert fran.patch('/users/U-ADA', json={'delegates': ['U-BO']}).status_code == 200
+    assert fran.patch('/users/U-ADA', json={'delegates': []}).status_code == 200
 
 
 def test_auth06_password_set_by_an_admin_ends_the_users_sessions(client, fran):

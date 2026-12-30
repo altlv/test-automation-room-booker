@@ -144,4 +144,6 @@ def test_password_change(client, ada):
 def test_directory_lists_active_users_only_minimal_fields(ada, fran):
     users = ada.get('/users/directory').json()['users']
     assert {u['username'] for u in users} == {'ada', 'bo', 'cy', 'fran', 'aud'}
-    assert set(users[0]) == {'id', 'username', 'displayName'}
+    assert {k for u in users for k in u} == {'id', 'username', 'displayName'}          # nothing that tells who the auditors are
+    ok = {u['username']: u['canBook'] for u in fran.get('/users/directory').json()['users']}
+    assert ok == {'ada': True, 'bo': True, 'cy': True, 'fran': True, 'aud': False}     # BR-14: an auditor cannot be the organizer

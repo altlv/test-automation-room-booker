@@ -496,6 +496,40 @@ Then('no rooms were looked up for it', ({ world }) => {
 Given('{word} has booked {string} for {word} today from {word} to {word} as {string}', async ({ as, world }, who: string, r: string, organizer: string, start: string, end: string, title: string) => {
   world.bookings[title] = await (await as(person(who))).book({ roomId: room(r), organizerId: `U-${person(organizer).toUpperCase()}`, start, end, title });
 });
+When('{word} books {string} for {word} today from {word} to {word} as {string}', async ({ as, world }, who: string, r: string, organizer: string, start: string, end: string, title: string) => {
+  world.last = await (await as(person(who))).json('POST', '/bookings', { roomId: room(r), organizerId: `U-${person(organizer).toUpperCase()}`, date: TODAY, start, end,
+    title, attendeeCount: 1, requestKey: `for-${title}` });
+  if (world.last.status === 201) world.bookings[title] = world.last.body;
+});
+Then('{string} belongs to {word}', async ({ as, world }, title: string, owner: string) => {
+  expect((await (await as('fran')).get(booking(world, title).id)).organizerId).toBe(`U-${person(owner).toUpperCase()}`);
+});
+Then('{word} hears about {string} and that it was {string}', async ({ as }, who: string, title: string, name: string) => {
+  const bodies = (await told(await as(person(who)), 'BOOKING_CREATED')).map((n) => n.body);
+  expect(bodies).toEqual([expect.stringContaining(title)]);
+  expect(bodies[0]).toContain(name);
+});
+When('Fran makes Bo an assistant and lets Bo book for Ada', async ({ as }) => {
+  expect((await (await as('fran')).json('PATCH', '/users/U-BO', { role: 'assistant' })).status).toBe(200);
+  expect((await (await as('fran')).json('PATCH', '/users/U-ADA', { delegates: ['U-CY', 'U-BO'] })).status).toBe(200);
+});
+Then('{word} hears that {string}', async ({ as }, who: string, text: string) => {
+  expect((await told(await as(person(who)), 'DELEGATION_CHANGED')).map((n) => n.body)).toEqual([expect.stringContaining(text)]);
+});
+When('Cy makes {string} private, and later public as {string}', async ({ as, world }, title: string, later: string) => {
+  const cy = await as('cy'), url = `/bookings/${booking(world, title).id}`;
+  expect((await cy.json('PATCH', url, { private: true, title: 'Job interview' })).status).toBe(200);
+  expect((await cy.json('PATCH', url, { private: false, title: later })).status).toBe(200);
+  world.bookings[later] = booking(world, title);
+});
+Then('Bo reads {string} but not what it was called while private, {string}', async ({ as, world }, title: string, secret: string) => {
+  const bo = await as('bo'), { id } = booking(world, title);
+  const history = await bo.json('GET', `/bookings/${id}/history`);
+  expect(history.status).toBe(200);
+  expect((await bo.get(id)).title).toBe(title);
+  expect(JSON.stringify(history.body)).not.toContain(secret);
+  expect(JSON.stringify((await (await as('cy')).json('GET', `/bookings/${id}/history`)).body)).toContain(secret);
+});
 Given('Cy no longer books for Ada', async ({ as }) => {
   const changed = await (await as('fran')).json('PATCH', '/users/U-ADA', { delegates: [] });
   expect(changed.body.delegates).toEqual([]);

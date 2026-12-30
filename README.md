@@ -60,11 +60,11 @@ every response, is published as [room-booking/docs/openapi.json](room-booking/do
 
 ```sh
 cd room-booking
-../.venv/bin/python -m pytest -n auto         # 948 API, contract, rule, security, process, tour and tooling tests, in parallel   (Windows: ..\.venv\Scripts\python)
+../.venv/bin/python -m pytest -n auto         # 1060 API, contract, rule, security, process, tour and tooling tests, in parallel   (Windows: ..\.venv\Scripts\python)
 cd e2e
 npm ci && npx playwright install chromium     # once
-npm test                                      # 341 browser tests and 89 BDD scenarios, in Chromium
-npx playwright install firefox webkit && npm run test:cross-browser   # the 341 browser tests in Firefox and WebKit
+npm test                                      # 414 browser tests and 94 BDD scenarios, in Chromium
+npx playwright install firefox webkit && npm run test:cross-browser   # the 414 browser tests in Firefox and WebKit
 node scripts/negative-controls.mjs            # audit, on demand: plants 44 defects one at a time and checks the tests catch each
 ```
 
@@ -115,7 +115,7 @@ Inside `room-booking/`:
 | **The tests** | |
 | `room-booking/tests/` | API, rule, contract and security tests (pytest); shared fixtures in `tests/conftest.py` |
 | `room-booking/e2e/` | Browser tests (Playwright, TypeScript) and BDD scenarios, laid out below |
-| `room-booking/scripts/` | Checks and audits: documentation, API contract, coverage, security scan, load, random-bug measurement |
+| `room-booking/scripts/` | Checks and audits: documentation, API contract, coverage, security scan, load, random-bug measurement, vetting |
 | `room-booking/pytest.ini` | pytest settings |
 | `room-booking/requirements-dev.txt` | What the tests need |
 | `room-booking/adapter.json` | How the hackathon's verifier starts the app |
@@ -123,6 +123,7 @@ Inside `room-booking/`:
 | `room-booking/README.md` | What the product does, every setting and test hook |
 | `room-booking/REQUIREMENTS.md` | Every rule, numbered, with acceptance criteria |
 | `room-booking/FEATURE-MAP.md` | What must be true for a feature to work, and what happens down the chain |
+| `room-booking/VETTING.md` | The checklist and the three reviewers a change has to pass before anyone relies on it, with the records |
 | `room-booking/FEEDBACK.md` | What the product owner asked for, and what proves it is done |
 | `room-booking/ARCHITECTURE.md` | How it is built, in UML diagrams |
 | `room-booking/TEST-STRATEGY.md` | Which layer covers which risk, and what is not tested |

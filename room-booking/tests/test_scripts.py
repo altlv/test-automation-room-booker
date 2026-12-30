@@ -89,3 +89,61 @@ def test_the_load_check_can_still_fill_the_database(settings):
     sys.path.insert(0, str(SCRIPTS))
     import perf
     assert perf.seed(settings.db_path) == 5000
+
+
+@pytest.mark.parametrize('row, missing', [('| 3 | yes, all of them |', ['3']), ('', ['3']), ('| 3 | Not done: no time |', []), ('| 3 | `test_x` failed |', [])])
+def test_a_vetting_record_needs_evidence_for_every_question(row, missing):
+    """A tick is not evidence: a record names something a reader can follow, or says why it was not done."""
+    sys.path.insert(0, str(SCRIPTS))
+    import check_docs
+    rows = [row if n == 3 else f'| {n} | `proof` |' for n in range(1, 10)]
+    said = check_docs.vetting('intro\n## Records\n\n### 2027-01-04: a change\n\n' + '\n'.join(rows) + '\n')
+    assert [p[-1] for p in said] == missing
+
+
+def record(title, reviewers):
+    return f'### {title}\n\n| # | Evidence |\n| --- | --- |\n| 8 | Not done: a person |\n| 9 | {reviewers} |\n\n'
+
+
+@pytest.mark.parametrize('changed, new, passes', [
+    ('booking/users.py', '', False),                                                       # risky, and nothing written down
+    ('booking/users.py', record('B', 'Not done: no time'), False),                         # written down that nobody looked
+    ('booking/users.py', record('B', 'Not risky: only a rename'), False),                  # the author does not get to say so
+    ('booking/users.py', record('B', '4 findings, all fixed: [table](#b)'), True),
+    ('booking/users.py', record('C', 'Not done: small') + record('B', '1 finding, see `test_x`'), True),
+    ('booking/reports.py', '', True),                                                      # not one of the risky files
+    ('static/styles.css', '', True),
+])
+def test_a_risky_change_needs_a_new_record_of_the_three_reviews(changed, new, passes):
+    sys.path.insert(0, str(SCRIPTS))
+    import vetting
+    old = record('A', '3 findings: [table](#a)')
+    problem = vetting.missing_review([f'room-booking/{changed}', 'README.md'], f'x\n## Records\n\n{old}', f'x\n## Records\n\n{new}{old}')
+    assert (problem is None) == passes, problem
+
+
+def test_a_review_added_to_an_earlier_record_counts_too():
+    sys.path.insert(0, str(SCRIPTS))
+    import vetting
+    before, now = (f'x\n## Records\n\n{record("A", says)}' for says in ('Not done: later', '2 findings: [table](#a)'))
+    assert vetting.missing_review(['room-booking/booking/users.py'], before, now) is None
+
+
+def test_every_file_called_risky_exists():
+    sys.path.insert(0, str(SCRIPTS))
+    import vetting
+    assert [f for f in vetting.RISKY if not (vetting.REPO / f).is_file()] == []
+
+
+def test_each_reviewer_gets_only_what_the_brief_says(tmp_path):
+    sys.path.insert(0, str(SCRIPTS))
+    import vetting
+    vetting.prepare('who may book', tmp_path / 'review', 8791)
+    seen = {who: sorted(p.name for p in (tmp_path / 'review' / who).iterdir()) for who in vetting.SEES}
+    common = ['BRIEF.md', 'REQUIREMENTS.md', 'notes']
+    assert seen == {'requirements': common, 'attacker': sorted([*common, 'booking', 'static']), 'sceptic': sorted([*common, 'e2e', 'tests'])}
+    assert sorted(p.name for p in (tmp_path / 'review' / 'sceptic' / 'e2e').iterdir()) == ['features', 'steps', 'support', 'tests']
+    for who in vetting.SEES:
+        text = (tmp_path / 'review' / who / 'REQUIREMENTS.md').read_text(encoding='utf-8')
+        assert 'BR-14' in text and '## 9. Open questions' not in text                       # not what the author already knows
+        assert 'who may book' in (tmp_path / 'review' / who / 'BRIEF.md').read_text(encoding='utf-8')

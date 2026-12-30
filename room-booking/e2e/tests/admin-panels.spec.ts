@@ -115,9 +115,11 @@ test.describe('BR-24: the original booker', () => {
     await signIn('ada', '#/bookings');
     await expect(page.getByTestId('booked-by')).toHaveText('Booked by Cy Okafor');
     await page.goto(`/#/schedule?building=B-HQ&date=${TUESDAY}`);
-    const name = page.getByTestId('schedule-booker');                                                    // readable, not only in the page's text
-    await expect(name).toHaveText('Cy Okafor');
-    await expect.poll(() => name.evaluate((e) => e.scrollWidth <= e.clientWidth), 'the whole name fits in a one-hour booking').toBe(true);
+    const name = page.getByTestId('schedule-organizer');                                                 // readable, not only in the page's text
+    await expect(name).toHaveText('Ada Lindqvist');
+    await expect(page.getByTestId('schedule-booker')).toHaveText('Booked by Cy Okafor');                 // for screen readers
+    await expect(page.getByTestId('schedule-block')).toHaveAttribute('title', /\(Ada Lindqvist\)\. Booked by Cy Okafor$/);
+    await expect.poll(() => name.evaluate((e) => e.scrollWidth <= e.clientWidth && e.scrollHeight <= e.clientHeight + 1), 'the whole name fits in a one-hour booking').toBe(true);
     await page.goto('about:blank');
     await signIn('cy', '#/bookings');
     const row = page.locator(`[data-booking-id="${made.id}"]`);

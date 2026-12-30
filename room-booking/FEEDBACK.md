@@ -50,3 +50,8 @@ or says Done without naming both.
 | 31 | Exercises and a start without installing anything | [EXERCISES.md](EXERCISES.md), `.devcontainer/` | Partly: the dev container is built in CI; opening it in a real codespace is not confirmed |
 | 32 | All feedback in one place, documented, built and tested | this page | Done |
 | 33 | Leave macOS out: the project is developed on Windows | NFR-10 in [REQUIREMENTS.md](REQUIREMENTS.md), [how to run it by hand](TESTING-GUIDE.md#only-the-macos-tests) | Done |
+| 34 | A systematic way to vet changes: a checklist, and three reviewers for risky ones | [VETTING.md](VETTING.md), checked by `scripts/check_docs.py` | Done |
+| 35 | Close the gaps that were found, by the random bugs and by the reviewers | `test_measured_gaps_4.py`, `test_measured_gaps_5.py`, `measured-gaps-4.spec.ts`, `measured-gaps-5.spec.ts`, `test_book_for_others.py`, `book-for-others.spec.ts`, `series-scope.spec.ts` | Done |
+| 36 | No rule without a clear business value: nobody ends a right they did not grant; no rule of its own for what an admin books for someone | both dropped, questions 12 and 14 in [REQUIREMENTS.md, section 9](REQUIREMENTS.md#9-open-questions) | Done |
+| 37 | Only assistants book for others; private titles hidden in the audit log; day and week view show whose meeting it is | AUTH-06, BR-17, CAL-01, CAL-03; `test_book_for_others.py`, `measured-gaps-5.spec.ts` | Done |
+| 38 | Vetting is a step that runs, not a page to remember | [VETTING.md](VETTING.md), `scripts/vetting.py`, `test_scripts.py`, the "Static checks" job in CI | Done |

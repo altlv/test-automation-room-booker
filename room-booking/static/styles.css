@@ -21,6 +21,8 @@ main:focus { outline:none; }
 h2 { font-size:19px; margin:8px 0 12px; } h3 { font-size:15px; margin:20px 0 8px; }
 
 .filters { display:flex; flex-wrap:wrap; gap:12px; align-items:flex-end; margin-bottom:8px; }
+/* Their options arrive later; a fixed width keeps the buttons after them in place (VIEW-18). */
+#audit-form [name="category"], #audit-form [name="action"] { width:230px; max-width:100%; }
 .filters > label, dialog label:not(.check) { display:flex; flex-direction:column; gap:4px; font-size:13px; color:var(--muted); }
 dialog label:not(.check) { margin-top:6px; }
 input, select, textarea, button, .button { font:inherit; padding:6px 9px; border:1px solid #9aa3b2; border-radius:6px; background:#fff; color:var(--ink); }
@@ -76,13 +78,13 @@ dialog::backdrop { background:rgba(20, 24, 33, .45); }
 .sched-row { display:grid; grid-template-columns:140px minmax(640px, 1fr); align-items:center; min-height:42px; border-bottom:1px solid var(--line); }
 .sched-row:last-child { border-bottom:0; }
 .sched-head { font-size:12px; color:var(--muted); min-height:26px; }
-.track { position:relative; height:44px; background:repeating-linear-gradient(90deg, transparent 0, transparent calc(var(--hour) - 1px), var(--line) calc(var(--hour) - 1px), var(--line) var(--hour)); }
+.track { position:relative; height:52px; background:repeating-linear-gradient(90deg, transparent 0, transparent calc(var(--hour) - 1px), var(--line) calc(var(--hour) - 1px), var(--line) var(--hour)); }
 .hours { position:relative; height:16px; } .hours span { position:absolute; transform:translateX(-50%); }
 .gap { position:absolute; top:3px; bottom:3px; padding:0; border:1px dashed transparent; background:transparent; border-radius:5px; }
 .gap:hover, .gap:focus-visible { border-color:var(--accent); background:rgba(31, 79, 184, .07); }
 .block { position:absolute; top:3px; bottom:3px; background:var(--busy); border:1px solid #92a9e6; border-radius:5px; font-size:12px; line-height:17px; padding:1px 2px; }
 .block span { display:block; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
-.block span + span { font-size:11px; }     /* who booked it: fits an hour beside the side menu (E-32) */
+.block span + span { font-size:11px; line-height:12px; max-height:25px; white-space:normal; }     /* whose meeting it is: on two lines a name fits an hour beside the side menu (E-32) */
 .block.pending { background:#fff1cc; border-color:#d8b25a; } .block.checked_in { background:#dff2e5; border-color:#86c19b; }
 .block.maintenance { background:repeating-linear-gradient(45deg, #eee, #eee 6px, #ddd 6px, #ddd 12px); border-color:#aaa; color:#333; }
 .week { display:grid; grid-template-columns:repeat(7, minmax(120px, 1fr)); gap:8px; overflow-x:auto; }

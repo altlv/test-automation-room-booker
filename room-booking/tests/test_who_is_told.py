@@ -19,8 +19,8 @@ def ok(response):
 
 
 class World:
-    def __init__(self, client, ada, bo, fran):
-        self.client, self.ada, self.bo, self.fran = client, ada, bo, fran
+    def __init__(self, client, ada, bo, fran, cy):
+        self.client, self.ada, self.bo, self.fran, self.cy = client, ada, bo, fran, cy
 
     def held(self, **values):
         return ok(self.ada.post('/bookings', json=booking(attendees=[BO], **values)))['id']
@@ -62,15 +62,19 @@ EVENTS = {
     'an invited person leaves': (lambda w: w.held(), lambda w, _: ok(w.fran.patch('/users/U-BO', json={'active': False})), {(ADA, 'BOOKING_CHANGED')}),
     'an admin resets a password': (lambda w: None, lambda w, _: ok(w.fran.patch('/users/U-BO', json={'password': 'quite-new-pass'})), {(BO, 'PASSWORD_RESET')}),
     'permissions change': (lambda w: None, lambda w, _: ok(w.fran.patch('/users/U-BO', json={'permissions': ['rooms']})), {(BO, 'PERMISSIONS_CHANGED')}),
+    'somebody may book for a person from now on': (lambda w: None, lambda w, _: ok(w.fran.patch('/users/U-BO', json={'delegates': [CY]})), {(BO, 'DELEGATION_CHANGED'), (CY, 'DELEGATION_CHANGED')}),
+    'an assistant leaves': (lambda w: None, lambda w, _: ok(w.fran.patch('/users/U-CY', json={'active': False})), {(ADA, 'DELEGATION_CHANGED')}),
+    'an assistant books for somebody': (lambda w: None, lambda w, _: ok(w.cy.post('/bookings', json=booking(organizerId=ADA))), {(ADA, 'BOOKING_CREATED')}),
+    'somebody else ends the meeting': (lambda w: (w.held(date=MONDAY, start='09:00', end='11:00'), set_clock(w.client, '2027-01-04T09:20'))[0], lambda w, i: ok(w.bo.post(f'/bookings/{i}/end')), {(ADA, 'BOOKING_CHANGED')}),
 }
 # Not to be switched off besides MANDATORY: what the system does to a booking or a place in line (NOTIF-04).
 BY_THE_SYSTEM = {'the building closes', 'a room is taken out of service while people wait', 'a waited-for slot is free'}
 
 
 @pytest.fixture
-def world(client, ada, bo, fran):
+def world(client, ada, bo, fran, cy):
     ok(fran.patch('/users/U-CY', json={'permissions': ['approvals', 'support']}))
-    return World(client, ada, bo, fran)
+    return World(client, ada, bo, fran, cy)
 
 
 def told_by(world, event):

@@ -37,8 +37,8 @@ test('the dialog tells managing and booking for someone apart, and shows only wh
   await signIn('fran', '#/admin?section=users');
   await row(page, 'U-BO').getByTestId('edit-user').click();
   const helpers = page.getByRole('group', { name: 'Who may book in the name of Bo Marsh' });
-  await expect(helpers.getByRole('checkbox')).toHaveCount(3);
-  await expect(helpers).not.toContainText('Aud Kaur');                                       // an auditor may not book
+  await expect(helpers.getByRole('checkbox')).toHaveCount(1);
+  await expect(helpers).toContainText('Cy Okafor');                                          // the only assistant
   await expect(page.getByRole('dialog')).toContainText('This does not make them an admin.');
   const permissions = page.getByRole('group', { name: 'May manage' });
   await expect(permissions).toBeVisible();
@@ -85,7 +85,28 @@ test('a locked person is shown as locked; a new password, after asking, lets the
   expect((await account(fran, 'U-ADA')).lastSignInAt).toBe('2027-01-04T07:00:00+00:00');
 });
 
-test('changing only the name keeps the password and asks nothing', async ({ page, signIn, as }) => {
+test('AUTH-06: unticking the last person who may book for someone ends that right', async ({ page, signIn, as }) => {
+  await signIn('fran', '#/admin?section=users');
+  await row(page, 'U-ADA').getByTestId('edit-user').click();
+  await page.getByTestId('user-delegates-U-CY').uncheck();
+  await save(page);
+  await expect(row(page, 'U-ADA')).not.toContainText('Cy Okafor');
+  expect((await account(await as('fran'), 'U-ADA')).delegates).toEqual([]);
+});
+
+test('AUTH-09: making somebody an auditor hides who may book for them, and ends it', async ({ page, signIn, as }) => {
+  await signIn('fran', '#/admin?section=users');
+  await row(page, 'U-ADA').getByTestId('edit-user').click();
+  const helpers = page.getByRole('group', { name: 'Who may book in the name of Ada Lindqvist' });
+  await expect(helpers).toBeVisible();
+  await page.getByTestId('user-role').selectOption('auditor');
+  await expect(helpers).toBeHidden();
+  await save(page);
+  await expect(row(page, 'U-ADA')).toContainText('Auditor');
+  expect((await account(await as('fran'), 'U-ADA')).delegates).toEqual([]);
+});
+
+test('changing only the name keeps the password and who may book for them, and asks nothing', async ({ page, signIn, as }) => {
   const ada = await as('ada');
   await signIn('fran', '#/admin?section=users');
   await row(page, 'U-ADA').getByTestId('edit-user').click();
@@ -94,6 +115,7 @@ test('changing only the name keeps the password and asks nothing', async ({ page
   await expect(row(page, 'U-ADA')).toContainText('Ada Lind');
   await expect(page.getByRole('dialog')).toBeHidden();
   expect((await ada.json('GET', '/bookings')).status).toBe(200);
+  expect((await account(await as('fran'), 'U-ADA')).delegates.map((d: { id: string }) => d.id)).toEqual(['U-CY']);
 });
 
 test('deactivating asks first and says what ends', async ({ page, signIn, as }) => {

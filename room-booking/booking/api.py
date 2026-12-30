@@ -18,7 +18,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from . import audit as audit_log
 from . import contract, jobs, notifications, reports
-from .bookings import BookingService, load_row
+from .bookings import BookingService, load_row, readable, waiting_for
 from .calendar_export import booking_ics, feed_ics
 from .closures import ClosureService
 from .floors import FloorService
@@ -690,11 +690,15 @@ def create_app(settings=None):
         filters = {'date_from': date_from, 'date_to': date_to, 'actor': actorId, 'entity': entity, 'entity_id': entityId, 'action': action,
                    'category': category}
         with store.read() as connection:
+            waiting = waiting_for(connection, actor)
+
+            def seen(entry):
+                return readable(entry, actor, waiting)        # private bookings stay private here too (BR-17)
             if format == 'csv':
-                return csv_response(audit_log.to_csv(audit_log.query(connection, **filters)), 'audit.csv')
+                return csv_response(audit_log.to_csv([seen(e) for e in audit_log.query(connection, **filters)]), 'audit.csv')
             if format not in (None, 'json'):
                 raise validation('format must be json or csv', 'format')
-            return audit_log.listing(connection, limit, cursor, **filters)
+            return audit_log.listing(connection, limit, cursor, seen, **filters)
 
     @api.get('/audit/event-types', tags=['audit'], summary='The categories of events, and the actions in each (AUD-05)')
     def audit_event_types(actor: Actor = Depends(current)):

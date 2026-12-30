@@ -254,8 +254,8 @@ only show that you wrote tests for that list.
 
 ```sh
 cd room-booking
-python scripts/mutation_test.py --sample 240 --seed 3        # booking/, with pytest: about 20 minutes on 12 cores
-cd e2e && node scripts/mutation-test.mjs --sample=60 --seed=3   # static/js, with the browser and BDD tests: up to 2 hours
+python scripts/mutation_test.py --sample 240 --seed 6        # booking/, with pytest: about 20 minutes on 12 cores
+cd e2e && node scripts/mutation-test.mjs --sample=60 --seed=6   # static/js, with the browser and BDD tests: up to 2 hours
 ```
 
 A bug no test notices is either a gap or a change that makes no difference; that takes a person to judge.
@@ -299,7 +299,7 @@ Pull requests also get the burn-in job: each changed spec 10 times. A final **Ga
 them pass; it is the one check to require before merging. Everything that can fail for reasons outside the code
 runs nightly instead ([.github/workflows/nightly.yml](../.github/workflows/nightly.yml)): pytest and the browser
 suites on Windows, pytest on a newer Python, the browser tests in Firefox and WebKit, the dependency
-audit, the OWASP ZAP scan, the load check, the container build and the dev container. Each browser job uploads `e2e/reports/` as an artifact named
+audit, the OWASP ZAP scan, the load check, the container (it builds, serves and keeps its data) and the dev container. Each browser job uploads `e2e/reports/` as an artifact named
 `room-booking-e2e-<os>`.
 
 ### Only the macOS tests

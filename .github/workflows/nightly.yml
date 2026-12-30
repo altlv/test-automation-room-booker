@@ -45,6 +45,11 @@ jobs:
       - name: Unit, API, contract, restart and kit-verifier tests with coverage
         working-directory: room-booking
         run: python -m pytest -n auto --cov=booking --cov-report=json:../reports/coverage.json
+        # Every test gets its own database file. On GitHub's Windows machines the default temporary folder is on the slow
+        # system drive, which made this step take two to four times as long as on the drive the repository is on.
+        env:
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
       - name: Coverage report (gate - statement coverage of booking/ at least 90 %)
         working-directory: room-booking
         run: python scripts/coverage_report.py --min-statement 90
@@ -83,6 +88,9 @@ jobs:
       - name: Browser tests and BDD scenarios
         working-directory: room-booking/e2e
         run: npm test
+        env:
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -203,6 +211,8 @@ jobs:
           for i in $(seq 1 30); do curl -sf http://127.0.0.1:8765/api/v1/health && break; sleep 1; done
           curl -sf http://127.0.0.1:8765/api/v1/health | grep '"database":"ok"'
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8765/api/v1/test/reset)" = "404"
+      - name: Bookings survive replacing the container (NFR-16)
+        run: python3 room-booking/scripts/container_check.py
 
   devcontainer:
     # The one-click start (GitHub Codespaces): the container must build, the app must answer, also under a codespace's
