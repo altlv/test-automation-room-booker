@@ -59,7 +59,7 @@ wrote the code. For risky changes a person still reads the change and decides.
 | 3 | 31 rules broken one at a time in copies, all noticed: 7 for the change itself, 8 for the gaps the test sceptic found, 16 for the fixes ([RESULTS.md](e2e/RESULTS.md)) |
 | 4 | `approval-rooms.spec.ts` and `room-access-review.spec.ts` ask the server after every click |
 | 5 | Offers made and run out are in the audit log now (E-74); no operation was added, so the grid in `test_permissions.py` is unchanged |
-| 6 | Not done: CI has not run on this version yet |
+| 6 | CI on `512f46a`: [main checks](https://github.com/altlv/test-automation-room-booker/actions/runs/52865603830) and [nightly set](https://github.com/altlv/test-automation-room-booker/actions/runs/52865607145), all green; only documents changed since |
 | 7 | `git revert` of one commit. `SCHEMA_VERSION` changed from 9 to 10, so the data needs a reset, both for this version and for going back |
 | 8 | Not done: a person's review. The reviewers did not check German, phone width, simultaneous requests, or data from an older version (it needs a reset) |
 | 9 | 10 defects in the app, all older than this change, and 7 gaps in the tests: [EXPLORATORY.md](EXPLORATORY.md) E-67 to E-76, and the table below |

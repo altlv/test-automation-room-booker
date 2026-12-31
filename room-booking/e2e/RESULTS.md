@@ -6,18 +6,18 @@ Older entries are in [RESULTS-ARCHIVE.md](RESULTS-ARCHIVE.md), word for word. Wh
 
 ## Current state
 
-As of 2026-12-30, version `b6ff2ae` on the branch `close-gaps`, not on `main` yet. No test failed.
+As of 2026-12-31, version `512f46a` on the branch `no-role-restriction`, not on `main` yet. No test failed.
 
 | Check | Where | Result |
 |---|---|---|
-| pytest | CI, Ubuntu and Windows (Python 3.11), Ubuntu (Python 3.14) | 1 060 passed in each |
-| Browser tests and BDD, Chromium | CI, Ubuntu and Windows | 508 passed in each |
-| Browser tests, Firefox and WebKit | CI, Ubuntu | 828 passed |
+| pytest | CI, Ubuntu and Windows (Python 3.11), Ubuntu (Python 3.14) | 1 092 passed in each |
+| Browser tests and BDD, Chromium | CI, Ubuntu and Windows | 519 passed in each |
+| Browser tests, Firefox and WebKit | CI, Ubuntu | 850 passed |
 | Docs, vetting record, API contract file, lint, types | CI, Ubuntu | passed |
 | OWASP ZAP scan, load check, dependency audit, container (also: it keeps its data), dev container | CI, Ubuntu | passed |
 | Burn-in of changed specs | CI | skipped: it runs on pull requests only |
 
-Runs: [main checks](https://github.com/altlv/test-automation-room-booker/actions/runs/52838426226), [nightly set](https://github.com/altlv/test-automation-room-booker/actions/runs/52838430530).
+Runs: [main checks](https://github.com/altlv/test-automation-room-booker/actions/runs/52865603830), [nightly set](https://github.com/altlv/test-automation-room-booker/actions/runs/52865607145).
 
 Not part of every run, so their last result belongs to an older version:
 
@@ -72,7 +72,7 @@ reviewers worked on that. What they found is in [VETTING.md](../VETTING.md); E-6
 
 The tests for the attacker's findings were written first: all 11 failed on `b0e9521`.
 
-CI on `b0e9521`: the vetting check stopped the main checks, as it should, because no review was on record.
+CI on `b0e9521`: the vetting check stopped the main checks, as it should, because no review was on record. With the fixes, on `512f46a`, everything passed (see [Current state](#current-state)).
 
 ## 2026-12-30: a second review by three agents, on the new permission and privacy rules
 
