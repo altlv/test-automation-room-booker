@@ -19,6 +19,12 @@ Feature: Approval for the boardroom
       | Ada |
       | Cy  |
 
+  Scenario: Only an admin approves their own request
+    Given Fran lets Bo manage "approvals"
+    When Bo books "Aurora boardroom" today from 11:00 to 12:00 for 10 people as "Board meeting"
+    And Bo tries to approve "Board meeting"
+    Then "Board meeting" still waits for approval
+
   Scenario: A rejected booking keeps the reason and frees the slot
     When Cy books "Aurora boardroom" today from 11:00 to 12:00 for 10 people as "Board meeting"
     And Fran rejects "Board meeting" because "Reserved for the audit"

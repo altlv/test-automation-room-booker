@@ -136,6 +136,24 @@ export async function openEditDialog(bookingId, onDone, notice = '') {
   });
 }
 
+/** ROOM-11: the room was switched off, so choose one of those free at the same time. */
+export async function openMoveDialog(booking, onDone) {
+  const { data: { rooms } } = await api('GET', `/bookings/${encodeURIComponent(booking.id)}/other-rooms`);
+  const when = `${formatDay(booking.date)} ${booking.start}–${booking.end}`;
+  openForm({
+    title: t('move.title'), testid: 'move-dialog', submitLabel: t(rooms.length ? 'move.submit' : 'move.find'),
+    intro: esc(t(rooms.length ? 'move.intro' : 'move.none', { room: booking.roomName, when })),
+    fields: rooms.length ? [{ name: 'roomId', label: t('room'), type: 'select', value: rooms[0].roomId, testid: 'move-room',
+      options: rooms.map((r) => [r.roomId, t(r.requiresApproval ? 'move.optionApproval' : 'move.option', { room: r.roomName, n: r.capacity })]) }] : [],
+    onSubmit: async ({ roomId }) => {
+      if (!rooms.length) { location.hash = '#/find'; return; }
+      const { data } = await api('PATCH', `/bookings/${encodeURIComponent(booking.id)}`, { roomId }, { 'If-Match': `"${booking.version}"` });
+      toast(t(data.status === 'pending' && booking.status === 'active' ? 'edit.savedPending' : 'edit.saved', { room: data.roomName, date: formatDay(data.date), start: data.start, end: data.end }));
+      if (onDone) onDone();
+    },
+  });
+}
+
 export function openCancelDialog(booking, onDone) {
   openForm({
     title: t('cancel.title'), testid: 'cancel-dialog', submitLabel: t('cancel.confirm'),

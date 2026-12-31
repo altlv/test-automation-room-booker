@@ -545,6 +545,10 @@ def create_app(settings=None):
         response.headers['ETag'] = f'"{booking["version"]}"'
         return booking
 
+    @api.get('/bookings/{booking_id}/other-rooms', tags=['bookings'], summary='Up to 3 rooms this booking could move to at the same time')
+    def other_rooms(booking_id: str, actor: Actor = Depends(current)):
+        return bookings.other_rooms(actor, booking_id)
+
     @api.post('/bookings/{booking_id}/cancel', tags=['bookings'])
     def cancel_booking(booking_id: str, actor: Actor = Depends(current), if_match: str | None = Header(None),
                        body: dict[str, Any] | None = Body(None, examples=[{'reason': 'Moved online'}])):

@@ -79,7 +79,7 @@ def test_sec_api3_no_mass_assignment(ada, fran):
     for field, value in (('status', 'active'), ('id', 'BK-mine'), ('version', 99), ('createdBy', 'U-FRAN')):
         assert_error(ada.post('/bookings', json=booking(**{field: value})), 400, 'UNKNOWN_FIELD')
     created = ada.post('/bookings', json=booking()).json()
-    for field in ('status', 'organizerId', 'roomId', 'version'):
+    for field in ('status', 'organizerId', 'createdBy', 'version'):
         error = assert_error(ada.patch(f"/bookings/{created['id']}", json={field: 'x'}), 400, 'UNKNOWN_FIELD')   # API-08
         assert error['details'] == [{'field': field}]
     assert ada.get(f"/bookings/{created['id']}").json() == created

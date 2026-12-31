@@ -110,7 +110,8 @@ def record(title, reviewers):
     ('booking/users.py', record('B', 'Not done: no time'), False),                         # written down that nobody looked
     ('booking/users.py', record('B', 'Not risky: only a rename'), False),                  # the author does not get to say so
     ('booking/users.py', record('B', '4 findings, all fixed: [table](#b)'), True),
-    ('booking/users.py', record('C', 'Not done: small') + record('B', '1 finding, see `test_x`'), True),
+    ('booking/users.py', record('C', 'Not done: small') + record('B', '1 finding, see `test_x`'), False),   # B says nothing about C
+    ('booking/users.py', record('C', '1 finding, see `test_x`') + record('B', 'Not done: small'), True),
     ('booking/reports.py', '', True),                                                      # not one of the risky files
     ('static/styles.css', '', True),
 ])

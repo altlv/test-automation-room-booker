@@ -57,3 +57,6 @@ or says Done without naming both.
 | 38 | Vetting is a step that runs, not a page to remember | [VETTING.md](VETTING.md), `scripts/vetting.py`, `test_scripts.py`, the "Static checks" job in CI | Done |
 | 39 | No rooms limited to roles; keep "available for booking" | ROOM-07, ROOM-11, question 11 in [REQUIREMENTS.md, section 9](REQUIREMENTS.md#9-open-questions); `test_bookings.py`, `test_measured_gaps.py`, `approval.feature`, `agent.feature` | Done |
 | 40 | The review that vetting asks for, on who gets which room | [VETTING.md](VETTING.md), E-67 to E-76 in [EXPLORATORY.md](EXPLORATORY.md) | Done |
+| 41 | Only admins approve their own requests | BR-18, question 17 in [REQUIREMENTS.md, section 9](REQUIREMENTS.md#9-open-questions); `test_switched_off_rooms.py`, `switched-off-rooms.spec.ts`, `approval.feature` | Done |
+| 42 | Future bookings in a room that is switched off get another room: people are told, rooms are suggested | ROOM-11, BR-13; `test_switched_off_rooms.py`, `switched-off-rooms.spec.ts`, `room-availability.feature` | Done |
+| 43 | Why are requests for the next 24 hours rejected? | BR-18, question 16 | Open: nobody had asked for the rule; it came from the first draft |

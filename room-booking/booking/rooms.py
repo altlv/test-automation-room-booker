@@ -139,6 +139,17 @@ def slot_problem(connection, room, day, start, end, now_local, most):
     return None if found is None else 'maintenance' if found['conflictType'] == 'maintenance' else 'booked'
 
 
+def free_rooms(connection, settings, booking):
+    """ROOM-11: up to 3 other rooms of the building that can take a booking as it is; all its room's equipment first, then the smallest."""
+    old = room_row(connection, booking['room_id'])
+    needed = set(json.loads(old['equipment']))
+    day, now_local = date_type.fromisoformat(booking['date']), settings.clock.local(old['time_zone'])
+    free = [r for r in connection.execute(ROOM_SQL + ' WHERE r.building_id = ? AND r.id <> ? AND r.capacity >= ?',
+                                          (old['building_id'], old['id'], booking['attendee_count'])).fetchall()
+            if slot_problem(connection, r, day, booking['start_min'], booking['end_min'], now_local, longest(r, settings)) is None]
+    return sorted(free, key=lambda r: (not needed <= set(json.loads(r['equipment'])), r['capacity'], r['name']))[:3]
+
+
 def _minutes(text):
     return int(text[:2]) * 60 + int(text[3:])
 
@@ -524,6 +535,9 @@ class RoomService:
             record(connection, self.settings, actor, 'ROOM_UPDATED', 'room', room_id, before, after | ({'cancelledBookings': cancelled} if cancelled else {}))
             if any(before[k] != after[k] for k in ('activeFrom', 'activeTo', 'bookable')):
                 settle_waitlist(connection, self.settings, actor, updated)
+            if before['bookable'] != after['bookable']:                                          # ROOM-11
+                from .bookings import tell_about_switch
+                tell_about_switch(connection, self.settings, actor, updated, self._upcoming(connection, updated))
             return after
 
     def _upcoming(self, connection, room):

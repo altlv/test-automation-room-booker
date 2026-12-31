@@ -161,7 +161,10 @@ def test_br13_reschedule_ignores_own_slot_and_bumps_version(ada):
 
 
 @pytest.mark.parametrize('changes,status,code', [
-    ({'roomId': 'R-CEDAR'}, 400, 'UNKNOWN_FIELD'),                 # API-08: the room of a booking cannot change
+    ({'organizerId': 'U-BO'}, 400, 'UNKNOWN_FIELD'),               # API-08: a booking cannot be handed to somebody else
+    ({'roomId': 'R-NOPE'}, 404, 'ROOM_NOT_FOUND'),
+    ({'roomId': 5}, 400, 'VALIDATION_ERROR'),
+    ({'roomId': 'R-DUNE'}, 422, 'CAPACITY_EXCEEDED'),
     ({}, 400, 'VALIDATION_ERROR'),
     ({'attendeeCount': 9}, 422, 'CAPACITY_EXCEEDED'),
     ({'title': ' '}, 400, 'VALIDATION_ERROR'),

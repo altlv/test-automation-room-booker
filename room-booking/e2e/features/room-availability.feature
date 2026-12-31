@@ -19,7 +19,14 @@ Feature: When a room can be booked
       | 2027-01-06 | booked             |
       | 2027-01-07 | ROOM_OUTSIDE_DATES |
 
-  Scenario: Switching a room off keeps the bookings it has
+  Scenario: People with a booking in a room that is switched off choose another one
+    Given Ada has booked "Cedar" today from 10:00 to 11:00
+    When Fran switches off booking for "Cedar"
+    Then Ada is asked to choose another room, such as "Ember"
+    When Ada moves the booking to "Ember"
+    Then Ada still has "Ember" today
+
+  Scenario: Switching a room off cancels nothing
     Given Cy has booked "Cedar" today from 10:00 to 11:00
     When Fran switches off booking for "Cedar"
     Then Cy still has "Cedar" today

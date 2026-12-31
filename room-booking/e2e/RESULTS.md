@@ -56,6 +56,22 @@ What went wrong in the tests or in CI, and what changed because of it. The dated
 | 2026-12-20 | WCAG 2.5.8 Target Size: the notification checkboxes in Settings were smaller than 24 px with too little space around them | axe, `a11y.spec.ts` | Checkboxes are 24 px |
 | 2026-12-20 | With `prefers-reduced-motion: reduce`, the floor view kept its 3D transform; VIEW-08 requires the flat layout. The earlier hand check missed it | floors › reduced motion and small screens get the flat layout | `static/styles.css`: reduced motion now gets the same flat rules as small screens |
 
+## 2026-12-31: approving your own request, and another room when one is switched off
+
+Branch `no-role-restriction`, on top of `0c559c7`. Windows 11, Python 3.14.7, Node 24.19, Playwright 1.66.1.
+
+| Command | Result |
+|---|---|
+| `pytest -n 5 --ignore=tests/test_process.py` | 1 106 passed in 114 s, beside the browser tests |
+| `pytest tests/test_process.py` | 8 passed in 53 s |
+| `npx playwright test --project=e2e --project=bdd` | 525 passed (429 browser tests, 96 BDD scenarios) in 4.7 min |
+| Rules broken by hand, one at a time, in copies | 21 of 21 noticed (15 on the server, 6 on the pages); unchanged copies passed |
+
+Afterwards one case was added to `test_scripts.py`, so there are 1 115 in all.
+
+The three reviewers have not seen this change ([VETTING.md](../VETTING.md)). The vetting check let it pass at first, because of the
+earlier review on the same branch; now the newest record counts, and the check fails until they have.
+
 ## 2026-12-31: no room limited to roles, and a third review by three agents
 
 Branch `no-role-restriction`. Windows 11, Python 3.14.7, Node 24.19, Playwright 1.66.1. `b0e9521` removes the restriction; the

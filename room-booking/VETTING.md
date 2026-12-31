@@ -26,7 +26,7 @@ evidence. It cannot tell whether the evidence is any good; that takes a reader.
 
 Risky means: permissions, sign-in, privacy, deleting, or the database. The files that decide those are listed in
 `scripts/vetting.py` (`RISKY`). When one of them changes, CI fails unless a new record says in line 9 what the reviewers found;
-"Not done" and "Not risky" do not count there. Before pushing: `python scripts/vetting.py check`. Three agents look at the change, each without the
+"Not done" and "Not risky" do not count there, and the newest record is the one that counts. Before pushing: `python scripts/vetting.py check`. Three agents look at the change, each without the
 author's reasoning and without the others' results. They change nothing in the project, and every finding comes with steps to repeat it.
 
 | Reviewer | Is given | Is not given | Asks |
@@ -49,6 +49,20 @@ How to run it:
 wrote the code. For risky changes a person still reads the change and decides.
 
 ## Records
+
+### 2026-12-31: approving your own request, and another room when one is switched off
+
+| # | Evidence |
+| --- | --- |
+| 1 | BR-13, BR-18 and ROOM-11 were changed first; the owner decided it on 2026-12-31 ([questions 17 and 18](REQUIREMENTS.md#9-open-questions)). How rooms are suggested, and that nothing is cancelled, is wording the owner has not confirmed |
+| 2 | `test_switched_off_rooms.py`, `switched-off-rooms.spec.ts`, `approval.feature`, `room-availability.feature`: each name says the requirement |
+| 3 | 21 rules broken one at a time in copies, all noticed: 15 on the server, 6 on the pages ([RESULTS.md](e2e/RESULTS.md)) |
+| 4 | `switched-off-rooms.spec.ts` asks the server after every choice |
+| 5 | `test_permissions.py` lists the new operation, `test_who_is_told.py` the new event; the move is in the booking's history |
+| 6 | Not done: CI has not run on this version yet |
+| 7 | `git revert` of one commit; the database layout is the same as before it |
+| 8 | Not done: a person's review. Not checked: what should happen to a booking that nobody moves before it starts |
+| 9 | Not done: the three reviewers have not seen this change |
 
 ### 2026-12-31: no room is limited to roles, and who gets which room
 

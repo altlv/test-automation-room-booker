@@ -619,6 +619,21 @@ Given('Fran opens {string} for booking from {word} to {word}', async ({ as }, r:
 When('Fran switches off booking for {string}', async ({ as }, r: string) => {
   expect((await (await as('fran')).json('PATCH', `/rooms/${room(r)}`, { bookable: false })).status).toBe(200);
 });
+Then('{word} is asked to choose another room, such as {string}', async ({ as }, who: string, r: string) => {
+  const asked = (await told(await as(person(who)), 'BOOKING_CHANGED')).filter((n) => n.subject.startsWith('Choose another room'));
+  expect(asked.map((n) => n.body)).toEqual([expect.stringContaining(`Free at that time: ${r}`)]);
+});
+When('{word} moves the booking to {string}', async ({ as }, who: string, r: string) => {
+  const user = await as(person(who));
+  const [held] = await user.list({ mine: 'true' });
+  expect((await user.json('PATCH', `/bookings/${held.id}`, { roomId: room(r) })).status).toBe(200);
+});
+When('{word} tries to approve {string}', async ({ as, world }, who: string, title: string) => {
+  expect((await (await as(person(who))).json('POST', `/bookings/${booking(world, title).id}/approve`)).status).toBe(403);
+});
+Then('{string} still waits for approval', async ({ as, world }, title: string) => {
+  expect((await (await as('fran')).json('GET', `/bookings/${booking(world, title).id}`)).body.status).toBe('pending');
+});
 When('Fran takes {string} out of service', async ({ as }, r: string) => {
   expect((await (await as('fran')).json('POST', `/rooms/${room(r)}/deactivate`)).status).toBe(200);
 });
