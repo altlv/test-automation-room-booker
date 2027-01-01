@@ -10,7 +10,7 @@ from .config import BASE
 from .errors import AppError
 
 MARKER = 'room-booking-disposable-fixture-v1'
-SCHEMA_VERSION = '10'
+SCHEMA_VERSION = '11'
 
 SCHEMA = '''
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -44,7 +44,7 @@ CREATE TABLE IF NOT EXISTS api_tokens (
 CREATE TABLE IF NOT EXISTS login_failures (username TEXT NOT NULL, at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS bookings (
   id TEXT PRIMARY KEY, room_id TEXT NOT NULL REFERENCES rooms(id),
-  organizer_id TEXT NOT NULL REFERENCES users(id), created_by TEXT NOT NULL,
+  organizer_id TEXT NOT NULL REFERENCES users(id), created_by TEXT NOT NULL, requested_by TEXT,
   title TEXT NOT NULL, private INTEGER NOT NULL DEFAULT 0, attendee_count INTEGER NOT NULL,
   date TEXT NOT NULL, start_min INTEGER NOT NULL, end_min INTEGER NOT NULL, original_end_min INTEGER,
   request_key TEXT NOT NULL UNIQUE, fingerprint TEXT NOT NULL,

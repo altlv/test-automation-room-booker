@@ -287,13 +287,28 @@ def test_br18_moving_an_approved_booking_needs_new_approval(cy, fran):
     assert moved['status'] == 'pending'
 
 
-def test_br18_pending_not_decided_24h_before_start_is_rejected(client, ada):
-    created = ada.post('/bookings', json=booking(roomId='R-EMBER', attendeeCount=14)).json()
-    set_clock(client, '2027-01-04T09:59')
-    assert client.post('/api/v1/test/jobs/reject-stale-pending/run').json()['changed'] == []
-    set_clock(client, '2027-01-04T10:00')
+def test_br18_a_request_waits_until_its_start_and_then_lapses_with_a_reason(client, ada):
+    created = ada.post('/bookings', json=booking(roomId='R-EMBER', attendeeCount=14)).json()      # Tuesday 10:00
+    for still_waiting in ('2027-01-04T10:00', '2027-01-05T09:59'):
+        set_clock(client, still_waiting)
+        assert client.post('/api/v1/test/jobs/reject-stale-pending/run').json()['changed'] == []
+        assert ada.get(f"/bookings/{created['id']}").json()['status'] == 'pending'
+    set_clock(client, '2027-01-05T10:00')
     assert client.post('/api/v1/test/jobs/reject-stale-pending/run').json()['changed'] == [created['id']]
     assert ada.get(f"/bookings/{created['id']}").json()['status'] == 'rejected'
+    told = client.get('/api/v1/test/outbox', params={'recipient': 'ada', 'type': 'BOOKING_REJECTED'}).json()['notifications']
+    assert len(told) == 1 and 'Nobody decided before it was due to start' in told[0]['body']
+
+
+def test_br18_a_request_for_today_can_be_approved_until_its_start_and_not_after(client, ada, fran):
+    first, second = (ada.post('/bookings', json=booking(roomId='R-AURORA', date=MONDAY, start=start, end=end, requestKey=start)).json()
+                     for start, end in (('10:00', '11:00'), ('11:00', '12:00')))
+    assert client.post('/api/v1/test/jobs/reject-stale-pending/run').json()['changed'] == []
+    set_clock(client, '2027-01-04T08:59')                          # 09:59 in Aurora's building, which is an hour ahead
+    assert fran.post(f"/bookings/{first['id']}/approve").json()['status'] == 'active'
+    set_clock(client, '2027-01-04T10:00')                          # 11:00 there; the job has not run yet
+    assert_error(fran.post(f"/bookings/{second['id']}/approve"), 409, 'BOOKING_ALREADY_STARTED')
+    assert ada.get(f"/bookings/{second['id']}").json()['status'] == 'pending'
 
 
 # ---------- BR-19 optimistic concurrency ----------

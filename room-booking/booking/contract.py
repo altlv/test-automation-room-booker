@@ -85,7 +85,7 @@ SCHEMAS = {
     # A booking. The four detail fields come together or not at all: a private booking seen by someone who is not
     # its organizer, delegate, attendee, admin or auditor has none of them (BK-09).
     'Booking': obj({'id': STR, 'roomId': STR, 'roomName': STR, 'buildingId': STR, 'timeZone': STR, 'private': BOOL,
-                    'organizerId': STR, 'organizerAlias': STR, 'createdBy': STR, 'createdByName': STR, 'started': BOOL, 'over': BOOL, 'needsNewRoom': BOOL, 'attendeeCount': INT, 'date': DATE,
+                    'organizerId': STR, 'organizerAlias': STR, 'createdBy': STR, 'requestedBy': STR, 'createdByName': STR, 'started': BOOL, 'over': BOOL, 'needsNewRoom': BOOL, 'attendeeCount': INT, 'date': DATE,
                     'start': TIME, 'end': TIME, 'status': BOOKING_STATUS, 'version': INT, 'seriesId': null(STR),
                     'checkInRequired': BOOL, 'cancelReason': null(STR), 'createdAt': STAMP, 'updatedAt': STAMP,
                     'cancelledAt': null(STAMP), 'checkedInAt': null(STAMP), 'releasedAt': null(STAMP),

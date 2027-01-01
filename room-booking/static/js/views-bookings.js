@@ -205,7 +205,7 @@ export async function renderApprovals(main) {
     <table class="list" data-testid="approval-list"><caption class="sr-only">${esc(t('approvals.heading'))}</caption>
     <thead><tr><th scope="col">${esc(t('when'))}</th><th scope="col">${esc(t('room'))}</th><th scope="col">${esc(t('booking.title'))}</th><th scope="col">${esc(t('booking.organizer'))}</th><th scope="col">${esc(t('booking.people'))}</th><th scope="col"><span class="sr-only">${esc(t('actions'))}</span></th></tr></thead>
     <tbody id="approval-rows"></tbody></table><p class="muted" id="approvals-empty" hidden data-testid="approvals-empty">${esc(t('approvals.none'))}</p>`;
-  const own = (b) => state.user.role !== 'admin' && [b.organizerId, b.createdBy].includes(state.user.id);      // BR-18
+  const own = (b) => state.user.role !== 'admin' && [b.organizerId, b.createdBy, b.requestedBy].includes(state.user.id);      // BR-18
   const reload = async () => {
     const { data } = await api('GET', '/bookings?status=pending&limit=200');
     $('#approval-rows').innerHTML = data.bookings.map((b) => `<tr data-testid="approval-row" data-booking-id="${esc(b.id)}" data-version="${b.version}">
@@ -228,7 +228,7 @@ export async function renderApprovals(main) {
       if (approve) { await api('POST', `/bookings/${encodeURIComponent(approve)}/approve`, undefined, seen); toast(t('approved')); reload(); }
       if (reject) {
         openForm({ title: t('reject'), testid: 'reject-dialog', submitLabel: t('reject'),
-          fields: [{ name: 'reason', label: t('cancel.reason'), type: 'textarea', required: true, testid: 'reject-reason' }],
+          fields: [{ name: 'reason', label: t('reject.reason'), type: 'textarea', required: true, testid: 'reject-reason' }],
           onSubmit: async ({ reason }) => {
             try { await api('POST', `/bookings/${encodeURIComponent(reject)}/reject`, { reason }, seen); toast(t('rejected')); reload(); } catch (error) {
               if (error.status !== 412) throw error;

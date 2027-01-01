@@ -62,11 +62,12 @@ def test_br18_br22_claiming_an_offer_for_an_approval_room_waits_for_approval(cli
 @pytest.mark.parametrize('how', ['by-hand', 'not-decided-in-time'])
 def test_br18_br22_a_rejected_request_offers_the_room_to_the_next_in_line(client, ada, bo, fran, how):
     held = ok(bo.post('/bookings', json=booking(**AURORA)))
-    ok(ada.post('/waitlist', json=AURORA))
+    # Somebody waiting for the second half hour can still use it when the request lapses at its start.
+    ok(ada.post('/waitlist', json=AURORA if how == 'by-hand' else AURORA | {'start': '10:30'}))
     if how == 'by-hand':
         ok(fran.post(f"/bookings/{held['id']}/reject", json={'reason': 'Audit'}))
     else:
-        set_clock(client, '2027-01-04T11:30')
+        set_clock(client, f'{TUESDAY}T09:00')                # 10:00 in Aurora's building
         run_job(client, 'reject-stale-pending')
     assert ok(bo.get(f"/bookings/{held['id']}"))['status'] == 'rejected'
     assert len(outbox(client, recipient='U-ADA', type='WAITLIST_OFFER')) == 1

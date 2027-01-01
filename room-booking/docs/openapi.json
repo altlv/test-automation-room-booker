@@ -7824,6 +7824,9 @@
           "createdBy": {
             "type": "string"
           },
+          "requestedBy": {
+            "type": "string"
+          },
           "createdByName": {
             "type": "string"
           },
@@ -8026,6 +8029,7 @@
           "over",
           "private",
           "releasedAt",
+          "requestedBy",
           "roomId",
           "roomName",
           "seriesId",

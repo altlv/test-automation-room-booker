@@ -149,7 +149,7 @@ npm run lint                                  # ESLint with the Playwright rules
   by the CSP; the app can't be framed; the session cookie is HttpOnly and SameSite and never in page storage; a
   copied cookie stops working after sign-out; writes without the CSRF token, and forms posted from another site, store
   nothing; markup an admin puts in a room name is shown as text.
-- **BDD** (`features/*.feature`, steps in `steps/`): 21 features, 96 scenarios in business language, among them booking a room, booking for someone else,
+- **BDD** (`features/*.feature`, steps in `steps/`): 21 features, 98 scenarios in business language, among them booking a room, booking for someone else,
   booking rules, check-in and no-shows, boardroom approval, building closures, an AI agent booking for Ada, the
   floor plan, floors and rooms, the person who made a booking, the waitlist, and asking the facility team for help. People and rooms are named as the business names them ("Ada books Cedar today from 09:00 to 10:00").
   BDD covers acceptance only; rules and edge cases go deeper in pytest and the browser tests.

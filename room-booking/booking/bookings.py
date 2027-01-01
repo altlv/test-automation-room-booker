@@ -105,6 +105,7 @@ def booking_json(connection, row, actor, settings):
     data = {'id': row['id'], 'roomId': row['room_id'], 'roomName': room['name'], 'buildingId': room['building_id'],
             'timeZone': room['time_zone'], 'private': bool(row['private']),
             'organizerId': row['organizer_id'], 'organizerAlias': organizer['display_name'], 'createdBy': row['created_by'],
+            'requestedBy': row['requested_by'] or row['created_by'],                              # BR-18
             'createdByName': booker['display_name'],                                              # BR-24
             'attendeeCount': row['attendee_count'], 'date': row['date'], 'start': to_text(row['start_min']), 'end': to_text(row['end_min']),
             'status': row['status'], 'version': row['version'], 'seriesId': row['series_id'],
@@ -320,9 +321,9 @@ class BookingService:
         booking_id = new_id(connection, 'BK', self.settings)
         status = 'pending' if needs_approval else 'active'
         connection.execute(
-            'INSERT INTO bookings (id, room_id, organizer_id, created_by, title, private, attendee_count, date, start_min, end_min, '
-            'request_key, fingerprint, status, series_id, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
-            (booking_id, room_id, organizer['id'], actor.id, title, int(private), payload['attendeeCount'], day, start, end, key,
+            'INSERT INTO bookings (id, room_id, organizer_id, created_by, requested_by, title, private, attendee_count, date, start_min, end_min, '
+            'request_key, fingerprint, status, series_id, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+            (booking_id, room_id, organizer['id'], actor.id, actor.id, title, int(private), payload['attendeeCount'], day, start, end, key,
              fingerprint, status, series_id, now, now))
         connection.executemany('INSERT INTO booking_attendees VALUES (?, ?)', [(booking_id, a) for a in attendees])
         row = load_row(connection, booking_id)
@@ -397,9 +398,11 @@ class BookingService:
             status = 'pending'          # open question 3: a new time needs new approval
         elif not needs_approval and status == 'pending':
             status = 'active'
-        connection.execute('UPDATE bookings SET room_id=?, title=?, private=?, attendee_count=?, date=?, start_min=?, end_min=?, status=?, '
+        # BR-18: a change that needs approval is a request of whoever made it, and they do not approve it themself.
+        asks = status == 'pending' and (moved or row['status'] == 'active' or merged['attendeeCount'] != row['attendee_count'])
+        connection.execute('UPDATE bookings SET requested_by=?, room_id=?, title=?, private=?, attendee_count=?, date=?, start_min=?, end_min=?, status=?, '
                            'version=version+1, updated_at=?, reminder_sent=CASE WHEN ? THEN 0 ELSE reminder_sent END WHERE id=?',
-                           (room['id'], title, int(private), merged['attendeeCount'], day, start, end, status, iso_utc(self.settings.clock.now()),
+                           (actor.id if asks else row['requested_by'], room['id'], title, int(private), merged['attendeeCount'], day, start, end, status, iso_utc(self.settings.clock.now()),
                             int(moved), booking_id))
         connection.execute('DELETE FROM booking_attendees WHERE booking_id = ?', (booking_id,))
         connection.executemany('INSERT INTO booking_attendees VALUES (?, ?)', [(booking_id, a) for a in attendees])
@@ -414,7 +417,7 @@ class BookingService:
         else:
             body = f'{title} in {room["name"]} moved from {old} to {new}.' if moved else f'{title} in {room["name"]} on {new} was updated.'
         if status == 'pending' and row['status'] == 'active':
-            body += ' It needs approval again.'
+            body += ' It needs approval.'
         body += by_whom(actor, row, 'Changed')
         notify(connection, self.settings, [row['organizer_id']] + attendees, 'BOOKING_CHANGED', booking_id, f'Changed: {title}', body)
         # Whoever was taken off reads what they knew, never a title that is private to the others now (BR-17).
@@ -467,8 +470,11 @@ class BookingService:
         with self.store.write() as connection:
             row = load_row(connection, booking_id)
             self._same_version(row, if_match)          # the request the approver read, not one changed since
-            if approve and actor.role != 'admin' and actor.id in (row['organizer_id'], row['created_by']):
+            if approve and actor.role != 'admin' and actor.id in (row['organizer_id'], row['created_by'], row['requested_by']):
                 raise forbidden('Somebody else has to approve your own request')
+            room = room_row(connection, row['room_id'])
+            if approve and row['status'] == 'pending' and local_dt(row['date'], row['start_min']) <= self.settings.clock.local(room['time_zone']):
+                raise conflict('BOOKING_ALREADY_STARTED', 'This request was not approved before its start, so it has lapsed')
             return self._decide(connection, actor, row, approve, reason)
 
     def _decide(self, connection, actor, row, approve, reason):
@@ -484,10 +490,10 @@ class BookingService:
         text = describe(row, room_name(connection, row['room_id']))
         if approve:
             notify(connection, self.settings, recipients(connection, row), 'BOOKING_APPROVED', row['id'], f"Approved: {row['title']}",
-                   f'{text} was approved.')
+                   f'{text} was approved.' + by_whom(actor, row, 'Approved'))
         else:
             notify(connection, self.settings, recipients(connection, row), 'BOOKING_REJECTED', row['id'], f"Rejected: {row['title']}",
-                   f'{text} was rejected. Reason: {reason}')
+                   f'{text} was rejected. Reason: {reason}' + ('' if actor.via == 'system' else '.' * (reason[-1] not in '.!?') + by_whom(actor, row, 'Rejected')))
             slot_freed(connection, self.settings, row['room_id'], row['date'])
         return booking_json(connection, updated, actor, self.settings)
 
@@ -642,14 +648,14 @@ def release_due(connection, settings):
 
 
 def reject_stale_pending(connection, settings):
-    """BR-18: pending bookings not decided 24 hours before start are rejected."""
+    """BR-18: a request that nobody decided by its start is rejected."""
     from .model import SYSTEM
     rejected = []
     for row in connection.execute("SELECT b.*, bl.time_zone FROM bookings b JOIN rooms r ON r.id = b.room_id "
                                   "JOIN buildings bl ON bl.id = r.building_id WHERE b.status = 'pending'").fetchall():
-        if local_dt(row['date'], row['start_min']) - timedelta(hours=24) > settings.clock.local(row['time_zone']):
+        if local_dt(row['date'], row['start_min']) > settings.clock.local(row['time_zone']):
             continue
-        BookingService(None, settings)._decide(connection, SYSTEM, row, False, 'Not approved in time (24 hours before start)')
+        BookingService(None, settings)._decide(connection, SYSTEM, row, False, 'Nobody decided before it was due to start')
         rejected.append(row['id'])
     return rejected
 

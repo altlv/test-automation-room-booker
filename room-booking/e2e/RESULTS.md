@@ -56,6 +56,25 @@ What went wrong in the tests or in CI, and what changed because of it. The dated
 | 2026-12-20 | WCAG 2.5.8 Target Size: the notification checkboxes in Settings were smaller than 24 px with too little space around them | axe, `a11y.spec.ts` | Checkboxes are 24 px |
 | 2026-12-20 | With `prefers-reduced-motion: reduce`, the floor view kept its 3D transform; VIEW-08 requires the flat layout. The earlier hand check missed it | floors › reduced motion and small screens get the flat layout | `static/styles.css`: reduced motion now gets the same flat rules as small screens |
 
+## 2027-01-01: the 24-hour rule removed, and a fourth review by three agents
+
+Branch `no-role-restriction`, on top of `546bed3`. Windows 11, Python 3.14.7, Node 24.19, Playwright 1.66.1. What the reviewers found
+is in [VETTING.md](../VETTING.md); E-77 to E-79 are fixed.
+
+| Command | Before the review | With the fixes |
+|---|---|---|
+| `pytest -n 5 --ignore=tests/test_process.py` | 1 108 passed in 89 s | 1 127 passed in 107 s |
+| `pytest tests/test_process.py` | 8 passed in 53 s | 8 passed in 50 s |
+| `npx playwright test --project=e2e --project=bdd` | 527 passed in 4.2 min | 530 passed (432 browser tests, 98 BDD scenarios) in 4.3 min |
+| `npm run typecheck`, `npm run lint` | clean | clean |
+| Rules broken by hand, one at a time, in copies | 6 of 6 noticed | 15 of 15 noticed (12 on the server, 3 on the pages); unchanged copies passed |
+
+The tests for E-77 and E-79 were written first: all 6 failed before the fix.
+
+CI on `546bed3`: the [nightly set](https://github.com/altlv/test-automation-room-booker/actions/runs/53000747056) passed, all 9 jobs (1 115 pytest on Windows
+and Ubuntu, 525 browser and BDD on Windows, 858 in Firefox and WebKit). The [main checks](https://github.com/altlv/test-automation-room-booker/actions/runs/53000742408) stopped at the vetting check, as they should,
+because no review was on record.
+
 ## 2026-12-31: approving your own request, and another room when one is switched off
 
 Branch `no-role-restriction`, on top of `0c559c7`. Windows 11, Python 3.14.7, Node 24.19, Playwright 1.66.1.

@@ -96,6 +96,9 @@ the seed demo passwords. About 45 minutes in all.
 | E-74 | third review by three agents | The audit log did not say who was offered a room, or whose offer ran out | fixed (2026-12-31) | Both are logged (AUD-01) | `test_room_access_review.py` |
 | E-75 | third review by three agents | Changing an approved booking sent it back for approval without a word: the page said "Updated" | fixed (2026-12-31) | The page and the message say it (BR-18) | `room-access-review.spec.ts` |
 | E-76 | third review by three agents | Claiming an approval room said "Booked", a series there "Created", and a series that failed or skipped dates did not say which or why | fixed (2026-12-31) | Requested, and each date with its reason (BR-18, REC-02) | `room-access-review.spec.ts` |
+| E-77 | fourth review by three agents | Somebody with the `approvals` permission could make a booking of somebody else large, or move it to an approval room, and then approve that themself | fixed (2027-01-01) | Whoever makes the change has made the request (BR-18) | `test_approval_switch_review.py`, `switched-off-rooms.spec.ts` |
+| E-78 | fourth review by three agents | Rejecting asked for a "Reason (optional)" and then refused without one | fixed (2027-01-01) | It says that the reason is required | `switched-off-rooms.spec.ts` |
+| E-79 | fourth review by three agents | The message about a decision did not say who approved or rejected | fixed (2027-01-01) | It names them (NOTIF-01) | `test_approval_switch_review.py` |
 | E-50 | the first full run with the new filter | For a moment after loading, the filter in use showed its internal name (`security`) | fixed (2026-12-28) | The name is shown from the start | `audit-events.spec.ts` |
 
 **Checked and fine** (so nobody re-checks them blind): a wrong password gives one message for both wrong name and

@@ -175,6 +175,9 @@ When('{word} checks in to {string}', async ({ as, world }, who: string, title: s
 Then('the check-in is refused', ({ world }) => {
   expect(world.last!.status, JSON.stringify(world.last!.body)).toBeGreaterThanOrEqual(400);
 });
+When('the overdue requests are checked', async ({ as }) => {
+  expect((await (await as('fran')).json('POST', '/test/jobs/reject-stale-pending/run')).status).toBe(200);
+});
 When(/^the release of no-shows (?:runs|has run)$/, async ({ as }) => {
   expect((await (await as('fran')).json('POST', '/test/jobs/release-no-shows/run')).status).toBe(200);
 });

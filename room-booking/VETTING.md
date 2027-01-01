@@ -50,6 +50,28 @@ wrote the code. For risky changes a person still reads the change and decides.
 
 ## Records
 
+### 2027-01-01: a request waits until its start, and the fourth review
+
+| # | Evidence |
+| --- | --- |
+| 1 | BR-18 was changed first; the owner decided it on 2027-01-01 ([question 16](REQUIREMENTS.md#9-open-questions)). The sentence on who changed a booking was written with the fix of E-77 and still needs the owner |
+| 2 | `test_bookings.py`, `test_approval_everywhere.py`, `test_approval_switch_review.py`, `approval.feature`, `switched-off-rooms.spec.ts`: each name says the requirement |
+| 3 | 21 rules broken one at a time in copies, all noticed: 18 on the server, 3 on the pages ([RESULTS.md](e2e/RESULTS.md)) |
+| 4 | `switched-off-rooms.spec.ts` asks the server after approving, rejecting and moving |
+| 5 | Who approves: `test_approval_switch_review.py`; who is told, and that the message names who decided: the same file and `test_who_is_told.py` |
+| 6 | Not done: CI has not run on this version yet |
+| 7 | `git revert` of one commit. `SCHEMA_VERSION` changed from 10 to 11, so the data needs a reset, both for this version and for going back |
+| 8 | Not done: a person's review. The reviewers did not check German, phone width or simultaneous decisions. The fixes came after the review, and the reviewers have not seen them |
+| 9 | 3 defects in the app, all older than the removal of the 24-hour rule, and 9 gaps in the tests: [EXPLORATORY.md](EXPLORATORY.md) E-77 to E-79, and the table below |
+
+**The three reviewers** saw the whole of rows 41 to 43 of [FEEDBACK.md](FEEDBACK.md): who approves, until when, and rooms switched off or on.
+
+| Reviewer | Found | Outcome |
+| --- | --- | --- |
+| Requirements | 3 findings, 4 unclear points | All 3 confirmed and fixed (E-77 to E-79). Of the unclear points, "approval again" for a booking that never needed approval now reads "approval"; the others stay: the page offers another room only when one is needed, an approver keeps the message they got, and a request stays listed until the job runs, for about 30 seconds at most |
+| Attacker | 1 finding, 4 unclear points | The finding follows BR-18 as written and is question 19: an assistant may approve a request of the person they book for. The unclear points stay as BR-18 and ROOM-11 say |
+| Test sceptic | 9 gaps, 2 titles that promise too much, 4 unclear points | All 9 closed in `test_approval_switch_review.py`; the app was right in each. One unclear point is question 20; the page for a request made for somebody else is now tested |
+
 ### 2026-12-31: approving your own request, and another room when one is switched off
 
 | # | Evidence |
@@ -62,7 +84,7 @@ wrote the code. For risky changes a person still reads the change and decides.
 | 6 | Not done: CI has not run on this version yet |
 | 7 | `git revert` of one commit; the database layout is the same as before it |
 | 8 | Not done: a person's review. Not checked: what should happen to a booking that nobody moves before it starts |
-| 9 | Not done: the three reviewers have not seen this change |
+| 9 | Reviewed on 2027-01-01, together with the next change: the record above, and E-77 to E-79 in [EXPLORATORY.md](EXPLORATORY.md) |
 
 ### 2026-12-31: no room is limited to roles, and who gets which room
 

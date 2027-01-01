@@ -58,10 +58,10 @@ test('BR-18: changing an approved booking says that it waits for approval again,
   await row.getByTestId('edit-booking').click();
   await page.getByTestId('edit-end').selectOption('10:45');
   await save(page, 'edit-dialog');
-  await expect(page.getByTestId('toast')).toHaveText('Updated Aurora boardroom: Wed 6 Jan 10:00–10:45; it now waits for approval again');
+  await expect(page.getByTestId('toast')).toHaveText('Updated Aurora boardroom: Wed 6 Jan 10:00–10:45; it now waits for approval');
   expect((await ada.get(held.id)).status).toBe('pending');
   const told = (await ada.json('GET', '/me/notifications')).body.notifications.find((n: { type: string }) => n.type === 'BOOKING_CHANGED');
-  expect(told.body).toContain('It needs approval again.');
+  expect(told.body).toContain('It needs approval.');
 });
 
 test('BR-18, BR-22: claiming an approval room says "requested", not "booked"', async ({ page, signIn, as }) => {

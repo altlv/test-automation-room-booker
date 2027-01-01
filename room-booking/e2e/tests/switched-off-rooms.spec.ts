@@ -65,3 +65,41 @@ test('BR-18: an approver sees no Approve on their own request, and an admin does
   await expect(page.getByTestId('approval-row')).toHaveCount(2);
   expect((await fran.json('GET', `/bookings/${admins.id}`)).body.status).toBe('active');
 });
+
+test('BR-18: an assistant who may approve sees no Approve on what they asked for in somebody\'s name', async ({ page, signIn, as }) => {
+  const [cy, ada, fran] = [await as('cy'), await as('ada'), await as('fran')];
+  expect((await fran.json('PATCH', '/users/U-CY', { permissions: ['approvals'] })).status).toBe(200);
+  const made = await book(cy, 'made', { roomId: 'R-AURORA', organizerId: 'U-ADA' });
+  const hers = await book(ada, 'hers', { roomId: 'R-AURORA', start: '14:00', end: '15:00' });
+  await signIn('cy', '#/approvals');
+  const row = (id: string) => page.locator(`[data-testid="approval-row"][data-booking-id="${id}"]`);
+  await expect(row(hers.id).getByTestId('approve')).toBeVisible();
+  await expect(row(made.id).getByTestId('own-request')).toBeVisible();
+  await expect(row(made.id).getByTestId('approve')).toHaveCount(0);
+});
+
+test('BR-18: an approver who made somebody\'s booking larger sees no Approve on it', async ({ page, signIn, as }) => {
+  const [cy, ada, fran] = [await as('cy'), await as('ada'), await as('fran')];
+  expect((await fran.json('PATCH', '/users/U-CY', { permissions: ['approvals'] })).status).toBe(200);
+  const hers = await book(ada, 'hers', { roomId: 'R-EMBER', attendeeCount: 5 });
+  expect((await cy.json('PATCH', `/bookings/${hers.id}`, { attendeeCount: 14 })).body.status).toBe('pending');
+  await signIn('cy', '#/approvals');
+  await expect(page.getByTestId('approval-row')).toHaveCount(1);
+  await expect(page.getByTestId('own-request')).toBeVisible();
+  await expect(page.getByTestId('approve')).toHaveCount(0);
+});
+
+test('BR-18, NOTIF-01: rejecting asks for a reason as required, and the organizer reads it with the name', async ({ page, signIn, as }) => {
+  const ada = await as('ada');
+  const hers = await book(ada, 'hers', { roomId: 'R-AURORA' });
+  await signIn('fran', '#/approvals');
+  await page.getByTestId('reject').click();
+  const reason = page.getByRole('textbox', { name: /^Reason \(required/ });
+  await expect(reason).toHaveAttribute('aria-required', 'true');
+  await reason.fill('Reserved for the audit');
+  await page.getByTestId('reject-dialog').getByRole('button', { name: 'Reject' }).click();
+  await expect(page.getByTestId('approval-row')).toHaveCount(0);
+  expect((await ada.json('GET', `/bookings/${hers.id}`)).body.status).toBe('rejected');
+  const messages = (await ada.json('GET', '/me/notifications')).body.notifications as { type: string; body: string }[];
+  expect(messages.find((m) => m.type === 'BOOKING_REJECTED')?.body).toContain('Reason: Reserved for the audit. Rejected by Fran Duval.');
+});

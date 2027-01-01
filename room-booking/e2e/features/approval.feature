@@ -19,6 +19,17 @@ Feature: Approval for the boardroom
       | Ada |
       | Cy  |
 
+  Scenario Outline: A request that nobody decided at <time> <outcome>
+    When Ada books "Ember" today from 11:00 to 12:00 for 14 people as "Team day"
+    And it is now <time>
+    And the overdue requests are checked
+    Then "Team day" <outcome>
+
+    Examples:
+      | time  | outcome |
+      | 10:59 | still waits for approval |
+      | 11:00 | is rejected with the reason "Nobody decided before it was due to start" |
+
   Scenario: Only an admin approves their own request
     Given Fran lets Bo manage "approvals"
     When Bo books "Aurora boardroom" today from 11:00 to 12:00 for 10 people as "Board meeting"
