@@ -161,7 +161,10 @@ def test_br13_reschedule_ignores_own_slot_and_bumps_version(ada):
 
 
 @pytest.mark.parametrize('changes,status,code', [
-    ({'roomId': 'R-CEDAR'}, 400, 'UNKNOWN_FIELD'),                 # API-08: the room of a booking cannot change
+    ({'organizerId': 'U-BO'}, 400, 'UNKNOWN_FIELD'),               # API-08: a booking cannot be handed to somebody else
+    ({'roomId': 'R-NOPE'}, 404, 'ROOM_NOT_FOUND'),
+    ({'roomId': 5}, 400, 'VALIDATION_ERROR'),
+    ({'roomId': 'R-DUNE'}, 422, 'CAPACITY_EXCEEDED'),
     ({}, 400, 'VALIDATION_ERROR'),
     ({'attendeeCount': 9}, 422, 'CAPACITY_EXCEEDED'),
     ({'title': ' '}, 400, 'VALIDATION_ERROR'),
@@ -268,9 +271,11 @@ def test_br18_approval_room_policy_and_approve(cy, fran):
     assert_error(fran.post(f"/bookings/{created['id']}/approve"), 409, 'INVALID_STATUS_TRANSITION')
 
 
-def test_room07_restricted_room(ada, cy):
-    assert_error(ada.post('/bookings', json=booking(roomId='R-AURORA', attendeeCount=4)), 403, 'ROOM_RESTRICTED')
-    assert cy.post('/bookings', json=booking(roomId='R-AURORA', attendeeCount=4)).status_code == 201
+def test_room07_everyone_who_may_book_can_ask_for_a_room_that_needs_approval(ada, cy, fran):
+    for person, start, end in ((ada, '09:00', '10:00'), (cy, '10:00', '11:00'), (fran, '11:00', '12:00')):
+        created = person.post('/bookings', json=booking(roomId='R-AURORA', attendeeCount=4, start=start, end=end, requestKey=f'K-{start}'))
+        assert created.status_code == 201, created.text
+        assert fran.get(f"/bookings/{created.json()['id']}").json()['status'] == 'pending'
 
 
 def test_br18_moving_an_approved_booking_needs_new_approval(cy, fran):
@@ -282,13 +287,28 @@ def test_br18_moving_an_approved_booking_needs_new_approval(cy, fran):
     assert moved['status'] == 'pending'
 
 
-def test_br18_pending_not_decided_24h_before_start_is_rejected(client, ada):
-    created = ada.post('/bookings', json=booking(roomId='R-EMBER', attendeeCount=14)).json()
-    set_clock(client, '2027-01-04T09:59')
-    assert client.post('/api/v1/test/jobs/reject-stale-pending/run').json()['changed'] == []
-    set_clock(client, '2027-01-04T10:00')
+def test_br18_a_request_waits_until_its_start_and_then_lapses_with_a_reason(client, ada):
+    created = ada.post('/bookings', json=booking(roomId='R-EMBER', attendeeCount=14)).json()      # Tuesday 10:00
+    for still_waiting in ('2027-01-04T10:00', '2027-01-05T09:59'):
+        set_clock(client, still_waiting)
+        assert client.post('/api/v1/test/jobs/reject-stale-pending/run').json()['changed'] == []
+        assert ada.get(f"/bookings/{created['id']}").json()['status'] == 'pending'
+    set_clock(client, '2027-01-05T10:00')
     assert client.post('/api/v1/test/jobs/reject-stale-pending/run').json()['changed'] == [created['id']]
     assert ada.get(f"/bookings/{created['id']}").json()['status'] == 'rejected'
+    told = client.get('/api/v1/test/outbox', params={'recipient': 'ada', 'type': 'BOOKING_REJECTED'}).json()['notifications']
+    assert len(told) == 1 and 'Nobody decided before it was due to start' in told[0]['body']
+
+
+def test_br18_a_request_for_today_can_be_approved_until_its_start_and_not_after(client, ada, fran):
+    first, second = (ada.post('/bookings', json=booking(roomId='R-AURORA', date=MONDAY, start=start, end=end, requestKey=start)).json()
+                     for start, end in (('10:00', '11:00'), ('11:00', '12:00')))
+    assert client.post('/api/v1/test/jobs/reject-stale-pending/run').json()['changed'] == []
+    set_clock(client, '2027-01-04T08:59')                          # 09:59 in Aurora's building, which is an hour ahead
+    assert fran.post(f"/bookings/{first['id']}/approve").json()['status'] == 'active'
+    set_clock(client, '2027-01-04T10:00')                          # 11:00 there; the job has not run yet
+    assert_error(fran.post(f"/bookings/{second['id']}/approve"), 409, 'BOOKING_ALREADY_STARTED')
+    assert ada.get(f"/bookings/{second['id']}").json()['status'] == 'pending'
 
 
 # ---------- BR-19 optimistic concurrency ----------

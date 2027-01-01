@@ -1,7 +1,7 @@
 // My bookings (CAL-04), approvals (BR-18), waitlist (BR-22) and the notification inbox (NOTIF-03).
-import { $, countText, dateInput, dateLabel, readDate, api, can, esc, formatDay, formatStamp, openForm, roomById, showError, state, statusBadge, t, toast } from './core.js';
+import { closeDialog, $, countText, dateInput, dateLabel, readDate, api, can, esc, formatDay, formatStamp, openForm, roomById, showError, state, statusBadge, t, toast } from './core.js';
 import { MAX_LENGTH } from './match.js';
-import { bookingWhen, openCancelDialog, openEditDialog, openHistoryDialog } from './booking-dialog.js';
+import { bookingWhen, openCancelDialog, openEditDialog, openHistoryDialog, openMoveDialog } from './booking-dialog.js';
 
 // ---------- my bookings ----------
 const searchField = (value, testid) => `<label>${esc(t('search.name'))}<input type="search" name="q" maxlength="${MAX_LENGTH}" autocomplete="off" value="${esc(value)}" data-testid="${testid}"></label>`;
@@ -78,6 +78,7 @@ function row(b) {
   const booker = b.createdBy === state.user.id;
   const invited = (b.attendees || []).some((a) => a.id === state.user.id);
   if (can('write') && ['pending', 'active'].includes(b.status) && !b.started) {
+    if (mine && b.needsNewRoom) actions.push(`<button type="button" class="primary" data-move="${esc(b.id)}" data-testid="move-booking">${esc(t('move.title'))}</button>`);
     if (mine) actions.push(`<button type="button" data-edit="${esc(b.id)}" data-testid="edit-booking">${esc(t('change'))}</button>`);
     if (mine || booker) actions.push(`<button type="button" class="danger" data-cancel="${esc(b.id)}" data-testid="cancel-booking">${esc(t('cancel'))}</button>`);
   }
@@ -98,7 +99,7 @@ function row(b) {
     <td data-label="${esc(t('booking.title'))}">${esc(b.title ?? t('private'))}${b.private ? ` <span class="badge">${esc(t('private'))}</span>` : ''}</td>
     <td data-label="${esc(t('booking.organizer'))}">${esc(b.organizerAlias)}<br><span class="muted" data-testid="booked-by">${esc(t('booking.bookedBy', { name: b.createdByName }))}</span></td>
     <td data-label="${esc(t('booking.people'))}">${b.attendeeCount}</td>
-    <td data-label="${esc(t('status'))}">${statusBadge(b.status)}${b.cancelReason && b.cancelReason !== 'USER_CANCELLED' ? `<br><span class="muted">${esc(t(`reasonCode.${b.cancelReason}`))}</span>` : ''}</td>
+    <td data-label="${esc(t('status'))}">${statusBadge(b.status)}${b.needsNewRoom ? ` <span class="badge busy" data-testid="needs-new-room">${esc(t('move.needed'))}</span>` : ''}${b.cancelReason && b.cancelReason !== 'USER_CANCELLED' ? `<br><span class="muted">${esc(t(`reasonCode.${b.cancelReason}`))}</span>` : ''}</td>
     <td class="actions-cell">${actions.join(' ')}</td></tr>`;
 }
 
@@ -106,9 +107,10 @@ async function act(event, view, refresh = null) {
   const button = event.target.closest('button');
   if (!button) return;
   const reload = refresh || (() => { if (view === 'all') { location.reload(); return; } $('#booking-rows').innerHTML = ''; load(view, null, new URLSearchParams(location.hash.split('?')[1]).get('q') || ''); });
-  const { edit, cancel, checkin, end, history } = button.dataset;
+  const { edit, move, cancel, checkin, end, history } = button.dataset;
   try {
     if (edit) await openEditDialog(edit, reload);
+    else if (move) await openMoveDialog((await api('GET', `/bookings/${encodeURIComponent(move)}`)).data, reload);
     else if (cancel) openCancelDialog((await api('GET', `/bookings/${encodeURIComponent(cancel)}`)).data, reload);
     else if (checkin) { await api('POST', `/bookings/${encodeURIComponent(checkin)}/check-in`); toast(t('checkedIn')); reload(); }
     else if (end) { const { data } = await api('POST', `/bookings/${encodeURIComponent(end)}/end`); toast(t('ended', { end: data.end })); reload(); }
@@ -203,27 +205,42 @@ export async function renderApprovals(main) {
     <table class="list" data-testid="approval-list"><caption class="sr-only">${esc(t('approvals.heading'))}</caption>
     <thead><tr><th scope="col">${esc(t('when'))}</th><th scope="col">${esc(t('room'))}</th><th scope="col">${esc(t('booking.title'))}</th><th scope="col">${esc(t('booking.organizer'))}</th><th scope="col">${esc(t('booking.people'))}</th><th scope="col"><span class="sr-only">${esc(t('actions'))}</span></th></tr></thead>
     <tbody id="approval-rows"></tbody></table><p class="muted" id="approvals-empty" hidden data-testid="approvals-empty">${esc(t('approvals.none'))}</p>`;
+  const own = (b) => state.user.role !== 'admin' && [b.organizerId, b.createdBy, b.requestedBy].includes(state.user.id);      // BR-18
   const reload = async () => {
     const { data } = await api('GET', '/bookings?status=pending&limit=200');
-    $('#approval-rows').innerHTML = data.bookings.map((b) => `<tr data-testid="approval-row" data-booking-id="${esc(b.id)}">
+    $('#approval-rows').innerHTML = data.bookings.map((b) => `<tr data-testid="approval-row" data-booking-id="${esc(b.id)}" data-version="${b.version}">
       <td data-label="${esc(t('when'))}">${esc(bookingWhen(b))}</td><td data-label="${esc(t('room'))}">${esc(b.roomName)}</td>
       <td data-label="${esc(t('booking.title'))}">${esc(b.title ?? t('private'))}</td><td data-label="${esc(t('booking.organizer'))}">${esc(b.organizerAlias)}<br><span class="muted">${esc(t('booking.bookedBy', { name: b.createdByName }))}</span></td>
       <td data-label="${esc(t('booking.people'))}">${b.attendeeCount}</td>
-      <td>${can('approvals') ? `<button type="button" class="primary" data-approve="${esc(b.id)}" data-testid="approve">${esc(t('approve'))}</button>
+      <td>${can('approvals') ? `${own(b) ? `<span class="muted" data-testid="own-request">${esc(t('approvals.own'))}</span>` : `<button type="button" class="primary" data-approve="${esc(b.id)}" data-testid="approve">${esc(t('approve'))}</button>`}
         <button type="button" class="danger" data-reject="${esc(b.id)}" data-testid="reject">${esc(t('reject'))}</button>` : ''}</td></tr>`).join('');
     $('#approvals-empty').hidden = data.bookings.length > 0;
     $('#approvals-count').textContent = countText(data.bookings.length, data.total, data.total);    // of all that wait
   };
+  // The request as it is now, with the message above it.
+  const changedMeanwhile = async (error) => { await reload(); showError('#approvals-error', error); };
   $('#approval-rows').addEventListener('click', async (event) => {
     const { approve, reject } = event.target.dataset;
+    if (!approve && !reject) return;
+    const seen = { 'If-Match': `"${event.target.closest('tr').dataset.version}"` };      // BR-19: decide on what this row shows
+    showError('#approvals-error');
     try {
-      if (approve) { await api('POST', `/bookings/${encodeURIComponent(approve)}/approve`); toast(t('approved')); reload(); }
+      if (approve) { await api('POST', `/bookings/${encodeURIComponent(approve)}/approve`, undefined, seen); toast(t('approved')); reload(); }
       if (reject) {
         openForm({ title: t('reject'), testid: 'reject-dialog', submitLabel: t('reject'),
-          fields: [{ name: 'reason', label: t('cancel.reason'), type: 'textarea', required: true, testid: 'reject-reason' }],
-          onSubmit: async ({ reason }) => { await api('POST', `/bookings/${encodeURIComponent(reject)}/reject`, { reason }); toast(t('rejected')); reload(); } });
+          fields: [{ name: 'reason', label: t('reject.reason'), type: 'textarea', required: true, testid: 'reject-reason' }],
+          onSubmit: async ({ reason }) => {
+            try { await api('POST', `/bookings/${encodeURIComponent(reject)}/reject`, { reason }, seen); toast(t('rejected')); reload(); } catch (error) {
+              if (error.status !== 412) throw error;
+              closeDialog();
+              await changedMeanwhile(error);
+              return true;
+            }
+          } });
       }
-    } catch (error) { showError('#approvals-error', error); }
+    } catch (error) {
+      if (error.status === 412) await changedMeanwhile(error); else showError('#approvals-error', error);
+    }
   });
   try { await reload(); } catch (error) { showError('#approvals-error', error); }
 }
@@ -252,7 +269,7 @@ export async function renderWaitlist(main) {
             { name: 'attendeeCount', label: t('booking.people'), type: 'number', value: 1, min: 1, testid: 'claim-people' }],
           onSubmit: async (values) => {
             const { data } = await api('POST', `/waitlist/${encodeURIComponent(claim)}/claim`, { ...values, requestKey: `claim-${claim}` });
-            toast(t('booking.created', { room: data.roomName, start: data.start, end: data.end }));
+            toast(t(data.status === 'pending' ? 'booking.createdPending' : 'booking.created', { room: data.roomName, start: data.start, end: data.end }));
             reload();
           } });
       }

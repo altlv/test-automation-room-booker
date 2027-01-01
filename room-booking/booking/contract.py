@@ -74,7 +74,7 @@ SCHEMAS = {
     'Building': obj({'id': STR, 'name': STR, 'address': STR, 'timeZone': STR,
                      'openingHours': obj({d: null({'type': 'array', 'items': TIME, 'minItems': 2, 'maxItems': 2})
                                           for d in ('mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun')})}),
-    'RoomPolicies': obj({'maxDurationMinutes': INT, 'requiresApproval': BOOL, 'allowedRoles': null(arr(ROLE)),
+    'RoomPolicies': obj({'maxDurationMinutes': INT, 'requiresApproval': BOOL,
                          'bufferMinutes': INT, 'checkInRequired': BOOL}),
     'Floor': obj({'buildingId': STR, 'buildingName': STR, 'id': INT, 'name': STR, 'active': BOOL, 'roomCount': INT}),
     'Room': obj({'id': STR, 'buildingId': STR, 'buildingName': STR, 'timeZone': STR, 'name': STR, 'floor': INT, 'floorName': STR,
@@ -85,7 +85,7 @@ SCHEMAS = {
     # A booking. The four detail fields come together or not at all: a private booking seen by someone who is not
     # its organizer, delegate, attendee, admin or auditor has none of them (BK-09).
     'Booking': obj({'id': STR, 'roomId': STR, 'roomName': STR, 'buildingId': STR, 'timeZone': STR, 'private': BOOL,
-                    'organizerId': STR, 'organizerAlias': STR, 'createdBy': STR, 'createdByName': STR, 'started': BOOL, 'over': BOOL, 'attendeeCount': INT, 'date': DATE,
+                    'organizerId': STR, 'organizerAlias': STR, 'createdBy': STR, 'requestedBy': STR, 'createdByName': STR, 'started': BOOL, 'over': BOOL, 'needsNewRoom': BOOL, 'attendeeCount': INT, 'date': DATE,
                     'start': TIME, 'end': TIME, 'status': BOOKING_STATUS, 'version': INT, 'seriesId': null(STR),
                     'checkInRequired': BOOL, 'cancelReason': null(STR), 'createdAt': STAMP, 'updatedAt': STAMP,
                     'cancelledAt': null(STAMP), 'checkedInAt': null(STAMP), 'releasedAt': null(STAMP),
@@ -210,6 +210,7 @@ RESPONSES = {
     ('post', '/api/v1/bookings'): {201: ref('Booking'), 200: ref('Booking')},
     ('get', '/api/v1/bookings/{booking_id}'): {200: ref('Booking')},
     ('patch', '/api/v1/bookings/{booking_id}'): {200: ref('Booking')},
+    ('get', '/api/v1/bookings/{booking_id}/other-rooms'): {200: obj({'rooms': {**arr(obj({'roomId': STR, 'roomName': STR, 'capacity': INT, 'requiresApproval': BOOL})), 'maxItems': 3}})},
     ('post', '/api/v1/bookings/{booking_id}/cancel'): {200: ref('Booking')},
     ('post', '/api/v1/bookings/{booking_id}/approve'): {200: ref('Booking')},
     ('post', '/api/v1/bookings/{booking_id}/reject'): {200: ref('Booking')},

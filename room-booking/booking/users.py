@@ -13,6 +13,7 @@ from .paging import page
 from .rooms import ROLES
 from .security import DUMMY_HASH, digest, hash_password, token, verify_password
 from .timeutil import iso_utc, local_dt
+from .waitlist import close_for_user
 
 USERNAME = re.compile(r'^[a-z][a-z0-9._-]{1,30}$')
 
@@ -267,6 +268,7 @@ class UserService:
                     connection.execute('DELETE FROM delegations WHERE assistant_id = ?', (user_id,))
                 if payload['role'] == 'auditor':          # and nobody books for an auditor (AUTH-09)
                     connection.execute('DELETE FROM delegations WHERE principal_id = ?', (user_id,))
+                    close_for_user(connection, self.settings, actor, row)
                 if payload['role'] in OF_ROLE:          # the role says it all; nothing granted earlier may linger
                     connection.execute("UPDATE users SET permissions = '[]' WHERE id = ?", (user_id,))
             if 'permissions' in payload:
@@ -342,7 +344,6 @@ class UserService:
         connection.execute('UPDATE users SET permissions = ? WHERE id = ?', (json.dumps([p for p in PERMISSIONS if p in wanted]), user_id))
 
     def _deactivate(self, connection, actor, row):
-        from .waitlist import close_for_user
         close_for_user(connection, self.settings, actor, row)      # first, so the slots freed below are not offered to this person
         cancelled = []
         for booking in connection.execute("SELECT b.*, bl.time_zone FROM bookings b JOIN rooms r ON r.id = b.room_id "

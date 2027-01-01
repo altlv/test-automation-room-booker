@@ -175,6 +175,9 @@ When('{word} checks in to {string}', async ({ as, world }, who: string, title: s
 Then('the check-in is refused', ({ world }) => {
   expect(world.last!.status, JSON.stringify(world.last!.body)).toBeGreaterThanOrEqual(400);
 });
+When('the overdue requests are checked', async ({ as }) => {
+  expect((await (await as('fran')).json('POST', '/test/jobs/reject-stale-pending/run')).status).toBe(200);
+});
 When(/^the release of no-shows (?:runs|has run)$/, async ({ as }) => {
   expect((await (await as('fran')).json('POST', '/test/jobs/release-no-shows/run')).status).toBe(200);
 });
@@ -251,8 +254,8 @@ When('the agent books the first free room it found as {string}', async ({ agent,
 When('the agent books {string} today from {word} to {word} for {int} people as {string}', async ({ agent, world }, r: string, s: string, e: string, n: number, title: string) => {
   world.toolResult = await agent.call('book_room', { roomId: room(r), date: TODAY, start: s, end: e, title, attendeeCount: n });
 });
-Then('the agent is told the room is restricted', ({ world }) => {
-  expect([world.toolResult!.isError, world.toolResult!.data.error?.code]).toEqual([true, 'ROOM_RESTRICTED']);
+Then('the agent is told the room is not available for booking', ({ world }) => {
+  expect([world.toolResult!.isError, world.toolResult!.data.error?.code]).toEqual([true, 'ROOM_NOT_BOOKABLE']);
 });
 When('the agent asks to cancel {string}', async ({ agent, page, world }, title: string) => {
   await page.reload();
@@ -618,6 +621,21 @@ Given('Fran opens {string} for booking from {word} to {word}', async ({ as }, r:
 });
 When('Fran switches off booking for {string}', async ({ as }, r: string) => {
   expect((await (await as('fran')).json('PATCH', `/rooms/${room(r)}`, { bookable: false })).status).toBe(200);
+});
+Then('{word} is asked to choose another room, such as {string}', async ({ as }, who: string, r: string) => {
+  const asked = (await told(await as(person(who)), 'BOOKING_CHANGED')).filter((n) => n.subject.startsWith('Choose another room'));
+  expect(asked.map((n) => n.body)).toEqual([expect.stringContaining(`Free at that time: ${r}`)]);
+});
+When('{word} moves the booking to {string}', async ({ as }, who: string, r: string) => {
+  const user = await as(person(who));
+  const [held] = await user.list({ mine: 'true' });
+  expect((await user.json('PATCH', `/bookings/${held.id}`, { roomId: room(r) })).status).toBe(200);
+});
+When('{word} tries to approve {string}', async ({ as, world }, who: string, title: string) => {
+  expect((await (await as(person(who))).json('POST', `/bookings/${booking(world, title).id}/approve`)).status).toBe(403);
+});
+Then('{string} still waits for approval', async ({ as, world }, title: string) => {
+  expect((await (await as('fran')).json('GET', `/bookings/${booking(world, title).id}`)).body.status).toBe('pending');
 });
 When('Fran takes {string} out of service', async ({ as }, r: string) => {
   expect((await (await as('fran')).json('POST', `/rooms/${room(r)}/deactivate`)).status).toBe(200);

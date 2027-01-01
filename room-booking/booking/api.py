@@ -545,18 +545,23 @@ def create_app(settings=None):
         response.headers['ETag'] = f'"{booking["version"]}"'
         return booking
 
+    @api.get('/bookings/{booking_id}/other-rooms', tags=['bookings'], summary='Up to 3 rooms this booking could move to at the same time')
+    def other_rooms(booking_id: str, actor: Actor = Depends(current)):
+        return bookings.other_rooms(actor, booking_id)
+
     @api.post('/bookings/{booking_id}/cancel', tags=['bookings'])
     def cancel_booking(booking_id: str, actor: Actor = Depends(current), if_match: str | None = Header(None),
                        body: dict[str, Any] | None = Body(None, examples=[{'reason': 'Moved online'}])):
         return bookings.cancel(actor, booking_id, (body or {}).get('reason'), if_match)
 
     @api.post('/bookings/{booking_id}/approve', tags=['approval'])
-    def approve(booking_id: str, actor: Actor = Depends(current)):
-        return bookings.decide(actor, booking_id, True)
+    def approve(booking_id: str, actor: Actor = Depends(current), if_match: str | None = Header(None)):
+        return bookings.decide(actor, booking_id, True, if_match=if_match)
 
     @api.post('/bookings/{booking_id}/reject', tags=['approval'])
-    def reject(booking_id: str, actor: Actor = Depends(current), body: dict[str, Any] = Body(..., examples=[{'reason': 'Room reserved for training'}])):
-        return bookings.decide(actor, booking_id, False, body.get('reason'))
+    def reject(booking_id: str, actor: Actor = Depends(current), if_match: str | None = Header(None),
+               body: dict[str, Any] = Body(..., examples=[{'reason': 'Room reserved for training'}])):
+        return bookings.decide(actor, booking_id, False, body.get('reason'), if_match)
 
     @api.post('/bookings/{booking_id}/check-in', tags=['check-in'])
     def check_in(booking_id: str, actor: Actor = Depends(current)):

@@ -6,18 +6,18 @@ Older entries are in [RESULTS-ARCHIVE.md](RESULTS-ARCHIVE.md), word for word. Wh
 
 ## Current state
 
-As of 2026-12-30, version `b6ff2ae` on the branch `close-gaps`, not on `main` yet. No test failed.
+As of 2027-01-01, version `96df54b` on the branch `no-role-restriction`, not on `main` yet. No test failed.
 
 | Check | Where | Result |
 |---|---|---|
-| pytest | CI, Ubuntu and Windows (Python 3.11), Ubuntu (Python 3.14) | 1 060 passed in each |
-| Browser tests and BDD, Chromium | CI, Ubuntu and Windows | 508 passed in each |
-| Browser tests, Firefox and WebKit | CI, Ubuntu | 828 passed |
+| pytest | CI, Ubuntu and Windows (Python 3.11), Ubuntu (Python 3.14) | 1 135 passed in each |
+| Browser tests and BDD, Chromium | CI, Ubuntu and Windows | 530 passed in each |
+| Browser tests, Firefox and WebKit | CI, Ubuntu | 864 passed |
 | Docs, vetting record, API contract file, lint, types | CI, Ubuntu | passed |
 | OWASP ZAP scan, load check, dependency audit, container (also: it keeps its data), dev container | CI, Ubuntu | passed |
 | Burn-in of changed specs | CI | skipped: it runs on pull requests only |
 
-Runs: [main checks](https://github.com/altlv/test-automation-room-booker/actions/runs/52838426226), [nightly set](https://github.com/altlv/test-automation-room-booker/actions/runs/52838430530).
+Runs: [main checks](https://github.com/altlv/test-automation-room-booker/actions/runs/53194636014), [nightly set](https://github.com/altlv/test-automation-room-booker/actions/runs/53194638992).
 
 Not part of every run, so their last result belongs to an older version:
 
@@ -55,6 +55,59 @@ What went wrong in the tests or in CI, and what changed because of it. The dated
 | 2026-12-20 | WCAG 2.5.3 Label in Name: a floor tile's accessible name ("Ember, 20 seats, Free") did not contain its visible text ("Ember 20"), so voice-control users could miss it | axe, `a11y.spec.ts` | The label now starts with the visible text: "Ember 20 seats, Free" |
 | 2026-12-20 | WCAG 2.5.8 Target Size: the notification checkboxes in Settings were smaller than 24 px with too little space around them | axe, `a11y.spec.ts` | Checkboxes are 24 px |
 | 2026-12-20 | With `prefers-reduced-motion: reduce`, the floor view kept its 3D transform; VIEW-08 requires the flat layout. The earlier hand check missed it | floors › reduced motion and small screens get the flat layout | `static/styles.css`: reduced motion now gets the same flat rules as small screens |
+
+## 2027-01-01: the 24-hour rule removed, and a fourth review by three agents
+
+Branch `no-role-restriction`, on top of `546bed3`. Windows 11, Python 3.14.7, Node 24.19, Playwright 1.66.1. What the reviewers found
+is in [VETTING.md](../VETTING.md); E-77 to E-79 are fixed.
+
+| Command | Before the review | With the fixes |
+|---|---|---|
+| `pytest -n 5 --ignore=tests/test_process.py` | 1 108 passed in 89 s | 1 127 passed in 107 s |
+| `pytest tests/test_process.py` | 8 passed in 53 s | 8 passed in 50 s |
+| `npx playwright test --project=e2e --project=bdd` | 527 passed in 4.2 min | 530 passed (432 browser tests, 98 BDD scenarios) in 4.3 min |
+| `npm run typecheck`, `npm run lint` | clean | clean |
+| Rules broken by hand, one at a time, in copies | 6 of 6 noticed | 15 of 15 noticed (12 on the server, 3 on the pages); unchanged copies passed |
+
+The tests for E-77 and E-79 were written first: all 6 failed before the fix.
+
+CI on `546bed3`: the [nightly set](https://github.com/altlv/test-automation-room-booker/actions/runs/53000747056) passed, all 9 jobs (1 115 pytest on Windows
+and Ubuntu, 525 browser and BDD on Windows, 858 in Firefox and WebKit). The [main checks](https://github.com/altlv/test-automation-room-booker/actions/runs/53000742408) stopped at the vetting check, as they should,
+because no review was on record. With the review and the fixes, on `96df54b`, everything passed (see [Current state](#current-state)).
+
+## 2026-12-31: approving your own request, and another room when one is switched off
+
+Branch `no-role-restriction`, on top of `0c559c7`. Windows 11, Python 3.14.7, Node 24.19, Playwright 1.66.1.
+
+| Command | Result |
+|---|---|
+| `pytest -n 5 --ignore=tests/test_process.py` | 1 106 passed in 114 s, beside the browser tests |
+| `pytest tests/test_process.py` | 8 passed in 53 s |
+| `npx playwright test --project=e2e --project=bdd` | 525 passed (429 browser tests, 96 BDD scenarios) in 4.7 min |
+| Rules broken by hand, one at a time, in copies | 21 of 21 noticed (15 on the server, 6 on the pages); unchanged copies passed |
+
+Afterwards one case was added to `test_scripts.py`, so there are 1 115 in all.
+
+The three reviewers have not seen this change ([VETTING.md](../VETTING.md)). The vetting check let it pass at first, because of the
+earlier review on the same branch; now the newest record counts, and the check fails until they have.
+
+## 2026-12-31: no room limited to roles, and a third review by three agents
+
+Branch `no-role-restriction`. Windows 11, Python 3.14.7, Node 24.19, Playwright 1.66.1. `b0e9521` removes the restriction; the
+reviewers worked on that. What they found is in [VETTING.md](../VETTING.md); E-67 to E-76 are fixed on top of it.
+
+| Command | `b0e9521` | With the fixes |
+|---|---|---|
+| `pytest`, without `test_process.py` | 1 054 passed | 1 084 passed in 80 s |
+| `pytest tests/test_process.py` | 8 passed | 8 passed in 48 s |
+| `npx playwright test --project=e2e --project=bdd` | 508 passed | 519 passed (425 browser tests, 94 BDD scenarios) in 4.7 min |
+| the five changed browser files, `--repeat-each=6` | not run | 384 of 384 passed |
+| `npm run lint`, `npm run typecheck` | clean | clean |
+| Rules broken by hand, one at a time, in copies | 7 of 7 noticed | 24 of 24 noticed (13 on the server, 11 on the pages); unchanged copies passed |
+
+The tests for the attacker's findings were written first: all 11 failed on `b0e9521`.
+
+CI on `b0e9521`: the vetting check stopped the main checks, as it should, because no review was on record. With the fixes, on `512f46a`, everything passed: [main checks](https://github.com/altlv/test-automation-room-booker/actions/runs/52865603830), [nightly set](https://github.com/altlv/test-automation-room-booker/actions/runs/52865607145).
 
 ## 2026-12-30: a second review by three agents, on the new permission and privacy rules
 

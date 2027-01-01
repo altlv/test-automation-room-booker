@@ -55,7 +55,6 @@ test.describe('WebMCP: server rules behind the tools', { tag: '@webmcp' }, () =>
   // with the same error code a direct API call gets, and nothing may be stored.
   const SERVER_RULES: [string, Record<string, unknown>, string][] = [
     ['more people than seats (Atlas has 4)', { roomId: 'R-ATLAS', attendeeCount: 5 }, 'CAPACITY_EXCEEDED'],
-    ['a room only assistants and admins may book', { roomId: 'R-AURORA', start: '11:00', end: '12:00', attendeeCount: 4 }, 'ROOM_RESTRICTED'],
     ['after opening hours', { start: '21:00', end: '22:00' }, 'OUTSIDE_OPENING_HOURS'],
     ['a Saturday', { date: '2027-01-09' }, 'WEEKEND_NOT_BOOKABLE'],
     ['a slot that has already started', { start: '07:45', end: '08:30' }, 'BOOKING_IN_PAST'],
@@ -79,8 +78,8 @@ test.describe('WebMCP: server rules behind the tools', { tag: '@webmcp' }, () =>
     });
   }
 
-  test('an assistant may book the approval room: the booking is pending, not active', async ({ signIn, agent, as }) => {
-    await signIn('cy');
+  for (const who of ['ada', 'cy'] as const) test(`${who} asks for the approval room: the booking is pending, not active`, async ({ signIn, agent, as }) => {
+    await signIn(who);
     await expect.poll(() => agent.names()).toContain('book_room');
     const result = await agent.call('book_room', { ...slot, roomId: 'R-AURORA', start: '11:00', end: '12:00', attendeeCount: 10 });
     expect(result.isError, JSON.stringify(result.data)).toBe(false);

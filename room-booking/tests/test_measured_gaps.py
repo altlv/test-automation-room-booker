@@ -87,11 +87,8 @@ def test_br20_the_cleaning_buffer_is_0_to_60_minutes_in_steps_of_5(fran, minutes
     assert ok(fran.get('/rooms/R-CEDAR'))['policies']['bufferMinutes'] == (minutes if accepted else 0)
 
 
-def test_room07_a_restricted_room_names_at_least_one_role_and_null_opens_it(ada, fran):
-    assert ok(fran.patch('/rooms/R-CEDAR', json={'policies': {'allowedRoles': ['assistant']}}))['policies']['allowedRoles'] == ['assistant']
-    assert_error(ada.post('/bookings', json=booking(roomId='R-CEDAR')), 403, 'ROOM_RESTRICTED')
-    assert_error(fran.patch('/rooms/R-CEDAR', json={'policies': {'allowedRoles': []}}), 400, 'VALIDATION_ERROR')
-    assert ok(fran.patch('/rooms/R-CEDAR', json={'policies': {'allowedRoles': None}}))['policies']['allowedRoles'] is None
+def test_room07_a_room_cannot_be_limited_to_roles(ada, fran):
+    assert_error(fran.patch('/rooms/R-CEDAR', json={'policies': {'allowedRoles': ['assistant']}}), 400, 'VALIDATION_ERROR')
     ok(ada.post('/bookings', json=booking(roomId='R-CEDAR')))
 
 

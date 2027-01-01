@@ -126,9 +126,9 @@ def missing_review(changed: list[str], before: str, now: str) -> str | None:
     new = [r for r in records(now) if r not in known]
     if not new:
         return f'{", ".join(risky)} changed, and VETTING.md has no new record. A change to these files needs the three reviewers.'
-    unreviewed = [title for title, answer in new if not answer or answer.startswith(('Not done', 'Not risky'))]
-    if len(unreviewed) == len(new):
-        return f'{", ".join(risky)} changed, but no new record in VETTING.md says what the three reviewers found: {"; ".join(unreviewed)}'
+    title, answer = new[0]               # the newest: an earlier review says nothing about what changed after it
+    if not answer or answer.startswith(('Not done', 'Not risky')):
+        return f'{", ".join(risky)} changed, but the newest record in VETTING.md does not say what the three reviewers found: {title}'
     return None
 
 

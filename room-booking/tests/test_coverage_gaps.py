@@ -322,9 +322,11 @@ def test_rec01_a_request_key_cannot_be_reused_for_a_different_series(ada):
     assert_error(ada.post('/series', json=SERIES | {'title': 'Other'}), 409, 'IDEMPOTENCY_KEY_REUSED')
 
 
-def test_rec01_a_series_the_user_may_not_book_fails_as_a_whole_not_date_by_date(ada):
-    response = ada.post('/series', json=SERIES | {'roomId': 'R-AURORA'})     # Aurora: assistants and admins only
-    assert response.status_code == 403
+def test_rec01_a_series_that_is_wrong_in_itself_is_refused_as_a_whole_not_date_by_date(ada):
+    error = assert_error(ada.post('/series', json=SERIES | {'attendeeCount': 0}), 400, 'VALIDATION_ERROR')
+    assert 'attendeeCount' in error['message']                                # what is wrong, not "3 of 3 dates cannot be booked"
+    assert_error(ada.post('/series', json=SERIES | {'organizerId': 'U-BO'}), 403, 'FORBIDDEN')
+    assert ada.get('/bookings', params={'mine': 'true', 'from': '2027-01-01', 'to': '2027-03-01'}).json()['bookings'] == []
 
 
 def test_rec03_only_the_organizer_changes_a_series_and_dates_stay_fixed(ada, bo):

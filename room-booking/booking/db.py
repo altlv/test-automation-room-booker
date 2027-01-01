@@ -10,7 +10,7 @@ from .config import BASE
 from .errors import AppError
 
 MARKER = 'room-booking-disposable-fixture-v1'
-SCHEMA_VERSION = '9'
+SCHEMA_VERSION = '11'
 
 SCHEMA = '''
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -23,7 +23,7 @@ CREATE TABLE IF NOT EXISTS floors (
 CREATE TABLE IF NOT EXISTS rooms (
   id TEXT PRIMARY KEY, building_id TEXT NOT NULL REFERENCES buildings(id), name TEXT NOT NULL, floor INTEGER NOT NULL,
   capacity INTEGER NOT NULL CHECK (capacity > 0), equipment TEXT NOT NULL, accessibility TEXT NOT NULL,
-  max_duration_min INTEGER, requires_approval INTEGER NOT NULL DEFAULT 0, allowed_roles TEXT,
+  max_duration_min INTEGER, requires_approval INTEGER NOT NULL DEFAULT 0,
   buffer_min INTEGER NOT NULL DEFAULT 0, check_in_required INTEGER NOT NULL DEFAULT 1, active INTEGER NOT NULL DEFAULT 1,
   size_m2 INTEGER, notes TEXT NOT NULL DEFAULT '', active_from TEXT, active_to TEXT, bookable INTEGER NOT NULL DEFAULT 1,
   FOREIGN KEY (building_id, floor) REFERENCES floors(building_id, id));
@@ -44,7 +44,7 @@ CREATE TABLE IF NOT EXISTS api_tokens (
 CREATE TABLE IF NOT EXISTS login_failures (username TEXT NOT NULL, at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS bookings (
   id TEXT PRIMARY KEY, room_id TEXT NOT NULL REFERENCES rooms(id),
-  organizer_id TEXT NOT NULL REFERENCES users(id), created_by TEXT NOT NULL,
+  organizer_id TEXT NOT NULL REFERENCES users(id), created_by TEXT NOT NULL, requested_by TEXT,
   title TEXT NOT NULL, private INTEGER NOT NULL DEFAULT 0, attendee_count INTEGER NOT NULL,
   date TEXT NOT NULL, start_min INTEGER NOT NULL, end_min INTEGER NOT NULL, original_end_min INTEGER,
   request_key TEXT NOT NULL UNIQUE, fingerprint TEXT NOT NULL,

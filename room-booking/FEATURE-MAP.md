@@ -53,6 +53,7 @@ The one question most features share. `slot_problem` in `booking/rooms.py` answe
 | `outside-opening-hours` | Before opening or after closing | BR-07 |
 | `closure` | A holiday or partial closure | CLOS-02 |
 | `past` | The time has started or gone | BR-09 |
+| `too-long` | Longer than the room, or the office, allows | ROOM-07, CONF-01 |
 | `maintenance` | A maintenance block | ROOM-06 |
 | `booked` | Someone else has it: the only reason that has a waitlist | BR-10, BR-26 |
 
@@ -75,7 +76,7 @@ booking, series, search, "Find a time", day view, join the waitlist, get an offe
 | Opening hours shortened (CONF-02) | bookings fall outside, until the admin confirms | those outside cancelled, people told | no offers for that time | not the bookings |
 | A booking rule tightened (CONF-01) | the daily limit would be below the longest booking | all stay | places kept | the rule |
 | A permission taken away (AUTH-08) | – | what the person already did stays | – | give it again |
-| Room switched off (ROOM-11) | – | all stay; none new, none moved | places kept, open offers withdrawn, people told | new bookings and offers |
+| Room switched off (ROOM-11) | – | none cancelled; future ones are marked, people told with rooms to choose from | places kept, open offers withdrawn, people told | new bookings and offers |
 | Closure added (CLOS-03) | bookings fall in it, until the admin confirms | those in it cancelled, people told | no offers for that time | not the bookings |
 | Maintenance added (ROOM-06) | – | listed; the admin keeps or cancels them | no offers for that time | the time |
 | Person deactivated (AUTH-06, AUTH-07) | it is yourself | future ones they organize cancelled; taken off other people's future meetings, organizers told | their entries closed, the next in line gets the offer | the account; not its bookings, entries, invitations, API keys, calendar link or delegations |
@@ -88,8 +89,9 @@ A meeting under way always goes on. Buildings cannot be removed.
 | Feature | Must exist first | Must be true at that moment | States | What it sets off |
 | --- | --- | --- | --- | --- |
 | Book (BR-01 to BR-20) | room, person | the slot can be booked; within limits; not already sent (`requestKey`) | → `active` or `pending` | notifications, audit |
-| Move a booking (BR-13) | booking | it has not started; the new slot can be booked; same version | `active` ↔ `pending` | the old slot goes to the waitlist |
-| Approve (BR-18) | pending booking | an admin decides, 24 h before the start at the latest | `pending` → `active`, `rejected` | a rejected slot goes to the waitlist |
+| Approve a request (BR-18) | booking that waits | it is not your own, unless you are an admin; same version | `pending` → `active` | people told, audit |
+| Move a booking, also to another room (BR-13) | booking | it has not started; the new slot can be booked; same version | `active` ↔ `pending` | the old slot goes to the waitlist |
+| Approve (BR-18) | pending booking | somebody with the permission decides, before the start at the latest | `pending` → `active`, `rejected` | a rejected slot goes to the waitlist |
 | Check in (CHK-01) | active booking | 10 min before to 15 min after the start | `active` → `checked_in` | no release |
 | Release a no-show (CHK-02) | active booking | nobody checked in 15 min after the start | `active` → `released` | the rest of the slot is free |
 | Waitlist (BR-22, BR-25, BR-26) | a booking by someone else, person | the person could book the slot if it were free | `waiting` → `offered` → `claimed`, `expired`, `left` | an offer for 30 minutes |

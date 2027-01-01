@@ -1,6 +1,6 @@
 # Architecture: Room Booking
 
-How the app is built, in UML diagrams drawn from the code (December 2026, schema version 9). The diagrams are
+How the app is built, in UML diagrams drawn from the code (January 2027, schema version 11). The diagrams are
 [Mermaid](https://mermaid.js.org/) source, so GitHub shows them in place; the same diagrams are exported as SVG in
 [docs/architecture/](docs/architecture/) for slides and for viewers without Mermaid. Requirement IDs refer to
 [REQUIREMENTS.md](REQUIREMENTS.md).
@@ -189,7 +189,6 @@ classDiagram
     equipment, accessibility
     maxDurationMin
     requiresApproval
-    allowedRoles
     bufferMin
     checkInRequired
     active
@@ -217,6 +216,7 @@ classDiagram
     version
     requestKey
     createdBy
+    requestedBy
     cancelReason
   }
   class Series {
@@ -469,7 +469,7 @@ stateDiagram-v2
   [*] --> pending: created, needs approval (BR-18)
   [*] --> active: created
   pending --> active: admin approves
-  pending --> rejected: admin rejects, or nobody decides by 24 h before start
+  pending --> rejected: admin rejects, or nobody decides by its start
   pending --> cancelled: organizer or delegate cancels
   active --> pending: rescheduled in an approval room
   active --> checked_in: check-in, 10 min before to 15 min after start (CHK-01)
@@ -526,7 +526,7 @@ stateDiagram-v2
 | Job (`jobs.JOBS`) | What it does | Requirement |
 | --- | --- | --- |
 | `release-no-shows` | releases active bookings with no check-in 15 minutes after start | CHK-02 |
-| `reject-stale-pending` | rejects bookings still pending 24 hours before start | BR-18 |
+| `reject-stale-pending` | rejects requests that nobody decided by their start | BR-18 |
 | `send-reminders` | reminds the organizer 15 minutes before start, with when check-in opens | NOTIF-02, NOTIF-06 |
 | `expire-waitlist-offers` | expires unclaimed offers, offers the slot to the next person | BR-22 |
 | `anonymize-old-data` | strips titles and attendees from bookings older than 12 months | NFR-13 |

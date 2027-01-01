@@ -26,7 +26,7 @@ evidence. It cannot tell whether the evidence is any good; that takes a reader.
 
 Risky means: permissions, sign-in, privacy, deleting, or the database. The files that decide those are listed in
 `scripts/vetting.py` (`RISKY`). When one of them changes, CI fails unless a new record says in line 9 what the reviewers found;
-"Not done" and "Not risky" do not count there. Before pushing: `python scripts/vetting.py check`. Three agents look at the change, each without the
+"Not done" and "Not risky" do not count there, and the newest record is the one that counts. Before pushing: `python scripts/vetting.py check`. Three agents look at the change, each without the
 author's reasoning and without the others' results. They change nothing in the project, and every finding comes with steps to repeat it.
 
 | Reviewer | Is given | Is not given | Asks |
@@ -49,6 +49,65 @@ How to run it:
 wrote the code. For risky changes a person still reads the change and decides.
 
 ## Records
+
+### 2027-01-01: a request waits until its start, and the fourth review
+
+| # | Evidence |
+| --- | --- |
+| 1 | BR-18 was changed first; the owner decided it on 2027-01-01 ([question 16](REQUIREMENTS.md#9-open-questions)). The sentence on who changed a booking was written with the fix of E-77 and still needs the owner |
+| 2 | `test_bookings.py`, `test_approval_everywhere.py`, `test_approval_switch_review.py`, `approval.feature`, `switched-off-rooms.spec.ts`: each name says the requirement |
+| 3 | 21 rules broken one at a time in copies, all noticed: 18 on the server, 3 on the pages ([RESULTS.md](e2e/RESULTS.md)) |
+| 4 | `switched-off-rooms.spec.ts` asks the server after approving, rejecting and moving |
+| 5 | Who approves: `test_approval_switch_review.py`; who is told, and that the message names who decided: the same file and `test_who_is_told.py` |
+| 6 | CI passed on `96df54b`: [main checks](https://github.com/altlv/test-automation-room-booker/actions/runs/53194636014), [nightly set](https://github.com/altlv/test-automation-room-booker/actions/runs/53194638992) |
+| 7 | `git revert` of one commit. `SCHEMA_VERSION` changed from 10 to 11, so the data needs a reset, both for this version and for going back |
+| 8 | Not done: a person's review. The reviewers did not check German, phone width or simultaneous decisions. The fixes came after the review, and the reviewers have not seen them |
+| 9 | 3 defects in the app, all older than the removal of the 24-hour rule, and 9 gaps in the tests: [EXPLORATORY.md](EXPLORATORY.md) E-77 to E-79, and the table below |
+
+**The three reviewers** saw the whole of rows 41 to 43 of [FEEDBACK.md](FEEDBACK.md): who approves, until when, and rooms switched off or on.
+
+| Reviewer | Found | Outcome |
+| --- | --- | --- |
+| Requirements | 3 findings, 4 unclear points | All 3 confirmed and fixed (E-77 to E-79). Of the unclear points, "approval again" for a booking that never needed approval now reads "approval"; the others stay: the page offers another room only when one is needed, an approver keeps the message they got, and a request stays listed until the job runs, for about 30 seconds at most |
+| Attacker | 1 finding, 4 unclear points | The finding follows BR-18 as written and is question 19: an assistant may approve a request of the person they book for. The unclear points stay as BR-18 and ROOM-11 say |
+| Test sceptic | 9 gaps, 2 titles that promise too much, 4 unclear points | All 9 closed in `test_approval_switch_review.py`; the app was right in each. One unclear point is question 20; the page for a request made for somebody else is now tested |
+
+### 2026-12-31: approving your own request, and another room when one is switched off
+
+| # | Evidence |
+| --- | --- |
+| 1 | BR-13, BR-18 and ROOM-11 were changed first; the owner decided it on 2026-12-31 ([questions 17 and 18](REQUIREMENTS.md#9-open-questions)). How rooms are suggested, and that nothing is cancelled, is wording the owner has not confirmed |
+| 2 | `test_switched_off_rooms.py`, `switched-off-rooms.spec.ts`, `approval.feature`, `room-availability.feature`: each name says the requirement |
+| 3 | 21 rules broken one at a time in copies, all noticed: 15 on the server, 6 on the pages ([RESULTS.md](e2e/RESULTS.md)) |
+| 4 | `switched-off-rooms.spec.ts` asks the server after every choice |
+| 5 | `test_permissions.py` lists the new operation, `test_who_is_told.py` the new event; the move is in the booking's history |
+| 6 | On `546bed3` the [nightly set](https://github.com/altlv/test-automation-room-booker/actions/runs/53000747056) passed; the main checks stopped at the missing review |
+| 7 | `git revert` of one commit; the database layout is the same as before it |
+| 8 | Not done: a person's review. Not checked: what should happen to a booking that nobody moves before it starts |
+| 9 | Reviewed on 2027-01-01, together with the next change: the record above, and E-77 to E-79 in [EXPLORATORY.md](EXPLORATORY.md) |
+
+### 2026-12-31: no room is limited to roles, and who gets which room
+
+| # | Evidence |
+| --- | --- |
+| 1 | ROOM-07 and BR-26 were changed first; the owner decided it on 2026-12-31 ([question 11](REQUIREMENTS.md#9-open-questions)). The sentences written with the fixes (BR-18, BR-19, BR-26, SRCH-02, REC-02) still need the owner |
+| 2 | `test_approval_everywhere.py`, `test_room_access_review.py`, `approval-rooms.spec.ts`, `room-access-review.spec.ts`, `approval.feature`: each name says the requirement |
+| 3 | 31 rules broken one at a time in copies, all noticed: 7 for the change itself, 8 for the gaps the test sceptic found, 16 for the fixes ([RESULTS.md](e2e/RESULTS.md)) |
+| 4 | `approval-rooms.spec.ts` and `room-access-review.spec.ts` ask the server after every click |
+| 5 | Offers made and run out are in the audit log now (E-74); no operation was added, so the grid in `test_permissions.py` is unchanged |
+| 6 | CI on `512f46a`: [main checks](https://github.com/altlv/test-automation-room-booker/actions/runs/52865603830) and [nightly set](https://github.com/altlv/test-automation-room-booker/actions/runs/52865607145), all green; only documents changed since |
+| 7 | `git revert` of one commit. `SCHEMA_VERSION` changed from 9 to 10, so the data needs a reset, both for this version and for going back |
+| 8 | Not done: a person's review. The reviewers did not check German, phone width, simultaneous requests, or data from an older version (it needs a reset) |
+| 9 | 10 defects in the app, all older than this change, and 7 gaps in the tests: [EXPLORATORY.md](EXPLORATORY.md) E-67 to E-76, and the table below |
+
+**The three reviewers** worked from `b0e9521`. No weak spot was left in for them this time. None of them found a role limit that had
+survived, and all said that the "available for booking" switch works.
+
+| Reviewer | Found | Outcome |
+| --- | --- | --- |
+| Requirements | 4 findings, 3 unclear points | 3 confirmed and fixed (E-75, E-76); the fourth follows BR-18 as written and is question 16. Unclear points: question 18, and admins' own requests wait too, which is BR-18 |
+| Attacker | 8 findings, 4 unclear points | All 8 repeated as failing tests and fixed (E-67 to E-74). Unclear points: questions 16 and 17; growing an approved booking stays as BR-18 says; offers that run out are logged with E-74 |
+| Test sceptic | 7 gaps, 2 titles that promise too much, 2 unclear points | All 7 closed, and the suspected gap for a changed series; the app was right in each |
 
 ### 2026-12-30: who may book for others, private titles in the audit log, and the gaps of the fifth random sample
 

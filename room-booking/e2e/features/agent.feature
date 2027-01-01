@@ -26,7 +26,8 @@ Feature: An AI agent books for Ada
     And Ada agrees
     Then "Drop this" is cancelled
 
-  Scenario: The agent cannot do what Ada may not do
-    When the agent books "Aurora boardroom" today from 11:00 to 12:00 for 4 people as "Not allowed"
-    Then the agent is told the room is restricted
+  Scenario: The agent cannot book a room that is not available for booking
+    Given Fran switches off booking for "Cedar"
+    When the agent books "Cedar" today from 11:00 to 12:00 for 4 people as "Not allowed"
+    Then the agent is told the room is not available for booking
     And Ada has no bookings

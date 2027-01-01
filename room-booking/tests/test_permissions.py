@@ -32,7 +32,7 @@ POST /me/notifications/{notification_id}/read|GET /me/notification-preferences|P
 GET /me/waitlist|GET /users/directory|GET /buildings|GET /buildings/{building_id}|GET /buildings/{building_id}/schedule|GET /closures|GET /floors|GET /rooms
 GET /rooms/{room_id}|GET /rooms/{room_id}/schedule|GET /rooms/{room_id}/week|GET /rooms/{room_id}/maintenance|GET /find-time|GET /bookings|POST /bookings
 GET /bookings/{booking_id}|PATCH /bookings/{booking_id}|POST /bookings/{booking_id}/cancel|POST /bookings/{booking_id}/check-in|POST /bookings/{booking_id}/end
-GET /bookings/{booking_id}/history|GET /bookings/{booking_id}/calendar.ics|POST /series|GET /series/{series_id}|PATCH /series/{series_id}|POST /series/{series_id}/cancel
+GET /bookings/{booking_id}/other-rooms|GET /bookings/{booking_id}/history|GET /bookings/{booking_id}/calendar.ics|POST /series|GET /series/{series_id}|PATCH /series/{series_id}|POST /series/{series_id}/cancel
 POST /waitlist|DELETE /waitlist/{entry_id}|POST /waitlist/{entry_id}/claim|POST /support/requests|GET /me/support-requests|GET /support/requests/{request_id}
 POST /support/requests/{request_id}/messages|POST /support/requests/{request_id}/close'''.replace('\n', '|').split('|'))
 # No sign-in: start-up, signing in and out, the hackathon's workshop desk (WS-03), and the test hooks (only with ENABLE_TEST_API).

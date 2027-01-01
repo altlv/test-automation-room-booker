@@ -3977,6 +3977,82 @@
         }
       }
     },
+    "/api/v1/bookings/{booking_id}/other-rooms": {
+      "get": {
+        "tags": [
+          "bookings"
+        ],
+        "summary": "Up to 3 rooms this booking could move to at the same time",
+        "operationId": "other_rooms_api_v1_bookings__booking_id__other_rooms_get",
+        "parameters": [
+          {
+            "name": "booking_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Booking Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "rooms": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "roomId": {
+                            "type": "string"
+                          },
+                          "roomName": {
+                            "type": "string"
+                          },
+                          "capacity": {
+                            "type": "integer"
+                          },
+                          "requiresApproval": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "capacity",
+                          "requiresApproval",
+                          "roomId",
+                          "roomName"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "maxItems": 3
+                    }
+                  },
+                  "required": [
+                    "rooms"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (any 4xx or 5xx)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/bookings/{booking_id}/cancel": {
       "post": {
         "tags": [
@@ -4074,6 +4150,22 @@
               "type": "string",
               "title": "Booking Id"
             }
+          },
+          {
+            "name": "if-match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
+            }
           }
         ],
         "responses": {
@@ -4115,6 +4207,22 @@
             "schema": {
               "type": "string",
               "title": "Booking Id"
+            }
+          },
+          {
+            "name": "if-match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
             }
           }
         ],
@@ -6542,6 +6650,8 @@
                                 "WAITLIST_CLOSED",
                                 "WAITLIST_JOINED",
                                 "WAITLIST_LEFT",
+                                "WAITLIST_OFFERED",
+                                "WAITLIST_OFFER_EXPIRED",
                                 "WAITLIST_OFFER_WITHDRAWN",
                                 "WAITLIST_UPDATED"
                               ]
@@ -7508,24 +7618,6 @@
           "requiresApproval": {
             "type": "boolean"
           },
-          "allowedRoles": {
-            "anyOf": [
-              {
-                "type": "array",
-                "items": {
-                  "enum": [
-                    "employee",
-                    "assistant",
-                    "admin",
-                    "auditor"
-                  ]
-                }
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
           "bufferMinutes": {
             "type": "integer"
           },
@@ -7534,7 +7626,6 @@
           }
         },
         "required": [
-          "allowedRoles",
           "bufferMinutes",
           "checkInRequired",
           "maxDurationMinutes",
@@ -7671,6 +7762,7 @@
                   "outside-opening-hours",
                   "closure",
                   "past",
+                  "too-long",
                   "maintenance",
                   "booked"
                 ]
@@ -7732,6 +7824,9 @@
           "createdBy": {
             "type": "string"
           },
+          "requestedBy": {
+            "type": "string"
+          },
           "createdByName": {
             "type": "string"
           },
@@ -7739,6 +7834,9 @@
             "type": "boolean"
           },
           "over": {
+            "type": "boolean"
+          },
+          "needsNewRoom": {
             "type": "boolean"
           },
           "attendeeCount": {
@@ -7925,11 +8023,13 @@
           "decidedBy",
           "end",
           "id",
+          "needsNewRoom",
           "organizerAlias",
           "organizerId",
           "over",
           "private",
           "releasedAt",
+          "requestedBy",
           "roomId",
           "roomName",
           "seriesId",
@@ -8653,6 +8753,8 @@
               "WAITLIST_CLOSED",
               "WAITLIST_JOINED",
               "WAITLIST_LEFT",
+              "WAITLIST_OFFERED",
+              "WAITLIST_OFFER_EXPIRED",
               "WAITLIST_OFFER_WITHDRAWN",
               "WAITLIST_UPDATED"
             ]

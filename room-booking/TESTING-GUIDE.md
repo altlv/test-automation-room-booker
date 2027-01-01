@@ -50,13 +50,13 @@ The test API exists only for testing. Never turn it on where real people use the
 | User | Role | Notes |
 | --- | --- | --- |
 | `ada`, `bo` | employee | Book for themselves |
-| `cy` | assistant | Books for `ada`; may book the Aurora boardroom |
+| `cy` | assistant | Books for `ada` |
 | `fran` | facility admin | Everything |
 | `aud` | auditor | Reads everything, changes nothing |
 
 Rooms worth knowing for boundary tests: **Dune** seats 2 and doesn't use check-in, **Atlas** 4, **Boreal** 8,
 **Cedar** 12, **Ember** 20 with a 15-minute cleaning buffer, **Aurora boardroom** (North Office, Helsinki) needs
-approval and only assistants and admins may book it, **Kiln** (West Lab, London) allows 2 hours at most. The full
+approval, **Kiln** (West Lab, London) allows 2 hours at most. The full
 list is in [seed.json](seed.json).
 
 **Profiles** give a starting state: `empty` (the default: no bookings), `demo` (sample bookings on the next

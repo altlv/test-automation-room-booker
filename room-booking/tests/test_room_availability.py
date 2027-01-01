@@ -178,12 +178,11 @@ def test_auth06_a_deactivated_person_leaves_the_waitlist_and_the_next_in_line_ge
 AURORA = {'roomId': 'R-AURORA', 'date': TUESDAY, 'start': '10:00', 'end': '11:00'}
 
 
-def test_br26_nobody_waits_for_a_room_they_may_not_book(ada, cy, fran):
-    book(fran, roomId='R-AURORA')
-    assert_error(ada.post('/waitlist', json=AURORA), 403, 'ROOM_RESTRICTED')
-    assert_error(fran.post('/waitlist', json=AURORA | {'userId': 'U-ADA'}), 403, 'ROOM_RESTRICTED')          # Ada could not claim it
-    assert entries(fran) == []
-    assert ok(cy.post('/waitlist', json=AURORA | {'userId': 'U-ADA'}))['userId'] == 'U-ADA'                   # Cy books for Ada, and may use this room
+@pytest.mark.parametrize('who', ['ada', 'cy', 'fran'])
+def test_br26_a_room_that_needs_approval_has_a_waitlist_too(who, as_user, bo, fran):
+    book(bo, roomId='R-AURORA')
+    assert ok(as_user(who).post('/waitlist', json=AURORA | {'userId': 'U-ADA'}))['userId'] == 'U-ADA'          # herself, her assistant, an admin
+    assert entries(fran) == [('Ada Lindqvist', 'waiting')]
 
 
 def test_br26_nobody_waits_longer_than_the_room_can_be_booked(ada, fran):

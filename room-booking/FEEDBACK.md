@@ -55,3 +55,9 @@ or says Done without naming both.
 | 36 | No rule without a clear business value: nobody ends a right they did not grant; no rule of its own for what an admin books for someone | both dropped, questions 12 and 14 in [REQUIREMENTS.md, section 9](REQUIREMENTS.md#9-open-questions) | Done |
 | 37 | Only assistants book for others; private titles hidden in the audit log; day and week view show whose meeting it is | AUTH-06, BR-17, CAL-01, CAL-03; `test_book_for_others.py`, `measured-gaps-5.spec.ts` | Done |
 | 38 | Vetting is a step that runs, not a page to remember | [VETTING.md](VETTING.md), `scripts/vetting.py`, `test_scripts.py`, the "Static checks" job in CI | Done |
+| 39 | No rooms limited to roles; keep "available for booking" | ROOM-07, ROOM-11, question 11 in [REQUIREMENTS.md, section 9](REQUIREMENTS.md#9-open-questions); `test_bookings.py`, `test_measured_gaps.py`, `approval.feature`, `agent.feature` | Done |
+| 40 | The review that vetting asks for, on who gets which room | [VETTING.md](VETTING.md), E-67 to E-76 in [EXPLORATORY.md](EXPLORATORY.md) | Done |
+| 41 | Only admins approve their own requests | BR-18, question 17 in [REQUIREMENTS.md, section 9](REQUIREMENTS.md#9-open-questions); `test_switched_off_rooms.py`, `switched-off-rooms.spec.ts`, `approval.feature` | Done |
+| 42 | Future bookings in a room that is switched off get another room: people are told, rooms are suggested | ROOM-11, BR-13; `test_switched_off_rooms.py`, `switched-off-rooms.spec.ts`, `room-availability.feature` | Done |
+| 43 | Why are requests for the next 24 hours rejected? Remove the rule | BR-18, question 16 in [REQUIREMENTS.md, section 9](REQUIREMENTS.md#9-open-questions); `test_bookings.py`, `test_approval_everywhere.py`, `approval.feature` | Done |
+| 44 | The review that vetting asks for, on rows 41 to 43 | [VETTING.md](VETTING.md), E-77 to E-79 in [EXPLORATORY.md](EXPLORATORY.md) | Done |

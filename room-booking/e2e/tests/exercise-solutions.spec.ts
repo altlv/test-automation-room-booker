@@ -58,7 +58,7 @@ test('solution 11 (BR-22): Bo waits for a room, Ada cancels, Bo claims it on the
 });
 
 for (const [choice, dates, says] of [
-  ['skip_conflicts', ['2027-01-04', '2027-01-11', '2027-01-25'], 'Created 3 bookings; 1 dates skipped'],
+  ['skip_conflicts', ['2027-01-04', '2027-01-11', '2027-01-25'], 'Created 3 bookings. Not booked: Mon 18 Jan (Cedar is already booked 09:00-10:00)'],
   ['all_or_nothing', [], '1 of 4 occurrences cannot be booked; nothing was created'],
 ] as const) {
   test(`solution 12 (REC): four weekly meetings with one date taken, ${choice}`, async ({ page, signIn, as }) => {
