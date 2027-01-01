@@ -6,18 +6,18 @@ Older entries are in [RESULTS-ARCHIVE.md](RESULTS-ARCHIVE.md), word for word. Wh
 
 ## Current state
 
-As of 2026-12-31, version `512f46a` on the branch `no-role-restriction`, not on `main` yet. No test failed.
+As of 2027-01-01, version `96df54b` on the branch `no-role-restriction`, not on `main` yet. No test failed.
 
 | Check | Where | Result |
 |---|---|---|
-| pytest | CI, Ubuntu and Windows (Python 3.11), Ubuntu (Python 3.14) | 1 092 passed in each |
-| Browser tests and BDD, Chromium | CI, Ubuntu and Windows | 519 passed in each |
-| Browser tests, Firefox and WebKit | CI, Ubuntu | 850 passed |
+| pytest | CI, Ubuntu and Windows (Python 3.11), Ubuntu (Python 3.14) | 1 135 passed in each |
+| Browser tests and BDD, Chromium | CI, Ubuntu and Windows | 530 passed in each |
+| Browser tests, Firefox and WebKit | CI, Ubuntu | 864 passed |
 | Docs, vetting record, API contract file, lint, types | CI, Ubuntu | passed |
 | OWASP ZAP scan, load check, dependency audit, container (also: it keeps its data), dev container | CI, Ubuntu | passed |
 | Burn-in of changed specs | CI | skipped: it runs on pull requests only |
 
-Runs: [main checks](https://github.com/altlv/test-automation-room-booker/actions/runs/52865603830), [nightly set](https://github.com/altlv/test-automation-room-booker/actions/runs/52865607145).
+Runs: [main checks](https://github.com/altlv/test-automation-room-booker/actions/runs/53194636014), [nightly set](https://github.com/altlv/test-automation-room-booker/actions/runs/53194638992).
 
 Not part of every run, so their last result belongs to an older version:
 
@@ -73,7 +73,7 @@ The tests for E-77 and E-79 were written first: all 6 failed before the fix.
 
 CI on `546bed3`: the [nightly set](https://github.com/altlv/test-automation-room-booker/actions/runs/53000747056) passed, all 9 jobs (1 115 pytest on Windows
 and Ubuntu, 525 browser and BDD on Windows, 858 in Firefox and WebKit). The [main checks](https://github.com/altlv/test-automation-room-booker/actions/runs/53000742408) stopped at the vetting check, as they should,
-because no review was on record.
+because no review was on record. With the review and the fixes, on `96df54b`, everything passed (see [Current state](#current-state)).
 
 ## 2026-12-31: approving your own request, and another room when one is switched off
 
@@ -107,7 +107,7 @@ reviewers worked on that. What they found is in [VETTING.md](../VETTING.md); E-6
 
 The tests for the attacker's findings were written first: all 11 failed on `b0e9521`.
 
-CI on `b0e9521`: the vetting check stopped the main checks, as it should, because no review was on record. With the fixes, on `512f46a`, everything passed (see [Current state](#current-state)).
+CI on `b0e9521`: the vetting check stopped the main checks, as it should, because no review was on record. With the fixes, on `512f46a`, everything passed: [main checks](https://github.com/altlv/test-automation-room-booker/actions/runs/52865603830), [nightly set](https://github.com/altlv/test-automation-room-booker/actions/runs/52865607145).
 
 ## 2026-12-30: a second review by three agents, on the new permission and privacy rules
 

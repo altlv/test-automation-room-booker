@@ -59,7 +59,7 @@ wrote the code. For risky changes a person still reads the change and decides.
 | 3 | 21 rules broken one at a time in copies, all noticed: 18 on the server, 3 on the pages ([RESULTS.md](e2e/RESULTS.md)) |
 | 4 | `switched-off-rooms.spec.ts` asks the server after approving, rejecting and moving |
 | 5 | Who approves: `test_approval_switch_review.py`; who is told, and that the message names who decided: the same file and `test_who_is_told.py` |
-| 6 | Not done: CI has not run on this version yet |
+| 6 | CI passed on `96df54b`: [main checks](https://github.com/altlv/test-automation-room-booker/actions/runs/53194636014), [nightly set](https://github.com/altlv/test-automation-room-booker/actions/runs/53194638992) |
 | 7 | `git revert` of one commit. `SCHEMA_VERSION` changed from 10 to 11, so the data needs a reset, both for this version and for going back |
 | 8 | Not done: a person's review. The reviewers did not check German, phone width or simultaneous decisions. The fixes came after the review, and the reviewers have not seen them |
 | 9 | 3 defects in the app, all older than the removal of the 24-hour rule, and 9 gaps in the tests: [EXPLORATORY.md](EXPLORATORY.md) E-77 to E-79, and the table below |
@@ -81,7 +81,7 @@ wrote the code. For risky changes a person still reads the change and decides.
 | 3 | 21 rules broken one at a time in copies, all noticed: 15 on the server, 6 on the pages ([RESULTS.md](e2e/RESULTS.md)) |
 | 4 | `switched-off-rooms.spec.ts` asks the server after every choice |
 | 5 | `test_permissions.py` lists the new operation, `test_who_is_told.py` the new event; the move is in the booking's history |
-| 6 | Not done: CI has not run on this version yet |
+| 6 | On `546bed3` the [nightly set](https://github.com/altlv/test-automation-room-booker/actions/runs/53000747056) passed; the main checks stopped at the missing review |
 | 7 | `git revert` of one commit; the database layout is the same as before it |
 | 8 | Not done: a person's review. Not checked: what should happen to a booking that nobody moves before it starts |
 | 9 | Reviewed on 2027-01-01, together with the next change: the record above, and E-77 to E-79 in [EXPLORATORY.md](EXPLORATORY.md) |
