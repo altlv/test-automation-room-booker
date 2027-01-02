@@ -59,7 +59,7 @@ wrote the code. For risky changes a person still reads the change and decides.
 | 3 | 39 rules broken one at a time in copies, all noticed: 28 on the server, 11 on the pages ([RESULTS.md](e2e/RESULTS.md)) |
 | 4 | `switched-off-rooms.spec.ts` and `room-availability.spec.ts` ask the server after every save, and after not agreeing |
 | 5 | Who is told: 6 new events in `test_who_is_told.py`; what is logged: `test_room_off_limits.py`; who may do it did not change (`test_permissions.py`) |
-| 6 | Not done yet: CI has not run on this version |
+| 6 | Not done: CI has not finished on this version |
 | 7 | `git revert` of one commit. `SCHEMA_VERSION` changed from 11 to 12, so the data needs a reset, both for this version and for going back |
 | 8 | Not done: a person's review. The reviewers did not check phone width, screen readers, other browsers or two admins at once. The fixes came after the review, and the reviewers have not seen them |
 | 9 | 8 defects, 5 of them in this change and 3 older, and 7 gaps in the tests: [EXPLORATORY.md](EXPLORATORY.md) E-80 to E-87, and the table below |
