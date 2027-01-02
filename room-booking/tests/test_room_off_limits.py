@@ -89,7 +89,7 @@ def test_room11_with_no_room_free_it_is_cancelled_and_says_so(client, ada, bo, f
     answer = WAYS[way](fran)
     assert (answer['movedBookings'], answer['cancelledBookings']) == ([], [held['id']])
     assert one(ada, held)['cancelReason'] == ('ROOM_DATES_CHANGED' if way == 'outside its dates' else 'ROOM_DEACTIVATED')
-    assert 'No other room in the building is free at that time.' in told(client, 'ada', 'BOOKING_CANCELLED')[0]
+    assert 'No other room in the building that is large enough is free at that time.' in told(client, 'ada', 'BOOKING_CANCELLED')[0]
 
 
 def test_room11_br18_a_confirmed_booking_is_not_moved_to_where_it_would_need_approval(client, ada, fran):
@@ -124,6 +124,70 @@ def test_aud01_the_log_names_what_moved_and_who_did_it(ada, fran):
     assert (line['actor'], line['entityId'], line['before']['roomId'], line['after']['roomId']) == ('U-FRAN', held['id'], 'R-CEDAR', 'R-EMBER')
 
 
+UNUSABLE = {          # Ember would be best; each of these rules it out for 10:00-11:00 on Tuesday
+    'maintenance': lambda fran: ok(fran.post('/rooms/R-EMBER/maintenance', json={'date': TUESDAY, 'start': '10:30', 'end': '12:00', 'reason': 'Paint'})),
+    'its dates': lambda fran: ok(fran.patch('/rooms/R-EMBER', json={'activeFrom': WEDNESDAY})),
+    'its longest booking': lambda fran: ok(fran.patch('/rooms/R-EMBER', json={'policies': {'maxDurationMinutes': 45}})),
+    'off limits itself by then': lambda fran: off(fran, f'{TUESDAY}T10:30', '/rooms/R-EMBER'),
+}
+
+
+@pytest.mark.parametrize('why', UNUSABLE)
+def test_room11_nothing_moves_into_a_room_that_could_not_be_booked_then(ada, fran, why):
+    held = book(ada)
+    UNUSABLE[why](fran)
+    off(fran)
+    assert where(ada, held) == ('R-BOREAL', 'active')
+
+
+def test_room11_br18_an_approved_large_booking_moves_and_stays_approved(ada, fran):
+    large = ok(fran.post('/rooms', json={'id': 'R-HALL', 'buildingId': 'B-HQ', 'name': 'Hall', 'floor': 1, 'capacity': 30}))
+    held = book(ada, roomId='R-EMBER', attendeeCount=14)
+    ok(fran.post(f"/bookings/{held['id']}/approve"))
+    off(fran, room='/rooms/R-EMBER')
+    assert where(ada, held) == (large['id'], 'active')
+
+
+def test_room11_br15_a_whole_day_moves_although_it_is_all_the_organizer_may_book(ada, fran):
+    held = book(ada, start='07:00', end='21:30')
+    off(fran)
+    assert where(ada, held) == ('R-EMBER', 'active')
+
+
+def test_room11_best_is_measured_by_what_the_room_had_when_it_was_booked(client, ada, fran):
+    held = book(ada)          # emptied, renamed and switched off in one save
+    ok(fran.patch(CEDAR, json={'bookable': False, 'equipment': [], 'accessibility': [], 'name': 'Building site'}))
+    assert where(ada, held) == ('R-EMBER', 'active')
+    [body] = told(client, 'ada', 'BOOKING_CHANGED')
+    assert body.startswith('Planning in Cedar') and 'Cedar is not available' in body          # the name she knows
+
+
+def test_chk02_room11_who_must_check_in_from_now_on_is_told(client, ada, fran):
+    held = book(ada, roomId='R-DUNE')                     # a phone booth: no check-in
+    book(ada, requestKey='K2', start='14:00', end='15:00')
+    off(fran, room='/rooms/R-DUNE')
+    assert one(ada, held)['checkInRequired'] is True
+    off(fran)
+    dune, cedar = sorted(told(client, 'ada', 'BOOKING_CHANGED'), key=lambda b: 'in Dune' not in b)
+    assert 'You have to check in there.' in dune and 'check in' not in cedar
+
+
+@every_way
+def test_notif01_a_cancellation_says_who_did_it_and_shows_no_code(client, ada, bo, fran, way):
+    book(ada, attendeeCount=12)
+    book(bo, roomId='R-EMBER', requestKey='K2')
+    WAYS[way](fran)
+    [body] = told(client, 'ada', 'BOOKING_CANCELLED')
+    assert body.endswith('Cancelled by Fran Duval.') and 'ROOM_' not in body
+
+
+def test_br18_room11_a_large_request_hears_that_any_room_will_need_approval(client, ada, fran):
+    ok(fran.post('/rooms', json={'id': 'R-HALL', 'buildingId': 'B-HQ', 'name': 'Hall', 'floor': 1, 'capacity': 30}))
+    book(ada, roomId='R-EMBER', attendeeCount=14)
+    off(fran, room='/rooms/R-EMBER')
+    assert 'Free at that time: Hall (30 seats, needs approval).' in told(client, 'ada', 'BOOKING_CANCELLED')[0]
+
+
 # ---------- requests nobody approved are cancelled, after that ----------
 @every_way
 def test_br18_room11_a_request_is_cancelled_and_told_what_is_free(client, ada, fran, way):
@@ -136,12 +200,13 @@ def test_br18_room11_a_request_is_cancelled_and_told_what_is_free(client, ada, f
         assert 'Free at that time: Ember (20 seats), Boreal (8 seats), Atlas (4 seats). You can book one in Find a room.' in told(client, who, 'BOOKING_CANCELLED')[0]
 
 
-def test_room11_confirmed_bookings_go_first_so_a_request_is_told_only_what_is_still_free(client, ada, bo, fran):
+@every_way
+def test_room11_confirmed_bookings_go_first_so_a_request_is_told_only_what_is_still_free(client, ada, bo, fran, way):
     ok(fran.patch(CEDAR, json={'policies': {'requiresApproval': True}}))
     asked = book(ada, start='09:00', end='10:00')
     sure = book(bo, requestKey='K2')                      # 10:00-11:00: later in the day, but confirmed
     ok(fran.post(f"/bookings/{sure['id']}/approve"))
-    off(fran)
+    WAYS[way](fran)
     assert where(bo, sure) == ('R-EMBER', 'active')
     [body] = told(client, 'ada', 'BOOKING_CANCELLED')     # Ember needs 15 minutes between meetings, so 09:00-10:00 is gone there
     assert one(ada, asked)['status'] == 'cancelled' and 'Free at that time: Boreal (8 seats), Atlas (4 seats), Dune (2 seats).' in body
@@ -153,6 +218,26 @@ def test_room11_only_what_runs_past_the_moment_goes(ada, fran):
     after = book(ada, start='12:00', end='13:00', requestKey='K2')
     assert off(fran, NOON)['movedBookings'] == [after['id']]
     assert where(ada, before) == ('R-CEDAR', 'active')
+
+
+def test_room11_later_days_go_too_at_any_hour(ada, fran):
+    morning_after = book(ada, date=WEDNESDAY, start='09:00', end='10:00')
+    assert off(fran, NOON)['movedBookings'] == [morning_after['id']]
+    assert where(ada, morning_after) == ('R-EMBER', 'active')
+
+
+def test_room10_a_later_first_day_names_and_moves_bookings_before_it(ada, fran):
+    held = book(ada)
+    refused = assert_error(fran.patch(CEDAR, json={'activeFrom': WEDNESDAY}), 409, 'BOOKINGS_OUTSIDE_DATES')
+    assert [d['bookingId'] for d in refused['details']] == [held['id']] and where(ada, held) == ('R-CEDAR', 'active')
+    assert ok(fran.patch(CEDAR, params={'cancelOutside': 'true'}, json={'activeFrom': WEDNESDAY}))['movedBookings'] == [held['id']]
+
+
+def test_room11_changing_something_else_keeps_the_moment(ada, fran):
+    off(fran, NOON)
+    held = book(ada)
+    answer = ok(fran.patch(CEDAR, json={'notes': 'New chairs'}))
+    assert (answer['offLimitsFrom'], answer['movedBookings'], where(ada, held)) == (NOON, [], ('R-CEDAR', 'active'))
 
 
 def test_room11_a_meeting_that_would_run_into_the_moment_moves_too(ada, fran):
@@ -187,6 +272,18 @@ def test_room11_without_a_moment_it_is_now_and_a_meeting_under_way_is_left_alone
 
 def test_room11_the_moment_is_the_time_of_the_building(fran):
     assert off(fran, room='/rooms/R-FJORD')['offLimitsFrom'] == f'{MONDAY}T09:00'          # Helsinki, while it is 08:00 in Berlin
+
+
+@pytest.mark.parametrize('time', ['1\u00b2:00', '\u0661\u0662:00', '12:0\u00b3'])
+def test_api08_a_time_written_with_other_digits_is_refused_like_any_bad_time(ada, fran, time):
+    assert_error(fran.patch(CEDAR, json={'bookable': False, 'offLimitsFrom': f'{TUESDAY}T{time}'}), 400, 'VALIDATION_ERROR')
+    assert_error(ada.post('/bookings', json={'roomId': 'R-CEDAR', 'title': 'Odd', 'attendeeCount': 2, 'date': TUESDAY, 'start': time, 'end': '13:00', 'requestKey': 'K'}), 400, 'VALIDATION_ERROR')
+
+
+def test_room11_now_means_now_also_when_somebody_else_has_set_a_later_moment(ada, fran):
+    off(fran, NOON)
+    answer = ok(fran.patch(CEDAR, json={'bookable': False, 'offLimitsFrom': None}))
+    assert answer['offLimitsFrom'] == f'{MONDAY}T08:00'
 
 
 def test_room11_an_earlier_moment_moves_more_and_a_later_one_moves_nothing_back(ada, fran):

@@ -63,3 +63,4 @@ or says Done without naming both.
 | 44 | The review that vetting asks for, on rows 41 to 43 | [VETTING.md](VETTING.md), E-77 to E-79 in [EXPLORATORY.md](EXPLORATORY.md) | Done |
 | 45 | A room goes off limits from a date and time; confirmed bookings move to the best room first, then pending ones are cancelled with alternatives | ROOM-11, ROOM-05, ROOM-10, questions 18, 20 and 21 in [REQUIREMENTS.md, section 9](REQUIREMENTS.md#9-open-questions); `test_room_off_limits.py`, `switched-off-rooms.spec.ts`, `room-availability.feature` | Done |
 | 46 | Keep approval simple: nobody approves their own request, and no extra rule for assistants | BR-18, question 19 in [REQUIREMENTS.md, section 9](REQUIREMENTS.md#9-open-questions); nothing to build | Done |
+| 47 | The review that vetting asks for, on rows 45 and 46 | [VETTING.md](VETTING.md), E-80 to E-87 in [EXPLORATORY.md](EXPLORATORY.md) | Done |

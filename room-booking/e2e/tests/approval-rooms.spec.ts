@@ -66,5 +66,6 @@ test('ROOM-11, BR-26: a room switched off is not offered on Find a room, the flo
   await expect(tile(page, 'R-CEDAR')).not.toHaveAttribute('data-status', 'free');
   await expect(tile(page, 'R-CEDAR')).toHaveAttribute('aria-disabled', 'true');
   await page.goto(`#/week?room=R-CEDAR&date=${TODAY}`);
-  await expect(page.locator(`[data-testid="week-day"][data-date="${TODAY}"]`).getByTestId('week-unavailable')).toHaveText('Not available for booking');
+  await expect(page.locator(`[data-testid="week-day"][data-date="${TODAY}"]`).getByTestId('week-off')).toHaveText('Not available for booking from 04/01/2027 08:00');
+  await expect(page.locator('[data-testid="week-day"][data-date="2027-01-05"]').getByTestId('week-unavailable')).toHaveText('Not available for booking');
 });

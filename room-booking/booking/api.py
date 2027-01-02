@@ -170,7 +170,7 @@ def create_app(settings=None):
         if host.lower() not in settings.allowed_hosts:
             return refuse(request, 403, 'HOST_FORBIDDEN', 'Unrecognised Host header')
         length = request.headers.get('content-length')
-        if length is not None and (not length.isdigit() or int(length) > settings.max_body_bytes):
+        if length is not None and (not length.isascii() or not length.isdigit() or int(length) > settings.max_body_bytes):
             return refuse(request, 413, 'BODY_TOO_LARGE', f'Request body exceeds {settings.max_body_bytes} bytes')
         if request.method in ('POST', 'PUT', 'PATCH') and 'chunked' in request.headers.get('transfer-encoding', '').lower():
             return refuse(request, 411, 'LENGTH_REQUIRED', 'Send a Content-Length; chunked bodies are not accepted')

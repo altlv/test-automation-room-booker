@@ -56,6 +56,21 @@ What went wrong in the tests or in CI, and what changed because of it. The dated
 | 2026-12-20 | WCAG 2.5.8 Target Size: the notification checkboxes in Settings were smaller than 24 px with too little space around them | axe, `a11y.spec.ts` | Checkboxes are 24 px |
 | 2026-12-20 | With `prefers-reduced-motion: reduce`, the floor view kept its 3D transform; VIEW-08 requires the flat layout. The earlier hand check missed it | floors › reduced motion and small screens get the flat layout | `static/styles.css`: reduced motion now gets the same flat rules as small screens |
 
+## 2027-01-02: a room goes off limits from a date and time, and a fifth review by three agents
+
+Branch `room-off-limits`, on top of `2dbfed7`. Windows 11, Python 3.14.7, Node 24.19, Playwright 1.66.1. What the reviewers found
+is in [VETTING.md](../VETTING.md); E-80 to E-87 are fixed.
+
+| Command | Before the review (`30fb61c`) | With the fixes |
+|---|---|---|
+| `pytest -n 4 --ignore=tests/test_process.py` | 1 167 passed in 106 s | 1 196 passed in 109 s |
+| `pytest tests/test_process.py` | 8 passed in 64 s | 8 passed in 71 s |
+| `npx playwright test --project=e2e --project=bdd` | 531 of 533 passed; the 2 that failed described the old rule and were updated | 538 passed (438 browser tests, 100 BDD scenarios) in 5.0 min. The run before it was interrupted when the computer went to sleep: 533 passed, and the 5 tests then running failed waiting for a page |
+| `npm run typecheck`, `npm run lint` | types clean; lint not recorded | clean |
+| Rules broken by hand, one at a time, in copies | 26 of 26 noticed (19 on the server, 7 on the pages) | 13 of 13 further ones noticed (9 on the server, 4 on the pages); unchanged copies passed |
+
+The tests for E-81, E-83, E-84, E-85 and E-86 were written first: 9 failed before the fix.
+
 ## 2027-01-01: the 24-hour rule removed, and a fourth review by three agents
 
 Branch `no-role-restriction`, on top of `546bed3`. Windows 11, Python 3.14.7, Node 24.19, Playwright 1.66.1. What the reviewers found

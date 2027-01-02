@@ -50,6 +50,28 @@ wrote the code. For risky changes a person still reads the change and decides.
 
 ## Records
 
+### 2027-01-02: a room goes off limits from a date and time, and the fifth review
+
+| # | Evidence |
+| --- | --- |
+| 1 | ROOM-05, ROOM-10 and ROOM-11 were changed first; the owner decided it on 2027-01-02 ([questions 18 to 20](REQUIREMENTS.md#9-open-questions)). What happens when no room is free is question 21 and still needs the owner, and so does how "best" is measured |
+| 2 | `test_room_off_limits.py`, `switched-off-rooms.spec.ts`, `room-availability.feature`: each name says the requirement |
+| 3 | 39 rules broken one at a time in copies, all noticed: 28 on the server, 11 on the pages ([RESULTS.md](e2e/RESULTS.md)) |
+| 4 | `switched-off-rooms.spec.ts` and `room-availability.spec.ts` ask the server after every save, and after not agreeing |
+| 5 | Who is told: 6 new events in `test_who_is_told.py`; what is logged: `test_room_off_limits.py`; who may do it did not change (`test_permissions.py`) |
+| 6 | Not done yet: CI has not run on this version |
+| 7 | `git revert` of one commit. `SCHEMA_VERSION` changed from 11 to 12, so the data needs a reset, both for this version and for going back |
+| 8 | Not done: a person's review. The reviewers did not check phone width, screen readers, other browsers or two admins at once. The fixes came after the review, and the reviewers have not seen them |
+| 9 | 8 defects, 5 of them in this change and 3 older, and 7 gaps in the tests: [EXPLORATORY.md](EXPLORATORY.md) E-80 to E-87, and the table below |
+
+**The three reviewers** saw row 45 of [FEEDBACK.md](FEEDBACK.md): which bookings move where, which are cancelled, in what order, and who is told.
+
+| Reviewer | Found | Outcome |
+| --- | --- | --- |
+| Requirements | 3 findings, 5 unclear points | All 3 confirmed and fixed (E-80, E-86). Two acceptance examples still described the old rule and are corrected. Left as they are: a room out of service is not in the day view although a meeting there still runs, and the messages mix two ways of writing a date |
+| Attacker | 6 findings, 4 unclear points; no way in and no leak | All 6 confirmed and fixed (E-80 to E-85), and one unclear point (E-86). A former assistant is not told, because they no longer act for the organizer; somebody already checked in counts as under way |
+| Test sceptic | 7 gaps, 2 titles that promise too much, 4 suspicions | All closed in `test_room_off_limits.py`, `test_who_is_told.py` and the page tests; the app was right in each |
+
 ### 2027-01-01: a request waits until its start, and the fourth review
 
 | # | Evidence |

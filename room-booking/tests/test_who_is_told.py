@@ -55,6 +55,10 @@ EVENTS = {
                                                          {(ADA, 'BOOKING_CHANGED'), (BO, 'BOOKING_CHANGED'), (FRAN, 'WAITLIST_CHANGED'), (BO, 'WAITLIST_CHANGED')}),
     'a room is switched off': (lambda w: w.held(), lambda w, _: ok(w.fran.patch('/rooms/R-BOREAL', json={'bookable': False})), {(ADA, 'BOOKING_CHANGED'), (BO, 'BOOKING_CHANGED')}),
     'a room is switched off while a request waits': (lambda w: w.big(), lambda w, _: ok(w.fran.patch('/rooms/R-EMBER', json={'bookable': False})), {(ADA, 'BOOKING_CANCELLED'), (BO, 'BOOKING_CANCELLED')}),
+    'a room gets shorter dates': (lambda w: w.held(), lambda w, _: ok(w.fran.patch('/rooms/R-BOREAL', params={'cancelOutside': 'true'}, json={'activeTo': MONDAY})), {(ADA, 'BOOKING_CHANGED'), (BO, 'BOOKING_CHANGED')}),
+    'a room is switched off for what an assistant booked': (lambda w: ok(w.cy.post('/bookings', json=booking(organizerId=ADA))), lambda w, _: ok(w.fran.patch('/rooms/R-BOREAL', json={'bookable': False})), {(ADA, 'BOOKING_CHANGED'), (CY, 'BOOKING_CHANGED')}),
+    'an assistant asked for a room that is switched off': (lambda w: ok(w.cy.post('/bookings', json=booking(organizerId=ADA, roomId='R-EMBER', attendeeCount=14))), lambda w, _: ok(w.fran.patch('/rooms/R-EMBER', json={'bookable': False})), {(ADA, 'BOOKING_CANCELLED'), (CY, 'BOOKING_CANCELLED')}),
+    'a room is switched off and no other is free': (lambda w: (ok(w.fran.post('/bookings', json=booking(roomId='R-EMBER', requestKey='E'))), w.held(roomId='R-CEDAR', attendeeCount=12)), lambda w, _: ok(w.fran.patch('/rooms/R-CEDAR', json={'bookable': False})), {(ADA, 'BOOKING_CANCELLED'), (BO, 'BOOKING_CANCELLED')}),
     'a waited-for slot is free': (lambda w: w.waiting(), lambda w, i: ok(w.ada.post(f'/bookings/{i}/cancel')), {(ADA, 'BOOKING_CANCELLED'), (BO, 'BOOKING_CANCELLED'), (FRAN, 'WAITLIST_OFFER')}),
     'somebody asks for help': (lambda w: None, lambda w, _: w.asked(), {(CY, 'SUPPORT_NEW'), (FRAN, 'SUPPORT_NEW')}),
     'the team answers': (lambda w: w.asked(), lambda w, i: ok(w.fran.post(f'/support/requests/{i}/messages', json={'message': 'Done'})), {(ADA, 'SUPPORT_REPLY')}),
@@ -70,7 +74,8 @@ EVENTS = {
     'somebody else ends the meeting': (lambda w: (w.held(date=MONDAY, start='09:00', end='11:00'), set_clock(w.client, '2027-01-04T09:20'))[0], lambda w, i: ok(w.bo.post(f'/bookings/{i}/end')), {(ADA, 'BOOKING_CHANGED')}),
 }
 # Not to be switched off besides MANDATORY: what the system does to a booking or a place in line (NOTIF-04).
-BY_THE_SYSTEM = {'the building closes', 'a room is switched off', 'a room is switched off while a request waits', 'a room is taken out of service while people wait', 'a waited-for slot is free'}
+BY_THE_SYSTEM = {'the building closes', 'a room is switched off', 'a room is switched off while a request waits', 'a room gets shorter dates',
+                 'a room is switched off for what an assistant booked', 'an assistant asked for a room that is switched off', 'a room is switched off and no other is free', 'a room is taken out of service while people wait', 'a waited-for slot is free'}
 
 
 @pytest.fixture

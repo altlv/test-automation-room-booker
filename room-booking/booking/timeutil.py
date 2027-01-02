@@ -9,7 +9,7 @@ def to_text(minutes):
 
 
 def parse_time(value, field):
-    if not isinstance(value, str) or len(value) != 5 or value[2] != ':' or not (value[:2] + value[3:]).isdigit():
+    if not isinstance(value, str) or len(value) != 5 or value[2] != ':' or not value.isascii() or not (value[:2] + value[3:]).isdigit():
         raise validation(f'{field} must be a time in HH:MM format', field)
     hours, minutes = int(value[:2]), int(value[3:])
     if hours > 24 or minutes > 59 or (hours == 24 and minutes):

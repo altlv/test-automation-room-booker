@@ -20,7 +20,7 @@ test('ROOM-11: an admin gives the date and time; bookings from then on move, and
   await page.getByTestId('room-off-date').fill('05/01/2027');
   await page.getByTestId('room-off-time').fill('12:00');
   await page.getByTestId('room-dialog-submit').click();
-  await expect(page.getByTestId('off-confirm')).toContainText('move to the best free room');
+  await expect(page.getByTestId('off-confirm')).toContainText('From 05/01/2027 12:00: confirmed bookings move to the best free room');
   expect((await ada.json('GET', `/bookings/${late.id}`)).body.roomId).toBe('R-CEDAR');              // nothing before the admin agrees
   await page.getByTestId('off-confirm-submit').click();
   await expect(page.getByTestId('toast')).toHaveText('Saved; 1 booking(s) moved, 0 cancelled');
@@ -39,6 +39,66 @@ test('ROOM-11: an admin gives the date and time; bookings from then on move, and
   await page.getByTestId('move-dialog-submit').click();
   await expect(moved).toContainText('Atlas');
   expect((await ada.json('GET', `/bookings/${late.id}`)).body).toMatchObject({ roomId: 'R-ATLAS', start: '14:00', end: '15:00', status: 'active' });
+});
+
+test('ROOM-11: changing a note in a room that is already off limits keeps the moment and moves nothing', async ({ page, signIn, as }) => {
+  const [ada, fran] = [await as('ada'), await as('fran')];
+  const held = await book(ada, 'held');
+  expect((await fran.json('PATCH', '/rooms/R-CEDAR', { bookable: false, offLimitsFrom: '2027-01-05T12:00' })).status).toBe(200);
+  await signIn('fran', '#/admin?section=rooms');
+  await page.locator('[data-testid="admin-room-row"][data-room-id="R-CEDAR"]').getByTestId('edit-room').click();
+  await expect(page.getByTestId('room-off-date')).toHaveValue('05/01/2027');
+  await expect(page.getByTestId('room-off-time')).toHaveValue('12:00');
+  await page.getByTestId('room-notes-field').fill('New chairs');
+  await page.getByTestId('room-dialog-submit').click();
+  await expect(page.getByTestId('toast')).toHaveText('Saved');
+  expect((await fran.json('GET', '/rooms/R-CEDAR')).body).toMatchObject({ notes: 'New chairs', offLimitsFrom: '2027-01-05T12:00' });
+  expect((await ada.json('GET', `/bookings/${held.id}`)).body.roomId).toBe('R-CEDAR');
+});
+
+test('ROOM-11: with only a time, the room is off limits from then today', async ({ page, signIn, as }) => {
+  await signIn('fran', '#/admin?section=rooms');
+  await page.locator('[data-testid="admin-room-row"][data-room-id="R-CEDAR"]').getByTestId('edit-room').click();
+  await page.getByTestId('room-bookable').uncheck();
+  await page.getByTestId('room-off-time').fill('15:00');
+  await page.getByTestId('room-dialog-submit').click();
+  await page.getByTestId('off-confirm-submit').click();
+  await expect(page.getByTestId('toast')).toHaveText('Saved');
+  expect((await (await as('fran')).json('GET', '/rooms/R-CEDAR')).body.offLimitsFrom).toBe('2027-01-04T15:00');
+});
+
+test('ROOM-11: leaving the date empty means now, also when another admin has set a later date meanwhile', async ({ page, signIn, as }) => {
+  const fran = await as('fran');
+  await signIn('fran', '#/admin?section=rooms');
+  await page.locator('[data-testid="admin-room-row"][data-room-id="R-CEDAR"]').getByTestId('edit-room').click();
+  await page.getByTestId('room-bookable').uncheck();
+  expect((await fran.json('PATCH', '/rooms/R-CEDAR', { bookable: false, offLimitsFrom: '2027-02-10T10:00' })).status).toBe(200);
+  await page.getByTestId('room-dialog-submit').click();
+  await expect(page.getByTestId('off-confirm')).toContainText('From now on');
+  await page.getByTestId('off-confirm-submit').click();
+  await expect(page.getByTestId('toast')).toHaveText('Saved');
+  expect((await fran.json('GET', '/rooms/R-CEDAR')).body.offLimitsFrom).toBe('2027-01-04T08:00');
+});
+
+test('ROOM-05: taking a room out of service asks first and says how many were moved and cancelled', async ({ page, signIn, as }) => {
+  const [ada, bo, fran] = [await as('ada'), await as('bo'), await as('fran')];
+  const small = await book(ada, 'small');
+  const large = await book(ada, 'large', { attendeeCount: 12, start: '14:00', end: '15:00' });
+  await book(bo, 'ember', { roomId: 'R-EMBER', start: '14:00', end: '15:00' });
+  await signIn('fran', '#/admin?section=rooms');
+  const cedar = page.locator('[data-testid="admin-room-row"][data-room-id="R-CEDAR"]');
+  await cedar.getByTestId('deactivate-room').click();
+  await expect(page.getByTestId('deactivate-confirm')).toContainText('move to the best free room');
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('deactivate-confirm')).toBeHidden();
+  expect((await fran.json('GET', '/rooms/R-CEDAR')).body.active).toBe(true);
+  await cedar.getByTestId('deactivate-room').click();
+  await page.getByTestId('deactivate-confirm-submit').click();
+  await expect(page.getByTestId('toast')).toHaveText('Room out of service; 1 booking(s) moved, 1 cancelled');
+  expect((await ada.json('GET', `/bookings/${small.id}`)).body).toMatchObject({ roomId: 'R-EMBER', status: 'active' });
+  await page.goto('about:blank');
+  await signIn('ada', '#/bookings?view=all');
+  await expect(page.locator(`[data-testid="booking-row"][data-booking-id="${large.id}"]`)).toContainText('Room off limits');
 });
 
 test('ROOM-11: not agreeing changes nothing', async ({ page, signIn, as }) => {
@@ -69,13 +129,24 @@ test('ROOM-11, CAL-01, CAL-03: the day, the week and Find a room say from when',
   await expect(page.locator('[data-testid="room-row"][data-room-id="R-CEDAR"]').getByTestId('room-off')).toHaveText(text);
 });
 
+test('BR-13: every action of a booking fits on a 1280 px wide page', async ({ page, signIn, as }) => {
+  const ada = await as('ada');
+  await book(ada, 'one', { title: 'Quarterly planning with the whole team' });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await signIn('ada', '#/bookings');
+  await expect(page.getByTestId('move-booking')).toBeVisible();
+  for (const id of ['move-booking', 'edit-booking', 'cancel-booking', 'booking-history', 'booking-ics', 'report-problem']) {
+    await expect(page.getByTestId(id)).toBeInViewport({ ratio: 1 });
+  }
+});
+
 test('BR-13: with no other room free, the dialog says so and leads to Find a room', async ({ page, signIn, as }) => {
   const [ada, bo] = [await as('ada'), await as('bo')];
   const held = await book(ada, 'held', { attendeeCount: 11 });
   await book(bo, 'ember', { roomId: 'R-EMBER' });
   await signIn('ada', '#/bookings');
   await page.getByTestId('move-booking').click();
-  await expect(page.getByTestId('move-dialog-intro')).toContainText('No other room in the building is free');
+  await expect(page.getByTestId('move-dialog-intro')).toContainText('No other room in the building that is large enough is free');
   await page.getByTestId('move-dialog-submit').click();
   await expect(page).toHaveURL(/#\/find/);
   expect((await ada.json('GET', `/bookings/${held.id}`)).body).toMatchObject({ roomId: 'R-CEDAR', status: 'active' });

@@ -65,7 +65,8 @@ test('ROOM-10: shorter dates name the bookings first; closing the question chang
   await save(page, 'room-dialog');
   await save(page, 'dates-confirm');
   await expect(adminRow(page, 'R-CEDAR').getByTestId('room-dates')).toHaveText('Can be booked until 06/01/2027');
-  expect(await statuses()).toEqual(['active', 'active']);          // the one outside moved to another room
+  await expect(page.getByTestId('toast')).toHaveText('Saved; 1 booking(s) moved, 0 cancelled');
+  expect((await ada.list({ mine: 'true', from: TUESDAY })).map((b) => [b.date, b.roomId, b.status])).toEqual([[TUESDAY, 'R-CEDAR', 'active'], ['2027-01-07', 'R-EMBER', 'active']]);
 });
 
 test('ROOM-11: switching off "Available for booking" stops new bookings, moves old ones, and can be filtered and undone', async ({ page, signIn, as }) => {

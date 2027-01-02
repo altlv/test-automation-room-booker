@@ -171,7 +171,7 @@ def system_cancel(connection, settings, actor, row, reason, note, also=()):
     updated = set_status(connection, settings, row, 'cancelled', cancelled_at=now, cancel_reason=reason, cancel_note=note)
     audit.record(connection, settings, actor, 'BOOKING_CANCELLED', 'booking', row['id'], before, snapshot(connection, updated))
     notify(connection, settings, [*recipients(connection, row), *also], 'BOOKING_CANCELLED', row['id'],
-           f"Cancelled: {row['title']}", f"{describe(row, room_name(connection, row['room_id']))} was cancelled ({reason}). {note}", mandatory=True)
+           f"Cancelled: {row['title']}", f"{describe(row, room_name(connection, row['room_id']))} was cancelled. {note}{'' if note.endswith('.') else '.'}" + by_whom(actor, row, 'Cancelled'), mandatory=True)
     slot_freed(connection, settings, row['room_id'], row['date'])
     return updated
 
@@ -179,19 +179,20 @@ def system_cancel(connection, settings, actor, row, reason, note, also=()):
 def empty_room(connection, settings, actor, room, rows, why):
     """ROOM-05, ROOM-10, ROOM-11: the room goes, so its bookings do too. Confirmed ones first, each to the best free room, or
     cancelled when there is none; then the requests nobody approved yet, which are cancelled and name the rooms still free.
-    `why(row)` gives (reason code, sentence)."""
+    `room` is as it was before, with the name and features people booked; `why(row)` gives (reason code, sentence)."""
     moved, cancelled = [], []
     for row in sorted(rows, key=lambda r: r['status'] == 'pending'):          # stable: by date and time within each group
         code, because = why(row)
         assistant = [r['assistant_id'] for r in connection.execute(
             'SELECT assistant_id FROM delegations WHERE principal_id = ? AND assistant_id = ?', (row['organizer_id'], row['created_by']))]
-        free = free_rooms(connection, settings, row)
+        free = free_rooms(connection, settings, row, room)
+        large = row['attendee_count'] > settings.approval_attendee_threshold                      # BR-18: needs approval anywhere
         # A confirmed booking stays confirmed, so it is not moved to a room where somebody would have to approve it.
         best = next((r for r in free if not r['requires_approval']), None) if row['status'] == 'active' else None
         if best is None:
-            names = ', '.join(f"{r['name']} ({r['capacity']} seats{', needs approval' if r['requires_approval'] else ''})" for r in free[:3])
+            names = ', '.join(f"{r['name']} ({r['capacity']} seats{', needs approval' if large or r['requires_approval'] else ''})" for r in free[:3])
             note = f'{because}. ' + (f'Free at that time: {names}. You can book one in Find a room.' if free else
-                                     'No other room in the building is free at that time. Find a room shows other times.')
+                                     'No other room in the building that is large enough is free at that time. Find a room shows other times.')
             system_cancel(connection, settings, actor, row, code, note, assistant)
             cancelled.append(row['id'])
             continue
@@ -201,6 +202,7 @@ def empty_room(connection, settings, actor, room, rows, why):
         audit.record(connection, settings, actor, 'BOOKING_UPDATED', 'booking', row['id'], before, snapshot(connection, load_row(connection, row['id'])))
         notify(connection, settings, [*recipients(connection, row), *assistant], 'BOOKING_CHANGED', row['id'], f"Moved to {best['name']}: {row['title']}",
                f"{describe(row, room['name'])} was moved to {best['name']}, same time. {because}. "
+               f"{'You have to check in there. ' if best['check_in_required'] and not room['check_in_required'] else ''}"
                'If that room does not suit you, the organizer can choose another one in My bookings.' + by_whom(actor, row, 'Changed'), mandatory=True)
         moved.append(row['id'])
     return {'movedBookings': moved, 'cancelledBookings': cancelled}

@@ -1,6 +1,6 @@
 // Facility admin: floors (ROOM-09), rooms (ROOM-01, ROOM-04..07), maintenance (ROOM-06), closures (CLOS), everyone's waitlist (BR-25), users and delegation (AUTH-06).
 import { find, MAX_LENGTH } from './match.js';
-import { $, allPages, api, applyConfig, buildingById, can, confirmDialog, countText, offLimitsText, roomDates, durationText, esc, formatDay, formatStamp, openForm, showError, state, statusBadge, t, timeOptions, toast } from './core.js';
+import { $, allPages, api, applyConfig, buildingById, can, confirmDialog, countText, offLimitsText, roomDates, toDisplayDate, durationText, esc, formatDay, formatStamp, openForm, showError, state, statusBadge, t, timeOptions, toast } from './core.js';
 
 const EQUIPMENT = ['projector', 'screen', 'whiteboard', 'video', 'phone'];
 const ACCESS = ['step-free', 'hearing-loop', 'adjustable-table'];
@@ -183,18 +183,22 @@ function roomForm(room, floorList) {
       options: Array.from({ length: longest / 15 }, (_, i) => String((i + 1) * 15)).map((m) => [m, durationText(Number(m))]) },
   ];
   const submit = async (values, agreed = {}) => {
-    const off = values.bookable || !values.offDate ? null : `${values.offDate}T${values.offTime || '00:00'}`;      // ROOM-11; empty: now
+    const offDate = values.offDate || (values.offTime && state.config.today);                    // only a time: today
+    const off = values.bookable || !offDate ? null : `${offDate}T${values.offTime || '00:00'}`;      // ROOM-11; empty: now
     const body = { name: values.name, floor: Number(values.floor), activeFrom: values.activeFrom || null, activeTo: values.activeTo || null, bookable: values.bookable, offLimitsFrom: off, capacity: values.capacity, sizeM2: values.sizeM2, notes: values.notes, equipment: values.equipment, accessibility: values.accessibility,
       policies: { requiresApproval: values.requiresApproval, checkInRequired: values.checkInRequired, bufferMinutes: values.bufferMinutes, maxDurationMinutes: Number(values.maxDurationMinutes) } };
     let done = t('saved');
     if (room) {
       const changes = changedOnly(body, room);
+      if (changes.bookable === false) changes.offLimitsFrom = off;      // null means now, whatever somebody else has set meanwhile
       if (!values.bookable && ('bookable' in changes || 'offLimitsFrom' in changes) && !agreed.off) {      // ROOM-11: bookings move, so ask first
-        return await confirmDialog(t('admin.offConfirm'), t('admin.proceed'), 'off-confirm') ? submit(values, { off: true }) : false;
+        const from = off ? t('admin.offFromMoment', { when: `${toDisplayDate(off.slice(0, 10))} ${off.slice(11)}` }) : t('admin.offFromNow');
+        return await confirmDialog(t('admin.offConfirm', { from }), t('admin.proceed'), 'off-confirm') ? submit(values, { off: true }) : false;
       }
-      const { off: _asked, ...query } = agreed;
+      const query = new URLSearchParams(agreed);
+      query.delete('off');
       try {
-        const { data } = Object.keys(changes).length ? await api('PATCH', `/rooms/${encodeURIComponent(room.id)}?${new URLSearchParams(query)}`, changes) : { data: null };
+        const { data } = Object.keys(changes).length ? await api('PATCH', `/rooms/${encodeURIComponent(room.id)}?${query}`, changes) : { data: null };
         if (data && data.movedBookings.length + data.cancelledBookings.length) done = t('admin.roomEmptied', { moved: data.movedBookings.length, n: data.cancelledBookings.length });
       } catch (error) {
         if (error.code === 'CAPACITY_BELOW_BOOKINGS' && await confirmDialog(error.message, t('admin.proceed'), 'capacity-confirm')) return submit(values, { ...agreed, confirm: true });

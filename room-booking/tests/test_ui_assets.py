@@ -23,8 +23,8 @@ def used_keys():
         keys |= set(re.findall(r"'(reports\.[\w]+)'", text))
     families = {'status': ['pending', 'active', 'checked_in', 'cancelled', 'released', 'rejected', 'waiting', 'offered', 'claimed', 'expired', 'left'],
                 'eq': EQUIPMENT, 'acc': ACCESSIBILITY, 'role': ROLES, 'notif': TYPES,
-                'reason': ['booked', 'past', 'closed-day', 'outside-opening-hours', 'closure', 'inactive'],
-                'reasonCode': ['NO_SHOW', 'ROOM_DEACTIVATED', 'CLOSURE', 'USER_DEACTIVATED', 'APPROVAL_REJECTED', 'MAINTENANCE'],
+                'reason': ['booked', 'past', 'closed-day', 'outside-opening-hours', 'closure', 'inactive', 'outside-dates', 'not-bookable', 'too-long', 'maintenance'],
+                'reasonCode': ['NO_SHOW', 'ROOM_DEACTIVATED', 'ROOM_DATES_CHANGED', 'HOURS_CHANGED', 'CLOSURE', 'USER_DEACTIVATED', 'APPROVAL_REJECTED', 'MAINTENANCE'],
                 'bookings': ['upcoming', 'past', 'all'], 'admin': ['rooms', 'closures', 'users'],
                 'auditCategory': CATEGORIES, 'action': CATEGORY,
                 'reports': ['utilization', 'no-shows', 'right-sizing']}

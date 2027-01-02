@@ -149,10 +149,10 @@ def slot_problem(connection, room, day, start, end, now_local, most):
     return None if found is None else 'maintenance' if found['conflictType'] == 'maintenance' else 'booked'
 
 
-def free_rooms(connection, settings, booking):
+def free_rooms(connection, settings, booking, old=None):
     """ROOM-11: the other rooms of the building that can take a booking as it is, best first: the fewest features of its room
-    missing, then the smallest."""
-    old = room_row(connection, booking['room_id'])
+    missing, then the smallest. `old`: its room as it was, when that has just been changed."""
+    old = old or room_row(connection, booking['room_id'])
     needed = set(json.loads(old['equipment']) + json.loads(old['accessibility']))
     day, now_local = date_type.fromisoformat(booking['date']), settings.clock.local(old['time_zone'])
     free = [r for r in connection.execute(ROOM_SQL + ' WHERE r.building_id = ? AND r.id <> ? AND r.capacity >= ?',
@@ -552,10 +552,10 @@ class RoomService:
                                 values['size_m2'], values['notes'], values['active_from'], values['active_to'], values['bookable'], values['off_from'], room_id))
             updated = room_row(connection, room_id)
             after = room_json(updated, self.settings)
-            gone = {b['id']: ('ROOM_DATES_CHANGED', f"{after['name']} can only be booked {dates_text(updated)}") for b in outside}
+            gone = {b['id']: ('ROOM_DATES_CHANGED', f"{row['name']} can only be booked {dates_text(updated)}") for b in outside}
             leaving = [b for b in self._upcoming(connection, updated) if b['id'] in gone or off_limits(updated, b['date'], b['end_min'])]
-            changed = empty_room(connection, self.settings, actor, updated, leaving,
-                                 lambda b: gone.get(b['id']) or ('ROOM_DEACTIVATED', f"{after['name']} is not available for booking from {off_text(updated)}"))
+            changed = empty_room(connection, self.settings, actor, row, leaving,
+                                 lambda b: gone.get(b['id']) or ('ROOM_DEACTIVATED', f"{row['name']} is not available for booking from {off_text(updated)}"))
             record(connection, self.settings, actor, 'ROOM_UPDATED', 'room', room_id, before, after | (changed if leaving else {}))
             if any(before[k] != after[k] for k in ('activeFrom', 'activeTo', 'bookable', 'offLimitsFrom')):
                 settle_waitlist(connection, self.settings, actor, updated)
