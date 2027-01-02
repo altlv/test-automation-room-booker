@@ -78,7 +78,7 @@ function row(b) {
   const booker = b.createdBy === state.user.id;
   const invited = (b.attendees || []).some((a) => a.id === state.user.id);
   if (can('write') && ['pending', 'active'].includes(b.status) && !b.started) {
-    if (mine && b.needsNewRoom) actions.push(`<button type="button" class="primary" data-move="${esc(b.id)}" data-testid="move-booking">${esc(t('move.title'))}</button>`);
+    if (mine) actions.push(`<button type="button" data-move="${esc(b.id)}" data-testid="move-booking">${esc(t('move.title'))}</button>`);
     if (mine) actions.push(`<button type="button" data-edit="${esc(b.id)}" data-testid="edit-booking">${esc(t('change'))}</button>`);
     if (mine || booker) actions.push(`<button type="button" class="danger" data-cancel="${esc(b.id)}" data-testid="cancel-booking">${esc(t('cancel'))}</button>`);
   }
@@ -99,7 +99,7 @@ function row(b) {
     <td data-label="${esc(t('booking.title'))}">${esc(b.title ?? t('private'))}${b.private ? ` <span class="badge">${esc(t('private'))}</span>` : ''}</td>
     <td data-label="${esc(t('booking.organizer'))}">${esc(b.organizerAlias)}<br><span class="muted" data-testid="booked-by">${esc(t('booking.bookedBy', { name: b.createdByName }))}</span></td>
     <td data-label="${esc(t('booking.people'))}">${b.attendeeCount}</td>
-    <td data-label="${esc(t('status'))}">${statusBadge(b.status)}${b.needsNewRoom ? ` <span class="badge busy" data-testid="needs-new-room">${esc(t('move.needed'))}</span>` : ''}${b.cancelReason && b.cancelReason !== 'USER_CANCELLED' ? `<br><span class="muted">${esc(t(`reasonCode.${b.cancelReason}`))}</span>` : ''}</td>
+    <td data-label="${esc(t('status'))}">${statusBadge(b.status)}${b.cancelReason && b.cancelReason !== 'USER_CANCELLED' ? `<br><span class="muted">${esc(t(`reasonCode.${b.cancelReason}`))}</span>` : ''}</td>
     <td class="actions-cell">${actions.join(' ')}</td></tr>`;
 }
 

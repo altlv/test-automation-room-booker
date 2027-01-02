@@ -35,12 +35,12 @@ def test_br18_moving_an_approved_series_needs_new_approval(ada, fran):
     assert {(start, s) for _, start, s in mine(ada)} == {('13:00', 'pending')}
 
 
-def test_room11_a_series_in_a_room_switched_off_keeps_its_time(ada, fran):
+def test_room11_rec03_a_series_moved_to_another_room_can_still_change_its_time(ada, fran):
     made = ok(ada.post('/series', json=SERIES | {'roomId': 'R-CEDAR'}))
     ok(fran.patch('/rooms/R-CEDAR', json={'bookable': False}))
-    answer = ada.patch(f"/series/{made['series']['id']}", json={'start': '13:00', 'end': '14:00'})
-    assert (answer.status_code, 'not available for booking' in answer.text) == (409, True), answer.text
-    assert {(start, s) for _, start, s in mine(ada)} == {('10:00', 'active')}
+    ok(ada.patch(f"/series/{made['series']['id']}", json={'start': '13:00', 'end': '14:00'}))
+    held = ok(ada.get('/bookings', params={'mine': 'true'}))['bookings']
+    assert {(b['roomId'], b['start'], b['status']) for b in held} == {('R-EMBER', '13:00', 'active')}
 
 
 def offered(client, ada, bo):

@@ -48,7 +48,7 @@ The one question most features share. `slot_problem` in `booking/rooms.py` answe
 | --- | --- | --- |
 | `inactive` | The room is out of service | ROOM-05 |
 | `outside-dates` | Before the room's first day or after its last | ROOM-10 |
-| `not-bookable` | The room is switched off for new bookings | ROOM-11 |
+| `not-bookable` | The room is off limits: switched off, at once or from a date and time | ROOM-11 |
 | `closed-day` | The building is closed on that weekday | BR-08 |
 | `outside-opening-hours` | Before opening or after closing | BR-07 |
 | `closure` | A holiday or partial closure | CLOS-02 |
@@ -71,12 +71,12 @@ booking, series, search, "Find a time", day view, join the waitlist, get an offe
 | What goes | Refused when | Bookings | Waitlist | Comes back when undone |
 | --- | --- | --- | --- | --- |
 | Floor (ROOM-09) | a room is on it, in service or not | – | – | the floor |
-| Room out of service (ROOM-05) | – | future ones cancelled, people told | entries closed, people told | the room; not its bookings or entries |
-| Room's dates shortened (ROOM-10) | bookings fall outside, until the admin confirms | those outside cancelled, people told | entries outside closed, people told | the dates; not the bookings or entries |
+| Room out of service (ROOM-05) | – | confirmed ones moved to the best free room, or cancelled when there is none; then open requests cancelled; people told | entries closed, people told | the room; not its bookings or entries |
+| Room's dates shortened (ROOM-10) | bookings fall outside, until the admin confirms | those outside moved or cancelled in the same way, people told | entries outside closed, people told | the dates; not the bookings or entries |
 | Opening hours shortened (CONF-02) | bookings fall outside, until the admin confirms | those outside cancelled, people told | no offers for that time | not the bookings |
 | A booking rule tightened (CONF-01) | the daily limit would be below the longest booking | all stay | places kept | the rule |
 | A permission taken away (AUTH-08) | – | what the person already did stays | – | give it again |
-| Room switched off (ROOM-11) | – | none cancelled; future ones are marked, people told with rooms to choose from | places kept, open offers withdrawn, people told | new bookings and offers |
+| Room off limits from a date and time (ROOM-11) | – | those past it moved or cancelled in the same way, people told | places kept, open offers withdrawn, people told | new bookings and offers; not what was moved or cancelled |
 | Closure added (CLOS-03) | bookings fall in it, until the admin confirms | those in it cancelled, people told | no offers for that time | not the bookings |
 | Maintenance added (ROOM-06) | – | listed; the admin keeps or cancels them | no offers for that time | the time |
 | Person deactivated (AUTH-06, AUTH-07) | it is yourself | future ones they organize cancelled; taken off other people's future meetings, organizers told | their entries closed, the next in line gets the offer | the account; not its bookings, entries, invitations, API keys, calendar link or delegations |

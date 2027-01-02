@@ -476,7 +476,7 @@ def create_app(settings=None):
 
     @api.patch('/rooms/{room_id}', tags=['rooms'])
     def update_room(room_id: str, actor: Actor = Depends(current), confirm: bool = False, cancelOutside: bool = False,
-                    body: dict[str, Any] = Body(..., examples=[{'capacity': 6, 'activeFrom': '2027-02-01', 'activeTo': None, 'bookable': True,
+                    body: dict[str, Any] = Body(..., examples=[{'capacity': 6, 'activeFrom': '2027-02-01', 'activeTo': None, 'bookable': False, 'offLimitsFrom': '2027-03-01T12:00',
                                                                 'policies': {'bufferMinutes': 10}}])):
         return rooms.update_room(actor, room_id, body, confirm, cancelOutside)
 

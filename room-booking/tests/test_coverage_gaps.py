@@ -202,14 +202,14 @@ def test_room06_changing_a_room_keeps_its_own_maximum_duration(fran):
     assert (changed['capacity'], changed['policies']['maxDurationMinutes']) == (4, 120)
 
 
-def test_room05_deactivation_cancels_only_future_bookings_and_repeating_it_changes_nothing(client, ada, fran):
+def test_room05_deactivation_moves_only_future_bookings_and_repeating_it_changes_nothing(client, ada, fran):
     started = ada.post('/bookings', json=booking(roomId='R-CEDAR', date=MONDAY)).json()
     future = ada.post('/bookings', json=booking(roomId='R-CEDAR', requestKey='K2')).json()
     set_clock(client, '2027-01-04T10:05')
     result = fran.post('/rooms/R-CEDAR/deactivate').json()
-    assert result['cancelledBookings'] == [future['id']]
-    assert ada.get(f"/bookings/{started['id']}").json()['status'] == 'active'
-    assert fran.post('/rooms/R-CEDAR/deactivate').json()['cancelledBookings'] == []
+    assert (result['movedBookings'], result['cancelledBookings']) == ([future['id']], [])
+    assert ada.get(f"/bookings/{started['id']}").json()['roomId'] == 'R-CEDAR'
+    assert fran.post('/rooms/R-CEDAR/deactivate').json()['movedBookings'] == []
 
 
 # ---------- users, sessions, tokens (AUTH, CAL-05) ----------

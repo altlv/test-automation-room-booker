@@ -46,7 +46,7 @@ test('ROOM-10: an admin sets the dates; search, day view and week view say when 
   await expect(page.locator('[data-testid="week-day"][data-date="2027-01-06"]').getByTestId('week-unavailable')).toHaveCount(0);
 });
 
-test('ROOM-10: shorter dates name the bookings first; closing the question changes nothing, confirming cancels them', async ({ page, signIn, as }) => {
+test('ROOM-10: shorter dates name the bookings first; closing the question changes nothing, confirming moves them', async ({ page, signIn, as }) => {
   const [fran, ada] = [await as('fran'), await as('ada')];
   const inside = await book(ada, TUESDAY, 'in');
   const outside = await book(ada, THURSDAY, 'out');
@@ -55,7 +55,7 @@ test('ROOM-10: shorter dates name the bookings first; closing the question chang
   await adminRow(page, 'R-CEDAR').getByTestId('edit-room').click();
   await page.getByTestId('room-active-to').fill('06/01/2027');
   await save(page, 'room-dialog');
-  await expect(page.getByTestId('dates-confirm-intro')).toHaveText('1 booking(s) fall outside these dates and would be cancelled: Thu 7 Jan 10:00–11:00. The organizers are told.');
+  await expect(page.getByTestId('dates-confirm-intro')).toHaveText('1 booking(s) fall outside these dates: Thu 7 Jan 10:00–11:00. Confirmed ones move to the best free room; the others are cancelled. Everybody is told.');
   await page.getByTestId('dates-confirm-close').click();
   expect(await statuses()).toEqual(['active', 'active']);
   expect((await room(fran, 'R-CEDAR')).activeTo).toBeNull();
@@ -65,10 +65,10 @@ test('ROOM-10: shorter dates name the bookings first; closing the question chang
   await save(page, 'room-dialog');
   await save(page, 'dates-confirm');
   await expect(adminRow(page, 'R-CEDAR').getByTestId('room-dates')).toHaveText('Can be booked until 06/01/2027');
-  expect(await statuses()).toEqual(['active', 'cancelled']);
+  expect(await statuses()).toEqual(['active', 'active']);          // the one outside moved to another room
 });
 
-test('ROOM-11: switching off "Available for booking" stops new bookings, keeps old ones, and can be filtered and undone', async ({ page, signIn, as }) => {
+test('ROOM-11: switching off "Available for booking" stops new bookings, moves old ones, and can be filtered and undone', async ({ page, signIn, as }) => {
   const [fran, ada] = [await as('fran'), await as('ada')];
   const held = await book(ada, TUESDAY, 'held');
   await signIn('fran', '#/admin?section=rooms');
@@ -76,9 +76,10 @@ test('ROOM-11: switching off "Available for booking" stops new bookings, keeps o
   await expect(page.getByTestId('room-bookable')).toBeChecked();
   await page.getByTestId('room-bookable').uncheck();
   await save(page, 'room-dialog');
-  await expect(adminRow(page, 'R-CEDAR').getByTestId('room-not-bookable')).toHaveText('Not available for booking');
+  await save(page, 'off-confirm');
+  await expect(adminRow(page, 'R-CEDAR').getByTestId('room-not-bookable')).toHaveText('Not available for booking from 04/01/2027 08:00');
   expect(await room(fran, 'R-CEDAR')).toMatchObject({ bookable: false, active: true });
-  expect((await ada.json('GET', `/bookings/${held.id}`)).body.status).toBe('active');
+  expect((await ada.json('GET', `/bookings/${held.id}`)).body).toMatchObject({ status: 'active', roomId: 'R-EMBER' });
 
   await page.getByTestId('admin-room-filter-bookable').selectOption('no');
   await expect(page.getByTestId('admin-room-row')).toHaveCount(1);
@@ -87,7 +88,7 @@ test('ROOM-11: switching off "Available for booking" stops new bookings, keeps o
   await page.goto(`#/schedule?building=B-HQ&date=${TUESDAY}`);
   const day = page.locator('[data-testid="schedule-row"][data-room-id="R-CEDAR"]');
   await expect(day.getByTestId('schedule-unavailable')).toHaveText('Not available for booking');
-  await expect(day.getByTestId('schedule-block')).toHaveCount(1);                             // Ada's booking still shows
+  await expect(day.getByTestId('schedule-block')).toHaveCount(0);                             // Ada's booking moved
   await expect(day.getByTestId('schedule-free')).toHaveCount(0);
 
   await page.goto('#/admin?section=rooms');

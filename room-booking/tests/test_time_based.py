@@ -148,7 +148,7 @@ def test_notif04_preferences_except_mandatory(client, ada, bo, fran):
     created = ada.post('/bookings', json=booking(attendees=['U-BO'])).json()
     assert outbox(client, recipient='bo', type='BOOKING_CREATED') == []
     bo.put('/me/notification-preferences', json={'BOOKING_CANCELLED': False})
-    fran.post('/rooms/R-BOREAL/deactivate')          # system cancellation: delivered anyway
+    fran.post('/buildings/B-HQ/closures?confirm=true', json={'name': 'Move', 'date': TUESDAY})          # system cancellation: delivered anyway
     assert len(outbox(client, recipient='bo', type='BOOKING_CANCELLED')) == 1
     assert created
 

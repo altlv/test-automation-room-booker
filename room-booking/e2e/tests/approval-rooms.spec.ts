@@ -52,14 +52,14 @@ test('ROOM-11, BR-26: a room switched off is not offered on Find a room, the flo
   await (await as('bo')).book({ roomId: 'R-CEDAR', start: '10:00', end: '11:00' });
   expect((await (await as('fran')).json('PATCH', '/rooms/R-CEDAR', { bookable: false })).status).toBe(200);
   await signIn('ada', '#/find');
-  for (const [start, end] of [['10:00', '11:00'], ['14:00', '15:00']] as const) {          // Bo's hour, and a free one
+  for (const [start, end] of [['10:00', '11:00'], ['14:00', '15:00']] as const) {          // Bo's hour until his booking moved to Ember, and a free one
     await page.getByTestId('search-start').selectOption(start);
     await page.getByTestId('search-end').selectOption(end);
     await page.getByTestId('search-submit').click();
     await expect(page.getByTestId('search-start')).toHaveValue(start);
     await expect(foundRow(page, 'R-CEDAR').getByTestId('room-status')).toHaveText('Not available for booking');
     await expect(foundRow(page, 'R-CEDAR').getByRole('button')).toHaveCount(0);              // neither Book nor Join waitlist
-    await expect(foundRow(page, 'R-EMBER').getByTestId('book-room')).toBeVisible();          // the others are not affected
+    await expect(foundRow(page, 'R-BOREAL').getByTestId('book-room')).toBeVisible();          // the others are not affected
   }
   await page.goto(`#/floors?buildingId=B-HQ&date=${TODAY}&start=14:00&end=15:00`);
   await expect(tile(page, 'R-EMBER')).toHaveAttribute('data-status', 'free');

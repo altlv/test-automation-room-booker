@@ -32,6 +32,13 @@ def parse_date(value, field='date'):
     return day
 
 
+def parse_moment(value, field):
+    """A date and time without a zone, YYYY-MM-DDTHH:MM: office time of the building it is about."""
+    if not isinstance(value, str) or len(value) != 16 or value[10] != 'T':
+        raise validation(f'{field} must be a date and time in YYYY-MM-DDTHH:MM format', field)
+    return f'{parse_date(value[:10], field)}T{to_text(parse_time(value[11:], field))}'
+
+
 def local_dt(day, minutes):
     if isinstance(day, str):
         day = Date.fromisoformat(day)

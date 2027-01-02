@@ -19,11 +19,11 @@ def load_base(connection, settings):
     connection.executemany('INSERT INTO floors VALUES (:buildingId, :id, :name, 1)', seed['floors'])
     for r in seed['rooms']:
         p = r.get('policies', {})
-        connection.execute('INSERT INTO rooms VALUES (?,?,?,?,?,?,?,?,?,?,?,1,?,?,?,?,?)',
+        connection.execute('INSERT INTO rooms VALUES (?,?,?,?,?,?,?,?,?,?,?,1,?,?,?,?,1,NULL)',
                            (r['id'], r['buildingId'], r['name'], r['floor'], r['capacity'], json.dumps(r['equipment']), json.dumps(r['accessibility']),
                             p.get('maxDurationMinutes'), int(p.get('requiresApproval', False)),
                             p.get('bufferMinutes', 0), int(p.get('checkInRequired', True)),
-                            r.get('sizeM2'), r.get('notes', ''), r.get('activeFrom'), r.get('activeTo'), int(r.get('bookable', True))))
+                            r.get('sizeM2'), r.get('notes', ''), r.get('activeFrom'), r.get('activeTo')))
     for u in seed['users']:
         connection.execute('INSERT INTO users (id, username, display_name, role, password_hash, created_at) VALUES (?,?,?,?,?,?)',
                            (u['id'], u['username'], u['displayName'], u['role'], u['passwordHash'], now))

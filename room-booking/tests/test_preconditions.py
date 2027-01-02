@@ -28,6 +28,7 @@ BLOCKED = {
     'outside-dates: not open yet': (patch_room(activeFrom=WEDNESDAY), SLOT, 'ROOM_OUTSIDE_DATES'),
     'outside-dates: no longer open': (patch_room(activeTo=MONDAY), SLOT, 'ROOM_OUTSIDE_DATES'),
     'not-bookable': (patch_room(bookable=False), SLOT, 'ROOM_NOT_BOOKABLE'),
+    'not-bookable: from a moment on': (patch_room(bookable=False, offLimitsFrom=f'{TUESDAY}T10:00'), SLOT, 'ROOM_NOT_BOOKABLE'),
     'closed-day': (lambda fran: None, SLOT | {'date': SATURDAY}, 'WEEKEND_NOT_BOOKABLE'),
     'outside-opening-hours': (lambda fran: None, SLOT | {'start': '06:00', 'end': '07:00'}, 'OUTSIDE_OPENING_HOURS'),
     'closure': (lambda fran: ok(fran.post('/buildings/B-HQ/closures', params={'confirm': 'true'}, json={'name': 'Fire drill', **SLOT})), SLOT, 'BUILDING_CLOSED'),
@@ -68,16 +69,10 @@ def test_br01_facility_admins_are_held_to_it_too(fran, reason, block, slot, code
 
 @grid
 def test_br13_a_booking_cannot_be_moved_there(ada, fran, reason, block, slot, code):
-    elsewhere = SLOT | {'date': WEDNESDAY if code != 'ROOM_OUTSIDE_DATES' else slot['date']}
-    if reason == 'inactive' or code == 'ROOM_OUTSIDE_DATES':
-        elsewhere = {'date': MONDAY, 'start': '14:00', 'end': '15:00'}
+    elsewhere = {'roomId': 'R-ATLAS', 'date': WEDNESDAY, 'start': '10:00', 'end': '11:00'}
     held = ok(ada.post('/bookings', json=booking(**elsewhere)))
     block(fran)
-    status = ok(ada.get(f"/bookings/{held['id']}"))['status']
-    if status == 'cancelled':          # closing the room for good, or for that date, cancelled it: nothing left to move
-        assert reason in ('inactive', 'outside-dates')
-        return
-    assert_error(ada.patch(f"/bookings/{held['id']}", json=slot), 409 if code == 'BOOKING_CONFLICT' else 422, code)
+    assert_error(ada.patch(f"/bookings/{held['id']}", json=slot | {'roomId': ROOM}), 409 if code == 'BOOKING_CONFLICT' else 422, code)
     now = ok(ada.get(f"/bookings/{held['id']}"))
     assert {k: now[k] for k in elsewhere} == elsewhere
 
@@ -135,7 +130,7 @@ def test_br26_the_waitlist_never_offers_a_slot_that_cannot_be_booked(client, ada
     ok(ada.post('/waitlist', json=slot | {'roomId': ROOM}))
     block(fran)
     [held] = mine(bo)
-    if held['status'] != 'cancelled':          # the switch keeps bookings; free the slot by hand
+    if held['status'] != 'cancelled':          # moved, or kept beside a maintenance block
         ok(bo.post(f"/bookings/{held['id']}/cancel"))
     assert outbox(client, recipient='U-ADA', type='WAITLIST_OFFER') == []
     [entry] = ok(ada.get('/me/waitlist'))['entries']

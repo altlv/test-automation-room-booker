@@ -94,6 +94,10 @@ export function roomDates(room) {
   const key = room.activeFrom ? (room.activeTo ? 'room.fromTo' : 'room.from') : room.activeTo ? 'room.to' : '';
   return key && t(key, { from: toDisplayDate(room.activeFrom), to: toDisplayDate(room.activeTo) });
 }
+/** ROOM-11: from when a room cannot be booked, e.g. "Not available for booking from 05/01/2027 12:00"; '' when it can. */
+export function offLimitsText(room) {
+  return room.offLimitsFrom ? t('room.offFrom', { when: `${toDisplayDate(room.offLimitsFrom.slice(0, 10))} ${room.offLimitsFrom.slice(11)}` }) : '';
+}
 /** DD/MM/YYYY → ISO, or null when it is not a real calendar date in that shape. */
 export function parseDisplayDate(text) {
   const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(String(text ?? '').trim());

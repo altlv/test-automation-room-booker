@@ -11,7 +11,7 @@ from .notifications import notify
 from .paging import DEFAULT_LIMIT, MAX_LIMIT, _decode
 from .matching import find
 from .model import holders
-from .rooms import BLOCKING, closure_on, clash, dates_text, free_rooms, longest, opening, room_closed, room_row
+from .rooms import BLOCKING, closure_on, clash, dates_text, free_rooms, longest, off_limits, off_text, opening, room_row, within_dates
 from .timeutil import ceil_slot, iso_utc, local_dt, parse_date, parse_time, to_text
 
 TITLE_MAX = 80
@@ -97,7 +97,7 @@ def by_whom(actor, row, verb):
 
 
 def booking_json(connection, row, actor, settings):
-    room = connection.execute('SELECT r.name, r.building_id, r.check_in_required, r.bookable, b.time_zone FROM rooms r '
+    room = connection.execute('SELECT r.name, r.building_id, r.check_in_required, b.time_zone FROM rooms r '
                               'JOIN buildings b ON b.id = r.building_id WHERE r.id = ?', (row['room_id'],)).fetchone()
     organizer = connection.execute('SELECT display_name, anonymized FROM users WHERE id = ?', (row['organizer_id'],)).fetchone()
     booker = connection.execute('SELECT display_name FROM users WHERE id = ?', (row['created_by'],)).fetchone()
@@ -117,7 +117,6 @@ def booking_json(connection, row, actor, settings):
     now = settings.clock.local(room['time_zone'])
     data['checkInOpensAt'] = (start - timedelta(minutes=10)).strftime('%H:%M')
     data['started'] = start <= now
-    data['needsNewRoom'] = not room['bookable'] and row['status'] in ('pending', 'active') and start > now   # ROOM-11
     data['over'] = local_dt(row['date'], row['end_min']) <= now                                   # CAL-04
     data['checkInOpen'] = bool(room['check_in_required']) and row['status'] == 'active' and \
         start - timedelta(minutes=10) <= now <= start + timedelta(minutes=15)
@@ -150,21 +149,6 @@ def snapshot(connection, row):
             'cancelReason': row['cancel_reason'], 'cancelNote': row['cancel_note']}
 
 
-def tell_about_switch(connection, settings, actor, room, rows):
-    """ROOM-11: whoever can move these bookings hears that their room was switched off, with rooms to choose from, or on again."""
-    for row in rows:
-        people = [row['organizer_id']] + [r['assistant_id'] for r in connection.execute(
-            'SELECT assistant_id FROM delegations WHERE principal_id = ? AND assistant_id = ?', (row['organizer_id'], row['created_by']))]
-        what = describe(row, room['name'])
-        if room['bookable']:
-            subject, body = f"Room available again: {row['title']}", f"{what}: the room can be used again. You do not need another one."
-        else:
-            free = ', '.join(f"{r['name']} ({r['capacity']} seats)" for r in free_rooms(connection, settings, row))
-            subject = f"Choose another room: {row['title']}"
-            body = f"{what}: the room is no longer available. " + (f'Free at that time: {free}.' if free else 'No other room in the building is free at that time.')
-        notify(connection, settings, people, 'BOOKING_CHANGED', row['id'], subject, body + by_whom(actor, row, 'Changed'), mandatory=True)
-
-
 def set_status(connection, settings, row, status, **columns):
     if status not in TRANSITIONS[row['status']]:
         raise transition(row['status'], status)
@@ -180,16 +164,46 @@ def slot_freed(connection, settings, room_id, day):
     offer_free_slots(connection, settings, room_id, day)
 
 
-def system_cancel(connection, settings, actor, row, reason, note):
+def system_cancel(connection, settings, actor, row, reason, note, also=()):
     """Cancellation by the system or an admin action (ROOM-05, CLOS-03, AUTH-06), with a fixed reason (BR-21)."""
     before = snapshot(connection, row)
     now = iso_utc(settings.clock.now())
     updated = set_status(connection, settings, row, 'cancelled', cancelled_at=now, cancel_reason=reason, cancel_note=note)
     audit.record(connection, settings, actor, 'BOOKING_CANCELLED', 'booking', row['id'], before, snapshot(connection, updated))
-    notify(connection, settings, recipients(connection, row), 'BOOKING_CANCELLED', row['id'],
+    notify(connection, settings, [*recipients(connection, row), *also], 'BOOKING_CANCELLED', row['id'],
            f"Cancelled: {row['title']}", f"{describe(row, room_name(connection, row['room_id']))} was cancelled ({reason}). {note}", mandatory=True)
     slot_freed(connection, settings, row['room_id'], row['date'])
     return updated
+
+
+def empty_room(connection, settings, actor, room, rows, why):
+    """ROOM-05, ROOM-10, ROOM-11: the room goes, so its bookings do too. Confirmed ones first, each to the best free room, or
+    cancelled when there is none; then the requests nobody approved yet, which are cancelled and name the rooms still free.
+    `why(row)` gives (reason code, sentence)."""
+    moved, cancelled = [], []
+    for row in sorted(rows, key=lambda r: r['status'] == 'pending'):          # stable: by date and time within each group
+        code, because = why(row)
+        assistant = [r['assistant_id'] for r in connection.execute(
+            'SELECT assistant_id FROM delegations WHERE principal_id = ? AND assistant_id = ?', (row['organizer_id'], row['created_by']))]
+        free = free_rooms(connection, settings, row)
+        # A confirmed booking stays confirmed, so it is not moved to a room where somebody would have to approve it.
+        best = next((r for r in free if not r['requires_approval']), None) if row['status'] == 'active' else None
+        if best is None:
+            names = ', '.join(f"{r['name']} ({r['capacity']} seats{', needs approval' if r['requires_approval'] else ''})" for r in free[:3])
+            note = f'{because}. ' + (f'Free at that time: {names}. You can book one in Find a room.' if free else
+                                     'No other room in the building is free at that time. Find a room shows other times.')
+            system_cancel(connection, settings, actor, row, code, note, assistant)
+            cancelled.append(row['id'])
+            continue
+        before = snapshot(connection, row)
+        connection.execute('UPDATE bookings SET room_id = ?, version = version + 1, updated_at = ? WHERE id = ?',
+                           (best['id'], iso_utc(settings.clock.now()), row['id']))
+        audit.record(connection, settings, actor, 'BOOKING_UPDATED', 'booking', row['id'], before, snapshot(connection, load_row(connection, row['id'])))
+        notify(connection, settings, [*recipients(connection, row), *assistant], 'BOOKING_CHANGED', row['id'], f"Moved to {best['name']}: {row['title']}",
+               f"{describe(row, room['name'])} was moved to {best['name']}, same time. {because}. "
+               'If that room does not suit you, the organizer can choose another one in My bookings.' + by_whom(actor, row, 'Changed'), mandatory=True)
+        moved.append(row['id'])
+    return {'movedBookings': moved, 'cancelledBookings': cancelled}
 
 
 class BookingService:
@@ -222,13 +236,11 @@ class BookingService:
                             [{'field': 'attendees', 'index': value.index(user_id)}])
         return sorted(cleaned)
 
-    def _check(self, connection, actor, room, organizer, day_text, start_text, end_text, count, attendees, ignore_id=None, new_slot=True):
+    def _check(self, connection, actor, room, organizer, day_text, start_text, end_text, count, attendees, ignore_id=None):
         """Every slot rule. Returns (date, start, end, needs_approval)."""
         s = self.settings
         if not room['active']:
             raise rule('ROOM_INACTIVE', f"{room['name']} is out of service")
-        if new_slot and not room['bookable']:                                                     # ROOM-11
-            raise rule('ROOM_NOT_BOOKABLE', f"{room['name']} is not available for booking at the moment")
         if type(count) is not int or count < 1:
             raise validation('attendeeCount must be a whole number of at least 1', 'attendeeCount')
         if count > room['capacity']:                                                              # BR-04
@@ -244,8 +256,10 @@ class BookingService:
         max_duration = longest(room, s)
         if end - start > max_duration:
             raise rule('DURATION_TOO_LONG', f"Bookings in {room['name']} may last at most {max_duration // 60}h{max_duration % 60:02d}".replace('h00', ' hours'))
-        if room_closed(room, day) == 'outside-dates':                                             # ROOM-10
+        if not within_dates(room, day):                                             # ROOM-10
             raise rule('ROOM_OUTSIDE_DATES', f"{room['name']} can only be booked {dates_text(room)}", [{'activeFrom': room['active_from'], 'activeTo': room['active_to']}])
+        if off_limits(room, day, end):                                                            # ROOM-11
+            raise rule('ROOM_NOT_BOOKABLE', f"{room['name']} is not available for booking from {off_text(room)}")
         hours = opening(room, day)
         if hours is None:                                                                         # BR-08
             if day.weekday() >= 5:
@@ -386,8 +400,7 @@ class BookingService:
         merged = {'date': row['date'], 'start': to_text(row['start_min']), 'end': to_text(row['end_min']), 'attendeeCount': row['attendee_count']}
         merged.update({k: changes[k] for k in ('date', 'start', 'end', 'attendeeCount') if k in changes})
         day, start, end, needs_approval = self._check(connection, actor, room, organizer, merged['date'], merged['start'], merged['end'],
-                                                      merged['attendeeCount'], attendees, ignore_id=booking_id,
-                                                      new_slot=any(k in changes and changes[k] != before[k] for k in ('roomId', 'date', 'start', 'end')))
+                                                      merged['attendeeCount'], attendees, ignore_id=booking_id)
         moved = (room['id'], day, start, end) != (row['room_id'], row['date'], row['start_min'], row['end_min'])
         status = row['status']
         limit = self.settings.approval_attendee_threshold
@@ -455,11 +468,11 @@ class BookingService:
         return booking_json(connection, updated, actor, self.settings)
 
     def other_rooms(self, actor, booking_id):
-        """ROOM-11: rooms this booking could move to at the same time."""
+        """BR-13: up to 3 rooms this booking could move to at the same time."""
         with self.store.read() as connection:
             row = self._editable(connection, actor, booking_id, None, 'change')
             return {'rooms': [{'roomId': r['id'], 'roomName': r['name'], 'capacity': r['capacity'], 'requiresApproval': bool(r['requires_approval'])}
-                              for r in free_rooms(connection, self.settings, row)]}
+                              for r in free_rooms(connection, self.settings, row)[:3]]}
 
     # ---------- approval (BR-18) ----------
     def decide(self, actor, booking_id, approve, reason=None, if_match=None):

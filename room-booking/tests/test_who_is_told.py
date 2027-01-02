@@ -52,8 +52,9 @@ EVENTS = {
     'a booking is about to start': (lambda w: w.held(date=MONDAY), lambda w, _: (set_clock(w.client, '2027-01-04T09:45'), run_job(w.client, 'send-reminders')), {(ADA, 'BOOKING_REMINDER')}),
     'the building closes': (lambda w: w.held(), lambda w, _: ok(w.fran.post('/buildings/B-HQ/closures', params={'confirm': 'true'}, json={'name': 'Move', 'date': TUESDAY})), {(ADA, 'BOOKING_CANCELLED'), (BO, 'BOOKING_CANCELLED')}),
     'a room is taken out of service while people wait': (lambda w: w.waiting(), lambda w, _: ok(w.fran.post('/rooms/R-BOREAL/deactivate')),
-                                                         {(ADA, 'BOOKING_CANCELLED'), (BO, 'BOOKING_CANCELLED'), (FRAN, 'WAITLIST_CHANGED'), (BO, 'WAITLIST_CHANGED')}),
-    'a room is switched off': (lambda w: w.held(), lambda w, _: ok(w.fran.patch('/rooms/R-BOREAL', json={'bookable': False})), {(ADA, 'BOOKING_CHANGED')}),
+                                                         {(ADA, 'BOOKING_CHANGED'), (BO, 'BOOKING_CHANGED'), (FRAN, 'WAITLIST_CHANGED'), (BO, 'WAITLIST_CHANGED')}),
+    'a room is switched off': (lambda w: w.held(), lambda w, _: ok(w.fran.patch('/rooms/R-BOREAL', json={'bookable': False})), {(ADA, 'BOOKING_CHANGED'), (BO, 'BOOKING_CHANGED')}),
+    'a room is switched off while a request waits': (lambda w: w.big(), lambda w, _: ok(w.fran.patch('/rooms/R-EMBER', json={'bookable': False})), {(ADA, 'BOOKING_CANCELLED'), (BO, 'BOOKING_CANCELLED')}),
     'a waited-for slot is free': (lambda w: w.waiting(), lambda w, i: ok(w.ada.post(f'/bookings/{i}/cancel')), {(ADA, 'BOOKING_CANCELLED'), (BO, 'BOOKING_CANCELLED'), (FRAN, 'WAITLIST_OFFER')}),
     'somebody asks for help': (lambda w: None, lambda w, _: w.asked(), {(CY, 'SUPPORT_NEW'), (FRAN, 'SUPPORT_NEW')}),
     'the team answers': (lambda w: w.asked(), lambda w, i: ok(w.fran.post(f'/support/requests/{i}/messages', json={'message': 'Done'})), {(ADA, 'SUPPORT_REPLY')}),
@@ -69,7 +70,7 @@ EVENTS = {
     'somebody else ends the meeting': (lambda w: (w.held(date=MONDAY, start='09:00', end='11:00'), set_clock(w.client, '2027-01-04T09:20'))[0], lambda w, i: ok(w.bo.post(f'/bookings/{i}/end')), {(ADA, 'BOOKING_CHANGED')}),
 }
 # Not to be switched off besides MANDATORY: what the system does to a booking or a place in line (NOTIF-04).
-BY_THE_SYSTEM = {'the building closes', 'a room is switched off', 'a room is taken out of service while people wait', 'a waited-for slot is free'}
+BY_THE_SYSTEM = {'the building closes', 'a room is switched off', 'a room is switched off while a request waits', 'a room is taken out of service while people wait', 'a waited-for slot is free'}
 
 
 @pytest.fixture

@@ -79,13 +79,14 @@ SCHEMAS = {
     'Floor': obj({'buildingId': STR, 'buildingName': STR, 'id': INT, 'name': STR, 'active': BOOL, 'roomCount': INT}),
     'Room': obj({'id': STR, 'buildingId': STR, 'buildingName': STR, 'timeZone': STR, 'name': STR, 'floor': INT, 'floorName': STR,
                  'capacity': INT, 'sizeM2': null(INT), 'notes': STR, 'equipment': arr(STR), 'accessibility': arr(STR), 'policies': ref('RoomPolicies'),
-                 'active': BOOL, 'activeFrom': null(DATE), 'activeTo': null(DATE), 'bookable': BOOL},
+                 'active': BOOL, 'activeFrom': null(DATE), 'activeTo': null(DATE), 'bookable': BOOL,
+                 'offLimitsFrom': null({'type': 'string', 'pattern': r'^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$'})},
                 # Only on GET /rooms with a date and time: whether the room is free then, and why not (ROOM-03).
                 {'available': BOOL, 'unavailableReason': null({'enum': list(REASONS)})}),
     # A booking. The four detail fields come together or not at all: a private booking seen by someone who is not
     # its organizer, delegate, attendee, admin or auditor has none of them (BK-09).
     'Booking': obj({'id': STR, 'roomId': STR, 'roomName': STR, 'buildingId': STR, 'timeZone': STR, 'private': BOOL,
-                    'organizerId': STR, 'organizerAlias': STR, 'createdBy': STR, 'requestedBy': STR, 'createdByName': STR, 'started': BOOL, 'over': BOOL, 'needsNewRoom': BOOL, 'attendeeCount': INT, 'date': DATE,
+                    'organizerId': STR, 'organizerAlias': STR, 'createdBy': STR, 'requestedBy': STR, 'createdByName': STR, 'started': BOOL, 'over': BOOL, 'attendeeCount': INT, 'date': DATE,
                     'start': TIME, 'end': TIME, 'status': BOOKING_STATUS, 'version': INT, 'seriesId': null(STR),
                     'checkInRequired': BOOL, 'cancelReason': null(STR), 'createdAt': STAMP, 'updatedAt': STAMP,
                     'cancelledAt': null(STAMP), 'checkedInAt': null(STAMP), 'releasedAt': null(STAMP),
@@ -125,12 +126,13 @@ SCHEMAS = {
 }
 SCHEMAS['SupportRequest'] = extend('SupportRequestSummary', {'messages': arr(obj(
     {'id': STR, 'authorId': STR, 'authorName': null(STR), 'fromAdmin': BOOL, 'body': STR, 'createdAt': STAMP}))})
+SCHEMAS['RoomUpdate'] = extend('Room', {'movedBookings': arr(STR), 'cancelledBookings': arr(STR)})
 SCHEMAS['UserUpdate'] = extend('User', {'cancelledBookings': arr(STR)})
 
 RULE_VALUES = obj({name: INT for name in RULES})
 CONFIGURATION = obj({'rules': RULE_VALUES, 'defaults': RULE_VALUES,
                      'limits': obj({name: obj({'min': INT, 'max': INT, 'step': INT}) for name in RULES})})
-ROOM_CHANGE = obj({'room': ref('Room'), 'cancelledBookings': arr(STR)})
+ROOM_CHANGE = obj({'room': ref('Room'), 'movedBookings': arr(STR), 'cancelledBookings': arr(STR)})
 SESSION = {'user': ref('User'), 'csrfToken': STR}
 REPORT_ROW = {'roomId': STR, 'roomName': STR}
 NOSHOW = obj({'id': STR, 'name': STR, 'checkedIn': INT, 'released': INT, 'noShowPercent': null(NUM)})
@@ -193,7 +195,7 @@ RESPONSES = {
     ('get', '/api/v1/settings'): {200: CONFIGURATION},
     ('patch', '/api/v1/settings'): {200: CONFIGURATION},
     ('get', '/api/v1/rooms/{room_id}'): {200: ref('Room')},
-    ('patch', '/api/v1/rooms/{room_id}'): {200: ref('Room')},
+    ('patch', '/api/v1/rooms/{room_id}'): {200: ref('RoomUpdate')},
     ('post', '/api/v1/rooms/{room_id}/deactivate'): {200: ROOM_CHANGE},
     ('post', '/api/v1/rooms/{room_id}/activate'): {200: ROOM_CHANGE},
     ('get', '/api/v1/rooms/{room_id}/schedule'): {200: ref('RoomDay')},

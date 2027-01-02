@@ -126,19 +126,18 @@ def test_room04_lowering_capacity_warns_about_bookings(fran, ada):
     assert fran.patch('/rooms/R-BOREAL?confirm=true', json={'capacity': 6}).json()['capacity'] == 6
 
 
-def test_room05_deactivating_cancels_future_bookings(client, fran, ada, bo):
+def test_room05_deactivating_moves_future_bookings_and_hides_the_room(client, fran, ada, bo):
     a = ada.post('/bookings', json=booking(roomId='R-CEDAR')).json()
     b = bo.post('/bookings', json=booking(roomId='R-CEDAR', requestKey='K2', date='2027-01-06')).json()
     result = fran.post('/rooms/R-CEDAR/deactivate').json()
-    assert sorted(result['cancelledBookings']) == sorted([a['id'], b['id']])
-    assert fran.get(f"/bookings/{a['id']}").json()['cancelReason'] == 'ROOM_DEACTIVATED'
-    assert len(client.get('/api/v1/test/outbox', params={'type': 'BOOKING_CANCELLED'}).json()['notifications']) == 2
+    assert (result['movedBookings'], result['cancelledBookings']) == ([a['id'], b['id']], [])
+    assert len(client.get('/api/v1/test/outbox', params={'type': 'BOOKING_CHANGED'}).json()['notifications']) == 2
     assert 'R-CEDAR' not in ids(ada)
     assert 'R-CEDAR' in ids(fran, includeInactive='true')
     assert_error(ada.get('/rooms', params={'includeInactive': 'true'}), 403, 'FORBIDDEN')
     assert_error(ada.post('/bookings', json=booking(roomId='R-CEDAR', requestKey='K3')), 422, 'ROOM_INACTIVE')
     fran.post('/rooms/R-CEDAR/activate')
-    assert fran.get(f"/bookings/{a['id']}").json()['status'] == 'cancelled'
+    assert fran.get(f"/bookings/{a['id']}").json()['roomId'] == 'R-EMBER'          # what moved does not come back
     assert 'R-CEDAR' in ids(ada)
 
 

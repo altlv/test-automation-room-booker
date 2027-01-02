@@ -70,19 +70,19 @@ def test_room10_a_room_can_be_created_with_dates_and_switched_off(ada, fran):
     assert (seen['activeFrom'], seen['activeTo'], seen['bookable']) == (TUESDAY, WEDNESDAY, False)
 
 
-def test_room10_shorter_dates_first_name_the_bookings_they_would_cancel(client, ada, bo, fran):
+def test_room10_shorter_dates_first_name_the_bookings_they_would_move(client, ada, bo, fran):
     inside, outside = book(ada, date=TUESDAY), book(bo, date=THURSDAY, requestKey='K2')
     refused = assert_error(fran.patch(ROOM, json={'activeTo': WEDNESDAY}), 409, 'BOOKINGS_OUTSIDE_DATES')
     assert refused['details'] == [{'bookingId': outside['id'], 'date': THURSDAY, 'start': '10:00', 'end': '11:00'}]
     assert ok(fran.get(ROOM))['activeTo'] is None and status(fran, outside) == 'active'          # nothing happened yet
 
     ok(fran.patch(ROOM, params={'cancelOutside': 'true'}, json={'activeTo': WEDNESDAY}))
-    assert (status(fran, inside), status(fran, outside)) == ('active', 'cancelled')
-    assert ok(fran.get(f"/bookings/{outside['id']}"))['cancelReason'] == 'ROOM_DATES_CHANGED'
-    [told] = outbox(client, type='BOOKING_CANCELLED')
+    now = [ok(fran.get(f"/bookings/{b['id']}")) for b in (inside, outside)]
+    assert [(b['roomId'], b['date'], b['status']) for b in now] == [('R-BOREAL', TUESDAY, 'active'), ('R-CEDAR', THURSDAY, 'active')]
+    [told] = outbox(client, type='BOOKING_CHANGED')
     assert told['recipientId'] == 'U-BO' and 'Boreal can only be booked to 06/01/2027' in told['body']
     [entry] = [e for e in ok(fran.get('/audit', params={'entity': 'room'}))['entries'] if e['action'] == 'ROOM_UPDATED']
-    assert (entry['before']['activeTo'], entry['after']['activeTo'], entry['after']['cancelledBookings']) == (None, WEDNESDAY, [outside['id']])
+    assert (entry['before']['activeTo'], entry['after']['activeTo'], entry['after']['movedBookings'], entry['after']['cancelledBookings']) == (None, WEDNESDAY, [outside['id']], [])
 
 
 def test_room10_confirming_fewer_seats_does_not_also_cancel_bookings_outside_the_dates(ada, fran):
@@ -106,15 +106,12 @@ def test_room10_reports_count_no_open_hours_outside_the_dates(fran):
 
 
 # ---------- ROOM-11: available for booking ----------
-def test_room11_switched_off_keeps_the_bookings_but_takes_no_new_ones(ada, bo, fran):
-    held = book(ada)
+def test_room11_switched_off_takes_no_bookings_until_it_is_on_again(ada, bo, fran):
+    held = book(ada, roomId='R-ATLAS')
     ok(fran.patch(ROOM, json={'bookable': False}))
-    assert status(ada, held) == 'active'
     assert assert_error(bo.post('/bookings', json=booking(date=WEDNESDAY, requestKey='K2')), 422, 'ROOM_NOT_BOOKABLE')['message'] \
-        == 'Boreal is not available for booking at the moment'
-    assert ok(ada.patch(f"/bookings/{held['id']}", json={'title': 'Renamed', 'attendeeCount': 5}))['title'] == 'Renamed'
-    assert_error(ada.patch(f"/bookings/{held['id']}", json={'end': '12:00'}), 422, 'ROOM_NOT_BOOKABLE')
-    assert ok(ada.post(f"/bookings/{held['id']}/cancel"))['status'] == 'cancelled'
+        == 'Boreal is not available for booking from 04/01/2027 08:00'
+    assert_error(ada.patch(f"/bookings/{held['id']}", json={'roomId': 'R-BOREAL'}), 422, 'ROOM_NOT_BOOKABLE')
     ok(fran.patch(ROOM, json={'bookable': True}))
     assert book(bo, date=WEDNESDAY, requestKey='K3')['status'] == 'active'
 

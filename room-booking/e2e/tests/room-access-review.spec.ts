@@ -103,8 +103,8 @@ test('REC-02: a refused series names each date and the reason', async ({ page, s
   await change(await as('fran'), '/rooms/R-CEDAR', { bookable: false });
   await save(page, 'book-dialog');
   const said = page.getByTestId('book-dialog-error');
-  await expect(said).toContainText('Tue 5 Jan (Cedar is not available for booking at the moment)');
-  await expect(said).toContainText('Tue 12 Jan (Cedar is not available for booking at the moment)');
+  await expect(said).toContainText('Tue 5 Jan (Cedar is not available for booking from 04/01/2027 08:00)');
+  await expect(said).toContainText('Tue 12 Jan (Cedar is not available for booking from 04/01/2027 08:00)');
   expect(await (await as('ada')).list({ mine: 'true' })).toEqual([]);
 });
 

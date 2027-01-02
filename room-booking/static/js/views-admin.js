@@ -1,6 +1,6 @@
 // Facility admin: floors (ROOM-09), rooms (ROOM-01, ROOM-04..07), maintenance (ROOM-06), closures (CLOS), everyone's waitlist (BR-25), users and delegation (AUTH-06).
 import { find, MAX_LENGTH } from './match.js';
-import { $, allPages, api, applyConfig, buildingById, can, confirmDialog, countText, roomDates, durationText, esc, formatDay, formatStamp, openForm, showError, state, statusBadge, t, timeOptions, toast } from './core.js';
+import { $, allPages, api, applyConfig, buildingById, can, confirmDialog, countText, offLimitsText, roomDates, durationText, esc, formatDay, formatStamp, openForm, showError, state, statusBadge, t, timeOptions, toast } from './core.js';
 
 const EQUIPMENT = ['projector', 'screen', 'whiteboard', 'video', 'phone'];
 const ACCESS = ['step-free', 'hearing-loop', 'adjustable-table'];
@@ -123,7 +123,7 @@ async function rooms() {
       <td data-label="${esc(t('building'))}">${esc(r.buildingName)}, ${esc(t('floor'))} ${r.floor} (${esc(r.floorName)})</td>
       <td data-label="${esc(t('seats'))}">${r.capacity}${r.sizeM2 ? ` <span class="muted">· ${r.sizeM2} m²</span>` : ''}</td>
       <td data-label="${esc(t('admin.policies'))}" class="muted">${esc(policyText(r.policies))}</td>
-      <td data-label="${esc(t('status'))}">${activeBadge(r.active, t('inactive'))}${r.bookable ? '' : ` <span class="badge busy" data-testid="room-not-bookable">${esc(t('reason.not-bookable'))}</span>`}
+      <td data-label="${esc(t('status'))}">${activeBadge(r.active, t('inactive'))}${r.bookable ? '' : ` <span class="badge busy" data-testid="room-not-bookable">${esc(offLimitsText(r))}</span>`}
         ${roomDates(r) ? `<br><span class="muted" data-testid="room-dates">${esc(roomDates(r))}</span>` : ''}</td>
       <td class="actions-cell"><button type="button" data-edit="${esc(r.id)}" data-testid="edit-room">${esc(t('change'))}</button>
         <button type="button" data-maint="${esc(r.id)}" data-testid="add-maintenance">${esc(t('admin.maintenance'))}</button>
@@ -134,7 +134,7 @@ async function rooms() {
       if (maint) maintenanceForm(maint);
       if (off && await confirmDialog(t('admin.deactivateConfirm'), t('admin.deactivate'), 'deactivate-confirm')) {
         const { data } = await api('POST', `/rooms/${encodeURIComponent(off)}/deactivate`);
-        toast(t('admin.deactivated', { n: data.cancelledBookings.length }));
+        toast(t('admin.deactivated', { moved: data.movedBookings.length, n: data.cancelledBookings.length }));
         await rooms();
       }
       if (on) { await api('POST', `/rooms/${encodeURIComponent(on)}/activate`); await rooms(); }
@@ -170,6 +170,8 @@ function roomForm(room, floorList) {
     { name: 'sizeM2', label: t('admin.size'), type: 'number', value: room ? room.sizeM2 : '', min: 1, max: 5000, testid: 'room-size' },
     { name: 'notes', label: t('admin.notes'), type: 'textarea', value: room ? room.notes : '', max: 500, testid: 'room-notes-field' },
     { name: 'bookable', label: t('admin.bookable'), type: 'checkbox', value: room ? room.bookable : true, testid: 'room-bookable', help: t('admin.bookableHelp') },
+    { name: 'offDate', labelKey: 'admin.offDate', type: 'date', value: room?.offLimitsFrom ? room.offLimitsFrom.slice(0, 10) : '', testid: 'room-off-date' },
+    { name: 'offTime', label: t('admin.offTime'), type: 'time', value: room?.offLimitsFrom ? room.offLimitsFrom.slice(11) : '', testid: 'room-off-time', help: t('admin.offHelp') },
     { name: 'activeFrom', labelKey: 'admin.activeFrom', type: 'date', value: room ? room.activeFrom : '', testid: 'room-active-from' },
     { name: 'activeTo', labelKey: 'admin.activeTo', type: 'date', value: room ? room.activeTo : '', testid: 'room-active-to', help: t('admin.activeHelp') },
     { name: 'equipment', label: t('equipment'), type: 'multiselect', value: room ? room.equipment : [], options: EQUIPMENT.map((e) => [e, t(`eq.${e}`)]), testid: 'room-equipment' },
@@ -181,11 +183,20 @@ function roomForm(room, floorList) {
       options: Array.from({ length: longest / 15 }, (_, i) => String((i + 1) * 15)).map((m) => [m, durationText(Number(m))]) },
   ];
   const submit = async (values, agreed = {}) => {
-    const body = { name: values.name, floor: Number(values.floor), activeFrom: values.activeFrom || null, activeTo: values.activeTo || null, bookable: values.bookable, capacity: values.capacity, sizeM2: values.sizeM2, notes: values.notes, equipment: values.equipment, accessibility: values.accessibility,
+    const off = values.bookable || !values.offDate ? null : `${values.offDate}T${values.offTime || '00:00'}`;      // ROOM-11; empty: now
+    const body = { name: values.name, floor: Number(values.floor), activeFrom: values.activeFrom || null, activeTo: values.activeTo || null, bookable: values.bookable, offLimitsFrom: off, capacity: values.capacity, sizeM2: values.sizeM2, notes: values.notes, equipment: values.equipment, accessibility: values.accessibility,
       policies: { requiresApproval: values.requiresApproval, checkInRequired: values.checkInRequired, bufferMinutes: values.bufferMinutes, maxDurationMinutes: Number(values.maxDurationMinutes) } };
+    let done = t('saved');
     if (room) {
       const changes = changedOnly(body, room);
-      try { if (Object.keys(changes).length) await api('PATCH', `/rooms/${encodeURIComponent(room.id)}?${new URLSearchParams(agreed)}`, changes); } catch (error) {
+      if (!values.bookable && ('bookable' in changes || 'offLimitsFrom' in changes) && !agreed.off) {      // ROOM-11: bookings move, so ask first
+        return await confirmDialog(t('admin.offConfirm'), t('admin.proceed'), 'off-confirm') ? submit(values, { off: true }) : false;
+      }
+      const { off: _asked, ...query } = agreed;
+      try {
+        const { data } = Object.keys(changes).length ? await api('PATCH', `/rooms/${encodeURIComponent(room.id)}?${new URLSearchParams(query)}`, changes) : { data: null };
+        if (data && data.movedBookings.length + data.cancelledBookings.length) done = t('admin.roomEmptied', { moved: data.movedBookings.length, n: data.cancelledBookings.length });
+      } catch (error) {
         if (error.code === 'CAPACITY_BELOW_BOOKINGS' && await confirmDialog(error.message, t('admin.proceed'), 'capacity-confirm')) return submit(values, { ...agreed, confirm: true });
         if (error.code === 'BOOKINGS_OUTSIDE_DATES') {      // ROOM-10: which bookings, before anything is cancelled
           const list = error.details.map((b) => `${formatDay(b.date)} ${b.start}–${b.end}`).join(', ');
@@ -196,11 +207,19 @@ function roomForm(room, floorList) {
     } else {
       await api('POST', '/rooms', { ...body, id: values.id, buildingId: values.buildingId });
     }
-    toast(t('saved'));
+    toast(done);
     rooms();
     return false;
   };
   const form = openForm({ title: room ? t('admin.editRoom', { name: room.name }) : t('admin.newRoom'), testid: 'room-dialog', submitLabel: t('save'), fields, onSubmit: (v) => submit(v) });
+  // When it goes off limits matters only while the room is not available for booking.
+  const showOff = () => {
+    for (const name of ['offDate', 'offTime']) {
+      for (const el of [form.querySelector(`label[for="f-${name}"]`), form.elements[name], form.querySelector(`#f-${name}-help`)]) if (el) el.hidden = form.elements.bookable.checked;
+    }
+  };
+  form.elements.bookable.addEventListener('change', showOff);
+  showOff();
   // A new room: the floors to choose from are those of the chosen building.
   form.elements.buildingId?.addEventListener('change', (event) => {
     form.elements.floor.innerHTML = floorsOf(event.target.value).map(([v, label]) => `<option value="${esc(v)}">${esc(label)}</option>`).join('');

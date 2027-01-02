@@ -2889,7 +2889,8 @@
                   {
                     "capacity": 6,
                     "activeFrom": "2027-02-01",
-                    "bookable": true,
+                    "bookable": false,
+                    "offLimitsFrom": "2027-03-01T12:00",
                     "policies": {
                       "bufferMinutes": 10
                     }
@@ -2906,7 +2907,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Room"
+                  "$ref": "#/components/schemas/RoomUpdate"
                 }
               }
             }
@@ -2953,6 +2954,12 @@
                     "room": {
                       "$ref": "#/components/schemas/Room"
                     },
+                    "movedBookings": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
                     "cancelledBookings": {
                       "type": "array",
                       "items": {
@@ -2962,6 +2969,7 @@
                   },
                   "required": [
                     "cancelledBookings",
+                    "movedBookings",
                     "room"
                   ],
                   "additionalProperties": false
@@ -3011,6 +3019,12 @@
                     "room": {
                       "$ref": "#/components/schemas/Room"
                     },
+                    "movedBookings": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
                     "cancelledBookings": {
                       "type": "array",
                       "items": {
@@ -3020,6 +3034,7 @@
                   },
                   "required": [
                     "cancelledBookings",
+                    "movedBookings",
                     "room"
                   ],
                   "additionalProperties": false
@@ -7748,6 +7763,17 @@
           "bookable": {
             "type": "boolean"
           },
+          "offLimitsFrom": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "available": {
             "type": "boolean"
           },
@@ -7788,6 +7814,7 @@
           "id",
           "name",
           "notes",
+          "offLimitsFrom",
           "policies",
           "sizeM2",
           "timeZone"
@@ -7834,9 +7861,6 @@
             "type": "boolean"
           },
           "over": {
-            "type": "boolean"
-          },
-          "needsNewRoom": {
             "type": "boolean"
           },
           "attendeeCount": {
@@ -8023,7 +8047,6 @@
           "decidedBy",
           "end",
           "id",
-          "needsNewRoom",
           "organizerAlias",
           "organizerId",
           "over",
@@ -9109,6 +9132,161 @@
           "topic",
           "updatedAt",
           "version"
+        ],
+        "additionalProperties": false
+      },
+      "RoomUpdate": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "buildingId": {
+            "type": "string"
+          },
+          "buildingName": {
+            "type": "string"
+          },
+          "timeZone": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "floor": {
+            "type": "integer"
+          },
+          "floorName": {
+            "type": "string"
+          },
+          "capacity": {
+            "type": "integer"
+          },
+          "sizeM2": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "notes": {
+            "type": "string"
+          },
+          "equipment": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "accessibility": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "policies": {
+            "$ref": "#/components/schemas/RoomPolicies"
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "activeFrom": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "activeTo": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "bookable": {
+            "type": "boolean"
+          },
+          "offLimitsFrom": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "available": {
+            "type": "boolean"
+          },
+          "unavailableReason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "inactive",
+                  "outside-dates",
+                  "not-bookable",
+                  "closed-day",
+                  "outside-opening-hours",
+                  "closure",
+                  "past",
+                  "too-long",
+                  "maintenance",
+                  "booked"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "movedBookings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "cancelledBookings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "accessibility",
+          "active",
+          "activeFrom",
+          "activeTo",
+          "bookable",
+          "buildingId",
+          "buildingName",
+          "cancelledBookings",
+          "capacity",
+          "equipment",
+          "floor",
+          "floorName",
+          "id",
+          "movedBookings",
+          "name",
+          "notes",
+          "offLimitsFrom",
+          "policies",
+          "sizeM2",
+          "timeZone"
         ],
         "additionalProperties": false
       },

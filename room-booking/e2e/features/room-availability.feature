@@ -19,17 +19,27 @@ Feature: When a room can be booked
       | 2027-01-06 | booked             |
       | 2027-01-07 | ROOM_OUTSIDE_DATES |
 
-  Scenario: People with a booking in a room that is switched off choose another one
+  Scenario: A confirmed booking moves to the best free room when its room goes off limits
     Given Ada has booked "Cedar" today from 10:00 to 11:00
-    When Fran switches off booking for "Cedar"
-    Then Ada is asked to choose another room, such as "Ember"
-    When Ada moves the booking to "Ember"
+    When Fran puts "Cedar" off limits today from 10:30
     Then Ada still has "Ember" today
+    And Ada is told that her booking was moved to "Ember"
+    When Ada moves the booking to "Boreal"
+    Then Ada still has "Boreal" today
 
-  Scenario: Switching a room off cancels nothing
-    Given Cy has booked "Cedar" today from 10:00 to 11:00
+  Scenario: A booking that ends before the room goes off limits stays
+    Given Ada has booked "Cedar" today from 10:00 to 11:00
+    When Fran puts "Cedar" off limits today from 11:00
+    Then Ada still has "Cedar" today
+
+  Scenario: A request that nobody approved yet is cancelled, and the message names what is free
+    Given Fran lets "Cedar" be booked only with approval
+    And Ada has booked "Cedar" today from 10:00 to 11:00
+    When Fran puts "Cedar" off limits today from 10:00
+    Then Ada's request is cancelled and she is told that "Ember" is free
+
+  Scenario: Nobody can book a room that is switched off
     When Fran switches off booking for "Cedar"
-    Then Cy still has "Cedar" today
     When Ada tries to book "Cedar" on 2027-01-05
     Then the answer is "ROOM_NOT_BOOKABLE"
 

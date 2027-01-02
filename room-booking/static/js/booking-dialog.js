@@ -136,7 +136,7 @@ export async function openEditDialog(bookingId, onDone, notice = '') {
   });
 }
 
-/** ROOM-11: the room was switched off, so choose one of those free at the same time. */
+/** BR-13: another room for the same time, such as after a booking was moved because its room went off limits (ROOM-11). */
 export async function openMoveDialog(booking, onDone) {
   const { data: { rooms } } = await api('GET', `/bookings/${encodeURIComponent(booking.id)}/other-rooms`);
   const when = `${formatDay(booking.date)} ${booking.start}–${booking.end}`;

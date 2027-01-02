@@ -10,7 +10,7 @@ from .config import BASE
 from .errors import AppError
 
 MARKER = 'room-booking-disposable-fixture-v1'
-SCHEMA_VERSION = '11'
+SCHEMA_VERSION = '12'
 
 SCHEMA = '''
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -25,7 +25,8 @@ CREATE TABLE IF NOT EXISTS rooms (
   capacity INTEGER NOT NULL CHECK (capacity > 0), equipment TEXT NOT NULL, accessibility TEXT NOT NULL,
   max_duration_min INTEGER, requires_approval INTEGER NOT NULL DEFAULT 0,
   buffer_min INTEGER NOT NULL DEFAULT 0, check_in_required INTEGER NOT NULL DEFAULT 1, active INTEGER NOT NULL DEFAULT 1,
-  size_m2 INTEGER, notes TEXT NOT NULL DEFAULT '', active_from TEXT, active_to TEXT, bookable INTEGER NOT NULL DEFAULT 1,
+  size_m2 INTEGER, notes TEXT NOT NULL DEFAULT '', active_from TEXT, active_to TEXT, bookable INTEGER NOT NULL DEFAULT 1, off_from TEXT,
+  CHECK ((off_from IS NULL) = (bookable = 1)),
   FOREIGN KEY (building_id, floor) REFERENCES floors(building_id, id));
 CREATE TABLE IF NOT EXISTS users (
   id TEXT PRIMARY KEY, username TEXT NOT NULL UNIQUE, display_name TEXT NOT NULL,

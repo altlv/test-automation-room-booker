@@ -44,11 +44,11 @@ def test_room06_maintenance_cancels_only_overlapping_bookings_of_that_room_and_d
 
 
 def test_room05_a_booking_that_starts_this_minute_is_no_longer_a_future_booking(client, ada, fran):
-    """ROOM-05: on deactivation "its future bookings are cancelled"; a meeting starting now has begun (BR-09, BR-12)."""
+    """ROOM-05: on deactivation "its future bookings" go; a meeting starting now has begun (BR-09, BR-12)."""
     now_starting = book(ada, 'now', date=MONDAY, start='10:00', end='11:00')
     later = book(ada, 'later', date=MONDAY, start='11:00', end='12:00')
     set_clock(client, '2027-01-04T10:00')
-    assert fran.post(f'/rooms/{BOREAL}/deactivate').json()['cancelledBookings'] == [later['id']]
+    assert fran.post(f'/rooms/{BOREAL}/deactivate').json()['movedBookings'] == [later['id']]
     assert status_of(fran, now_starting) == 'active'
 
 
@@ -154,7 +154,7 @@ def test_notif01_messages_from_the_system_name_the_room_too(client, ada, fran):
     planned = book(ada, 'planned', start='12:00', end='13:00')
     set_clock(client, '2027-01-04T09:15')
     assert run_job(client, 'release-no-shows') == [ghost['id']]
-    assert fran.post(f'/rooms/{BOREAL}/deactivate').json()['cancelledBookings'] == [planned['id']]
+    assert fran.post('/buildings/B-HQ/closures?confirm=true', json={'name': 'Move', 'date': TUESDAY}).json()['cancelledBookings'] == [planned['id']]
     for kind, about in (('BOOKING_RELEASED', ghost), ('BOOKING_CANCELLED', planned)):
         note, = outbox(client, recipient='ada', type=kind)
         assert note['bookingId'] == about['id']

@@ -1,8 +1,8 @@
-"""The owner's two rules of 31 December 2026: only admins approve their own requests (BR-18), and bookings in a room that is
-switched off get another room (ROOM-11, BR-13). Expected values come from REQUIREMENTS.md."""
+"""The owner's rule of 31 December 2026 that only admins approve their own requests (BR-18), and moving a booking to another
+room (BR-13). What happens when a room goes off limits is in test_room_off_limits.py. Expected values: REQUIREMENTS.md."""
 import pytest
 
-from .conftest import MONDAY, TUESDAY, WEDNESDAY, assert_error, booking, outbox, set_clock
+from .conftest import TUESDAY, assert_error, booking, outbox
 
 CEDAR = '/rooms/R-CEDAR'          # 12 seats; projector, whiteboard, video
 
@@ -53,58 +53,12 @@ def test_br18_an_admin_approves_their_own_and_a_colleague_approves_somebody_else
     assert ok(bo.post(f"/bookings/{hers['id']}/approve"))['status'] == 'active'
 
 
-# ---------- ROOM-11: a room switched off ----------
-def test_room11_nothing_is_cancelled_and_the_future_bookings_need_a_new_room(ada, fran):
-    held, elsewhere = book(ada), book(ada, roomId='R-ATLAS', date=WEDNESDAY, requestKey='K2')
-    assert held['needsNewRoom'] is False
-    switch(fran, False)
-    now = ok(ada.get(f"/bookings/{held['id']}"))
-    assert (now['status'], now['needsNewRoom'], now['roomId']) == ('active', True, 'R-CEDAR')
-    assert ok(ada.get(f"/bookings/{elsewhere['id']}"))['needsNewRoom'] is False
-
-
-def test_room11_the_organizer_and_the_assistant_who_booked_are_told_with_rooms_to_choose_from(client, cy, fran):
-    book(cy, organizerId='U-ADA', attendees=['U-BO'], start='10:00', end='11:00')
-    switch(fran, False)
-    body = 'the room is no longer available. Free at that time: Ember (20 seats), Dune (2 seats), Atlas (4 seats). Changed by Fran'
-    for who in ('ada', 'cy'):
-        assert body in told(client, who, 'Choose another room')[0]
-    assert told(client, 'bo', 'Choose another room') == []
-
-
-def test_room11_on_again_the_mark_goes_and_they_hear_that_they_can_stay(client, ada, fran):
-    held = book(ada)
-    switch(fran, False)
-    switch(fran, True)
-    assert ok(ada.get(f"/bookings/{held['id']}"))['needsNewRoom'] is False
-    assert 'You do not need another one.' in told(client, 'ada', 'Room available again')[0]
-
-
-def test_room11_only_rooms_that_can_take_the_booking_are_suggested(ada, bo, fran):
-    held = book(ada, attendeeCount=3)
-    assert others(ada, held) == ['R-EMBER', 'R-ATLAS', 'R-BOREAL']            # all the equipment first, then the smallest; Dune has 2 seats
-    book(bo, roomId='R-EMBER', requestKey='K2')
-    switch(fran, False, '/rooms/R-ATLAS')
-    assert others(ada, held) == ['R-BOREAL']
-    book(bo, roomId='R-BOREAL', requestKey='K3', attendeeCount=2, start='10:30', end='11:30')
-    assert others(ada, held) == []
-
-
-def test_room11_a_meeting_under_way_is_left_alone(client, ada, fran):
-    held = book(ada, date=MONDAY, start='09:00', end='11:00')
-    set_clock(client, '2027-01-04T09:20')
-    switch(fran, False)
-    assert ok(ada.get(f"/bookings/{held['id']}"))['needsNewRoom'] is False
-    assert told(client, 'ada', 'Choose another room') == []
-
-
 # ---------- BR-13: to another room ----------
-def test_br13_a_booking_moves_to_another_room_and_everyone_invited_is_told(client, ada, bo, fran):
+def test_br13_a_booking_moves_to_another_room_and_everyone_invited_is_told(client, ada, bo):
     held = book(ada, attendees=['U-BO'], title='Planning')
-    switch(fran, False)
     moved = ok(ada.patch(f"/bookings/{held['id']}", json={'roomId': 'R-EMBER'}))
-    assert (moved['id'], moved['roomId'], moved['date'], moved['start'], moved['end'], moved['status'], moved['needsNewRoom']) == \
-        (held['id'], 'R-EMBER', held['date'], held['start'], held['end'], 'active', False)
+    assert (moved['id'], moved['roomId'], moved['date'], moved['start'], moved['end'], moved['status']) == \
+        (held['id'], 'R-EMBER', held['date'], held['start'], held['end'], 'active')
     when = f"{held['date']} {held['start']}-{held['end']}"
     for who in ('ada', 'bo'):
         assert f'Planning moved from Cedar, {when} to Ember, {when}.' in told(client, who, 'Changed: Planning')[0]

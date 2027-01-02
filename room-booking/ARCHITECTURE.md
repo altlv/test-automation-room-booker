@@ -1,6 +1,6 @@
 # Architecture: Room Booking
 
-How the app is built, in UML diagrams drawn from the code (January 2027, schema version 11). The diagrams are
+How the app is built, in UML diagrams drawn from the code (January 2027, schema version 12). The diagrams are
 [Mermaid](https://mermaid.js.org/) source, so GitHub shows them in place; the same diagrams are exported as SVG in
 [docs/architecture/](docs/architecture/) for slides and for viewers without Mermaid. Requirement IDs refer to
 [REQUIREMENTS.md](REQUIREMENTS.md).
@@ -194,6 +194,7 @@ classDiagram
     active
     activeFrom?, activeTo?
     bookable
+    off_from
   }
   class Closure {
     id
@@ -473,7 +474,7 @@ stateDiagram-v2
   pending --> cancelled: organizer or delegate cancels
   active --> pending: rescheduled in an approval room
   active --> checked_in: check-in, 10 min before to 15 min after start (CHK-01)
-  active --> cancelled: by a person, or by the system: closure, maintenance,<br/>room or user deactivated
+  active --> cancelled: by a person, or by the system: closure, maintenance, user<br/>deactivated, room off limits and none free
   active --> released: nobody checked in 15 min after start (CHK-02)
   checked_in --> [*]
   cancelled --> [*]

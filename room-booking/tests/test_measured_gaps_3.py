@@ -32,6 +32,9 @@ def test_aud01_joining_a_waitlist_is_logged_with_who_and_what(ada, bo, fran):
 @pytest.mark.parametrize('how, reason', [('closure', 'CLOSURE'), ('room', 'ROOM_DEACTIVATED'), ('person', 'USER_DEACTIVATED')])
 def test_aud01_br21_a_booking_cancelled_by_a_change_elsewhere_is_logged_under_who_made_that_change(ada, fran, how, reason):
     held = ok(ada.post('/bookings', json=booking()))
+    if how == 'room':          # a whole building out of rooms: nowhere to move to
+        for room in ('R-ATLAS', 'R-CEDAR', 'R-DUNE', 'R-EMBER'):
+            ok(fran.post(f'/rooms/{room}/deactivate'))
     if how == 'closure':
         ok(fran.post('/buildings/B-HQ/closures?confirm=true', json={'name': 'Moving day', 'date': TUESDAY}))
     elif how == 'room':

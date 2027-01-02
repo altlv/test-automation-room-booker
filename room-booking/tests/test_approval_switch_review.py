@@ -44,13 +44,6 @@ def test_br18_notif01_everyone_invited_hears_that_the_request_lapsed(client, ada
 
 
 # ---------- a request that waits, in a room that goes ----------
-def test_room11_a_request_that_waits_needs_a_new_room_too(client, ada, fran):
-    held = book(ada, roomId='R-EMBER', attendeeCount=14)
-    switch(fran, False, '/rooms/R-EMBER')
-    assert (one(ada, held)['status'], one(ada, held)['needsNewRoom']) == ('pending', True)
-    assert len(told(client, 'ada', 'Choose another room')) == 1
-
-
 def test_room05_a_request_that_waits_is_cancelled_with_the_room(client, ada, fran):
     held = book(ada, roomId='R-EMBER', attendeeCount=14)
     ok(fran.post('/rooms/R-EMBER/deactivate'))
@@ -62,31 +55,14 @@ def test_room05_a_request_that_waits_is_cancelled_with_the_room(client, ada, fra
 def test_room11_br22_a_slot_that_got_free_while_the_room_was_off_is_offered_when_it_is_on_again(client, ada, bo, fran):
     held = book(ada)
     ok(bo.post('/waitlist', json=SLOT))
-    switch(fran, False)
-    ok(ada.patch(f"/bookings/{held['id']}", json={'roomId': 'R-BOREAL'}))
+    switch(fran, False)                                                    # her booking moves, so the slot is empty
+    assert one(ada, held)['roomId'] == 'R-EMBER'
     assert [e['status'] for e in ok(bo.get('/me/waitlist'))['entries']] == ['waiting']
     switch(fran, True)
     assert [e['status'] for e in ok(bo.get('/me/waitlist'))['entries']] == ['offered']
 
 
-def test_room11_on_again_tells_the_assistant_too_and_nobody_who_has_moved(client, ada, bo, cy, fran):
-    book(cy, organizerId='U-ADA')
-    moved = book(bo, start='14:00', end='15:00', requestKey='K2')
-    switch(fran, False)
-    ok(bo.patch(f"/bookings/{moved['id']}", json={'roomId': 'R-BOREAL'}))
-    switch(fran, True)
-    assert [len(told(client, who, 'Room available again')) for who in ('ada', 'cy', 'bo')] == [1, 1, 0]
-
-
 # ---------- moving ----------
-def test_room11_br13_the_assistant_who_booked_can_choose_the_other_room(cy, ada, fran):
-    held = book(cy, organizerId='U-ADA')
-    switch(fran, False)
-    assert others(cy, held) == ['R-EMBER', 'R-DUNE', 'R-ATLAS']
-    assert ok(cy.patch(f"/bookings/{held['id']}", json={'roomId': 'R-ATLAS'}))['roomId'] == 'R-ATLAS'
-    assert one(ada, held)['needsNewRoom'] is False
-
-
 GONE = {
     'under maintenance': lambda fran: ok(fran.post('/rooms/R-EMBER/maintenance', json={'date': TUESDAY, 'start': '10:30', 'end': '12:00', 'reason': 'Paint'})),
     'outside its dates': lambda fran: ok(fran.patch('/rooms/R-EMBER', json={'activeFrom': WEDNESDAY})),
@@ -105,20 +81,9 @@ def test_room11_br13_a_room_that_cannot_be_booked_is_neither_suggested_nor_moved
     assert one(ada, held)['roomId'] == 'R-CEDAR'
 
 
-def test_br13_br15_a_whole_day_booking_can_move_although_the_day_is_full(ada, fran):
+def test_br13_br15_a_whole_day_booking_can_move_although_the_day_is_full(ada):
     held = book(ada, start='07:00', end='21:30')                       # the most one person may book for a day
-    switch(fran, False)
     assert ok(ada.patch(f"/bookings/{held['id']}", json={'roomId': 'R-BOREAL'}))['roomId'] == 'R-BOREAL'
-
-
-def test_rec04_room11_one_date_of_a_series_moves_and_the_others_stay(ada, fran):
-    made = ok(ada.post('/series', json={'roomId': 'R-CEDAR', 'title': 'Stand-up', 'attendeeCount': 2, 'date': TUESDAY, 'start': '09:00', 'end': '09:15',
-                                        'recurrence': {'frequency': 'daily', 'count': 2}, 'requestKey': 'S1'}))
-    first, second = made['bookings']
-    switch(fran, False)
-    assert [one(ada, b)['needsNewRoom'] for b in (first, second)] == [True, True]
-    ok(ada.patch(f"/bookings/{first['id']}", json={'roomId': 'R-ATLAS'}))
-    assert [(one(ada, b)['roomId'], one(ada, b)['needsNewRoom']) for b in (first, second)] == [('R-ATLAS', False), ('R-CEDAR', True)]
 
 
 # ---------- BR-18: a change that needs approval is a request of whoever made the change ----------

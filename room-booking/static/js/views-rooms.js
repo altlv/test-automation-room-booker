@@ -1,5 +1,5 @@
 // Find a room (SRCH), day view (CAL-01/02) and week view (CAL-03).
-import { $, DAY_CLOSE, DAY_OPEN, dateInput, durationText, dateLabel, readDate, roomDates, $$, OFFICE_TZ, addDays, api, buildingById, can, esc, formatDay, nextWorkday, openForm, renderStyled, roomById, showError, state, t, timeOptions, toMinutes, toTime, toast, weekday } from './core.js';
+import { $, DAY_CLOSE, DAY_OPEN, dateInput, durationText, dateLabel, readDate, offLimitsText, roomDates, $$, OFFICE_TZ, addDays, api, buildingById, can, esc, formatDay, nextWorkday, openForm, renderStyled, roomById, showError, state, t, timeOptions, toMinutes, toTime, toast, weekday } from './core.js';
 import { MAX_LENGTH } from './match.js';
 import { openBookingDialog } from './booking-dialog.js';
 
@@ -99,7 +99,7 @@ async function search() {
     const { data } = await api('GET', `/rooms?${params}`);
     const rows = data.rooms.map((room) => `
       <tr data-testid="room-row" data-room-id="${esc(room.id)}">
-        <td data-label="${esc(t('room'))}"><strong>${esc(room.name)}</strong><br><span class="muted">${esc(room.buildingName)}, ${esc(t('floor'))} ${room.floor} (${esc(room.floorName)})${room.sizeM2 ? ` · ${room.sizeM2} m²` : ''}</span>${room.notes ? `<br><span class="muted" data-testid="room-notes">${esc(room.notes)}</span>` : ''}${roomDates(room) ? `<br><span class="muted" data-testid="room-dates">${esc(roomDates(room))}</span>` : ''}</td>
+        <td data-label="${esc(t('room'))}"><strong>${esc(room.name)}</strong><br><span class="muted">${esc(room.buildingName)}, ${esc(t('floor'))} ${room.floor} (${esc(room.floorName)})${room.sizeM2 ? ` · ${room.sizeM2} m²` : ''}</span>${room.notes ? `<br><span class="muted" data-testid="room-notes">${esc(room.notes)}</span>` : ''}${roomDates(room) ? `<br><span class="muted" data-testid="room-dates">${esc(roomDates(room))}</span>` : ''}${room.offLimitsFrom ? `<br><span class="muted" data-testid="room-off">${esc(offLimitsText(room))}</span>` : ''}</td>
         <td data-label="${esc(t('seats'))}">${room.capacity}</td>
         <td data-label="${esc(t('equipment'))}">${esc(room.equipment.map((e) => t(`eq.${e}`)).join(', ') || '–')}
           ${room.accessibility.length ? `<br><span class="muted">${esc(room.accessibility.map((a) => t(`acc.${a}`)).join(', '))}</span>` : ''}</td>
@@ -209,7 +209,7 @@ async function loadDay(buildingId, date) {
       (!spans.length || closure ? `<p class="muted" data-testid="schedule-closed">${esc(closure ? t('schedule.closedFor', { name: closure.name }) : t('schedule.closed'))}</p>` : '') +
       data.rooms.map((day) => `
         <div class="sched-row" data-testid="schedule-row" data-room-id="${esc(day.room.id)}">
-          <span>${esc(day.room.name)} <span class="muted">(${day.room.capacity})</span>${day.unavailableReason ? `<br><span class="muted" data-testid="schedule-unavailable">${esc(t(`reason.${day.unavailableReason}`))}</span>` : ''}</span>
+          <span>${esc(day.room.name)} <span class="muted">(${day.room.capacity})</span>${day.unavailableReason ? `<br><span class="muted" data-testid="schedule-unavailable">${esc(t(`reason.${day.unavailableReason}`))}</span>` : day.room.offLimitsFrom?.startsWith(date) ? `<br><span class="muted" data-testid="schedule-off">${esc(offLimitsText(day.room))}</span>` : ''}</span>
           <div class="track" role="group" aria-label="${esc(t('schedule.trackLabel', { room: day.room.name }))}">
             ${day.free.map((f) => can('write') ? `<button type="button" class="gap" data-room="${esc(day.room.id)}" data-start="${esc(f.start)}" data-end="${esc(f.end)}"
               data-style="left:${pct(toMinutes(f.start))}%;width:${pct(toMinutes(f.end)) - pct(toMinutes(f.start))}%" data-testid="schedule-free"
@@ -262,7 +262,7 @@ export async function renderWeek(main, params) {
       <section class="day" data-testid="week-day" data-date="${esc(d.date)}">
         <h3>${esc(formatDay(d.date))}</h3>
         ${d.openingHours ? '' : `<p class="muted">${esc(t('schedule.closed'))}</p>`}
-        ${d.openingHours && d.unavailableReason ? `<p class="muted" data-testid="week-unavailable">${esc(t(`reason.${d.unavailableReason}`))}</p>` : ''}
+        ${d.openingHours && d.unavailableReason ? `<p class="muted" data-testid="week-unavailable">${esc(t(`reason.${d.unavailableReason}`))}</p>` : d.room.offLimitsFrom?.startsWith(d.date) ? `<p class="muted" data-testid="week-off">${esc(offLimitsText(d.room))}</p>` : ''}
         <ul>${d.bookings.map((b) => `<li data-testid="week-booking">${esc(`${b.start}–${b.end}`)} ${esc(b.title || t('private'))} <span class="muted"><span data-testid="week-organizer">${esc(b.organizerAlias)}</span>${b.createdBy === b.organizerId ? '' : ` · ${esc(t('booking.bookedBy', { name: b.createdByName }))}`}</span></li>`).join('')}
             ${d.maintenance.map((m) => `<li class="muted">${esc(`${m.start}–${m.end} ${t('maintenance')}`)}</li>`).join('')}
             ${d.closures.map((c) => `<li class="muted">${esc(c.name)}</li>`).join('')}</ul>

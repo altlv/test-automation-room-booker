@@ -92,13 +92,13 @@ def settle_waitlist(connection, settings, actor, room):
     for row in connection.execute(ENTRY_SQL + " WHERE w.room_id = ? AND w.status IN ('waiting','offered') ORDER BY w.seq", (room['id'],)).fetchall():
         if local_dt(row['date'], row['start_min']) <= now:
             continue
-        closed = room_closed(room, parse_date(row['date']))
+        closed = room_closed(room, parse_date(row['date']), row['end_min'])
         if closed in ('inactive', 'outside-dates'):
             why = f"{room['name']} was taken out of service" if closed == 'inactive' else f"{room['name']} can only be booked {dates_text(room)}"
             status, action, text = 'left', 'WAITLIST_CLOSED', f"Your waitlist entry for {describe(row)} was closed: {why}."
         elif closed and row['status'] == 'offered':
             status, action = 'waiting', 'WAITLIST_OFFER_WITHDRAWN'
-            text = f"The offer for {describe(row)} was withdrawn: the room is not available for booking at the moment. You keep your place in line."
+            text = f"The offer for {describe(row)} was withdrawn: the room is not available for booking then. You keep your place in line."
         else:
             days.append(row['date'])
             continue
